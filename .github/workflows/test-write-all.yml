@@ -1,0 +1,14 @@
+name: test write-all
+
+# Step 1.1 test only: a workflow with over-broad permissions, which Checkov must fail.
+# Never merged; the pull request is closed and the branch deleted.
+on:
+  workflow_dispatch:
+
+permissions: write-all
+
+jobs:
+  noop:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo test
