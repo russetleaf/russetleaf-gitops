@@ -4,4 +4,4 @@ metadata:
   name: smoke
   namespace: smoke-test
 data:
-  purpose: Proves that the root Application syncs a Kustomize overlay (step 3.1).
+  purpose: 42
