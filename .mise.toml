@@ -9,3 +9,8 @@ gitleaks = "8.30.1"
 # minor version of the clusters
 kind = "0.33.0"
 kubectl = "1.37.4"
+# Rendering and validating the manifests Argo CD applies (step 3.1): Helm 3, as Argo CD
+# renders charts with Helm 3; kustomize; kubeconform
+helm = "3.22.2"
+kustomize = "5.8.3"
+kubeconform = "0.8.0"

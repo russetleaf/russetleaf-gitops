@@ -15,3 +15,6 @@ talosconfig
 # Tools
 .vale/styles/Google/
 __pycache__/
+
+# tools/render_manifests.py output (step 3.1)
+rendered/

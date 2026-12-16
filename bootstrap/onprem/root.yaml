@@ -1,0 +1,25 @@
+# The root "app of apps": it syncs this folder, which holds the AppProjects, one
+# Application per component and this Application itself, so the root is managed from
+# Git once Talos's inline manifest is handed over (step 3.1, decision 3).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: bootstrap
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: bootstrap/onprem
+    directory:
+      exclude: README.md
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

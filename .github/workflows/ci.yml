@@ -24,3 +24,34 @@ jobs:
     permissions:
       contents: read
       security-events: write
+  manifests:
+    # What Argo CD would apply on rl-onprem (step 3.1): every Application rendered by
+    # tools/render_manifests.py, schema-checked by kubeconform (Kubernetes 1.36's schemas,
+    # and the CRDs catalog at a fixed commit for Argo CD's and Cilium's kinds), and
+    # scanned by Checkov. The charts' existing findings are in .checkov-manifests.baseline,
+    # so a change that adds a finding fails; a chart upgrade that changes them updates
+    # the baseline in the same pull request, after reading the new findings.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv helm kustomize kubeconform pipx:checkov
+      - name: Test the render tool
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
+      - name: Render the manifests
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Validate the schemas
+        run: >-
+          kubeconform -strict -summary -skip CustomResourceDefinition
+          -kubernetes-version 1.36.8
+          -schema-location default
+          -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          rendered
+      - name: Scan the manifests
+        run: checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline

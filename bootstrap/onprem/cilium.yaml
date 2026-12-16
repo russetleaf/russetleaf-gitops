@@ -1,0 +1,32 @@
+# Cilium, adopted from Talos's inline manifest (step 3.1). Manual sync: a broken
+# networking change would stop Argo CD from syncing its revert (runbook
+# docs/runbooks/rollback-cilium.md in russetleaf-docs). The chart version and values
+# are the ones russetleaf-infra/envs/onprem renders for a fresh bootstrap.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://helm.cilium.io
+      chart: cilium
+      targetRevision: 1.20.5
+      helm:
+        releaseName: cilium
+        valueFiles:
+          - $values/platform/cilium/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

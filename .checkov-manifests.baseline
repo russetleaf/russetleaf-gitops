@@ -1,0 +1,275 @@
+{
+    "failed_checks": [
+        {
+            "file": "/rendered/argocd.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.argocd-application-controller",
+                    "check_ids": [
+                        "CKV_K8S_155",
+                        "CKV_K8S_156",
+                        "CKV_K8S_157",
+                        "CKV_K8S_158",
+                        "CKV_K8S_49"
+                    ]
+                },
+                {
+                    "resource": "ClusterRole.default.argocd-server",
+                    "check_ids": [
+                        "CKV_K8S_155",
+                        "CKV_K8S_49"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-applicationset-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-dex-server",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-notifications-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-redis",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_35",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-repo-server",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_35",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43"
+                    ]
+                },
+                {
+                    "resource": "Deployment.argocd.argocd-server",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_35",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43"
+                    ]
+                },
+                {
+                    "resource": "Job.argocd.argocd-redis-secret-init",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43"
+                    ]
+                },
+                {
+                    "resource": "Pod.argocd.argocd-applicationset-controller.app.kubernetes.io/component-applicationset-controller.app.kubernetes.io/instance-argocd.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-argocd-applicationset-controller.app.kubernetes.io/part-of-argocd.app.kubernetes.io/version-v3.6.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.argocd.argocd-redis-secret-init.helm.sh/chart-argo-cd-10.20.12.app.kubernetes.io/name-argocd-redis-secret-init.app.kubernetes.io/instance-argocd.app.kubernetes.io/component-redis-secret-init.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/part-of-argocd.app.kubernetes.io/version-v3.6.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.argocd.argocd-dex-server",
+                    "check_ids": [
+                        "CKV2_K8S_5"
+                    ]
+                },
+                {
+                    "resource": "StatefulSet.argocd.argocd-application-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_15",
+                        "CKV_K8S_35",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/cilium.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.kube-system.hubble-generate-certs",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "DaemonSet.kube-system.cilium",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_16",
+                        "CKV_K8S_19",
+                        "CKV_K8S_20",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_25",
+                        "CKV_K8S_26",
+                        "CKV_K8S_28",
+                        "CKV_K8S_31",
+                        "CKV_K8S_37",
+                        "CKV_K8S_38",
+                        "CKV_K8S_39",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "DaemonSet.kube-system.cilium-envoy",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_19",
+                        "CKV_K8S_20",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_25",
+                        "CKV_K8S_26",
+                        "CKV_K8S_31",
+                        "CKV_K8S_38",
+                        "CKV_K8S_39",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kube-system.cilium-operator",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_19",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_26",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kube-system.hubble-relay",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13"
+                    ]
+                },
+                {
+                    "resource": "Job.kube-system.hubble-generate-certs-4aec0f5f6b",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium-envoy.k8s-app-cilium-envoy.name-cilium-envoy.app.kubernetes.io/name-cilium-envoy.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.5",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium-operator.io.cilium/app-operator.name-cilium-operator.app.kubernetes.io/part-of-cilium.app.kubernetes.io/name-cilium-operator.helm.sh/chart-cilium-1.20.5",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium.k8s-app-cilium.app.kubernetes.io/name-cilium-agent.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.5",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.hubble-generate-certs-4aec0f5f6b.k8s-app-hubble-generate-certs",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.hubble-relay.k8s-app-hubble-relay.app.kubernetes.io/name-hubble-relay.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.5",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.cilium-secrets.cilium-tlsinterception-secrets",
+                    "check_ids": [
+                        "CKV2_K8S_5"
+                    ]
+                }
+            ]
+        }
+    ]
+}
