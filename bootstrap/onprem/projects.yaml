@@ -52,6 +52,10 @@ spec:
       kind: "*"
   orphanedResources:
     warn: true
+    ignore:
+      # Created by hand from Bitwarden until step 4.2 makes it an ExternalSecret.
+      - kind: Secret
+        name: argocd-notifications-secret
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
