@@ -270,6 +270,23 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/rendered/storage.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.local-path-storage.local-path-provisioner",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.local-path-storage.local-path-provisioner.app-local-path-provisioner",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
         }
     ]
 }
