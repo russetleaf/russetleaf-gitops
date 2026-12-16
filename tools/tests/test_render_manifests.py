@@ -1,0 +1,72 @@
+# This program is licensed under the terms of the GNU General Public License v3.0.
+"""Tests for tools/render_manifests.py: the commands it builds, without running them."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import render_manifests as rm  # noqa: E402
+
+CHART_APP = {
+    'metadata': {'name': 'cilium'},
+    'spec': {
+        'destination': {'namespace': 'kube-system'},
+        'sources': [
+            {'repoURL': 'https://helm.cilium.io', 'chart': 'cilium', 'targetRevision': '1.20.5',
+             'helm': {'releaseName': 'cilium', 'valueFiles': ['$values/platform/cilium/overlays/onprem/values.yaml']}},
+            {'repoURL': rm.REPO_URL, 'targetRevision': 'main', 'ref': 'values'},
+        ],
+    },
+}
+
+
+class HelmCommand(unittest.TestCase):
+    def test_builds_helm_template_with_local_values(self):
+        command = rm.helm_command(CHART_APP, Path('/repo'), '1.36.8')
+        self.assertEqual(command[:4], ['helm', 'template', 'cilium', 'cilium'])
+        self.assertIn('--include-crds', command)
+        self.assertEqual(command[command.index('--version') + 1], '1.20.5')
+        self.assertEqual(command[command.index('--namespace') + 1], 'kube-system')
+        self.assertEqual(command[command.index('--values') + 1], '/repo/platform/cilium/overlays/onprem/values.yaml')
+
+    def test_refuses_values_from_another_repository(self):
+        app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [
+            CHART_APP['spec']['sources'][0],
+            {'repoURL': 'https://example.com/other.git', 'ref': 'values'},
+        ]}}
+        with self.assertRaises(ValueError):
+            rm.helm_command(app, Path('/repo'), '1.36.8')
+
+    def test_refuses_two_charts(self):
+        app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [CHART_APP['spec']['sources'][0]] * 2}}
+        with self.assertRaises(ValueError):
+            rm.helm_command(app, Path('/repo'), '1.36.8')
+
+
+class PathSource(unittest.TestCase):
+    def test_kustomize_folder_runs_kustomize_build(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root, 'apps/smoke/overlays/onprem')
+            folder.mkdir(parents=True)
+            (folder / 'kustomization.yaml').write_text('resources: []\n')
+            app = {'metadata': {'name': 'smoke'},
+                   'spec': {'source': {'repoURL': rm.REPO_URL, 'path': 'apps/smoke/overlays/onprem'}}}
+            with mock.patch.object(rm, 'run', return_value='rendered') as run:
+                self.assertEqual(rm.render_path(app, Path(root)), 'rendered')
+            run.assert_called_once_with(['kustomize', 'build', str(folder)])
+
+    def test_plain_folder_joins_its_yaml_files_but_the_excluded_one(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root, 'plain')
+            folder.mkdir()
+            (folder / 'a.yaml').write_text('a: 1\n')
+            (folder / 'b.yaml').write_text('b: 2\n')
+            app = {'metadata': {'name': 'plain'},
+                   'spec': {'source': {'repoURL': rm.REPO_URL, 'path': 'plain', 'directory': {'exclude': 'b.yaml'}}}}
+            self.assertEqual(rm.render_path(app, Path(root)), 'a: 1\n')
+
+
+if __name__ == '__main__':
+    unittest.main()

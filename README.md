@@ -4,6 +4,21 @@ The GitOps repo of the RussetLeaf project: the Argo CD applications and Kubernet
 
 The project's documentation, plans and architecture decisions are published at [docs.russetleaf.dev](https://docs.russetleaf.dev/) from the [russetleaf-docs](https://github.com/russetleaf/russetleaf-docs) repo, which also lists every RussetLeaf repo.
 
+## Layout
+
+- `bootstrap/onprem/`: the root Application, the AppProjects and one Application per component ([its README](bootstrap/onprem/README.md)).
+- `platform/<component>/`: cluster services (Cilium, Argo CD, and later monitoring, storage and the rest), with `base/` for what both sites share and `overlays/onprem/` for `rl-onprem`; a chart's values are in `overlays/onprem/values.yaml`.
+- `apps/<component>/`: the applications, laid out the same way.
+- `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+
+To check a change locally, render it and run the same checks as CI:
+
+```bash
+python3 tools/render_manifests.py --out rendered
+kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 1.36.8 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' rendered
+checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
+```
+
 ## Working in this repo
 
 The conventions and checks are in [`AGENTS.md`](AGENTS.md). Install the hooks once per clone:

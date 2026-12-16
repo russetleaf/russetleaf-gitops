@@ -1,0 +1,22 @@
+# A trivial test component, proving the root Application, the apps project and a
+# Kustomize overlay work end to end (step 3.1).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: smoke
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: apps/smoke/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: smoke-test
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

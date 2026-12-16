@@ -1,0 +1,97 @@
+# The AppProjects (step 3.1). Each limits its Applications to their repositories,
+# destination namespaces and resource kinds, and warns about objects in those
+# namespaces that no Application owns (ADR 1034).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bootstrap
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The root Application and the AppProjects. Admin-only, like any app of apps.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+    - group: argoproj.io
+      kind: AppProject
+  orphanedResources:
+    warn: false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Cluster services, Cilium and Argo CD among them.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+    - https://helm.cilium.io
+    - https://argoproj.github.io/argo-helm
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The applications. No cluster-wide objects but their namespaces.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: smoke-test
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: staging
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Staging copies of the applications, synced by hand (step 5.6).
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*-staging"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
