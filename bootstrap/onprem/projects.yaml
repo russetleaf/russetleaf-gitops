@@ -41,6 +41,9 @@ spec:
       namespace: argocd
     - server: https://kubernetes.default.svc
       namespace: kube-system
+    # Cilium's Roles for TLS interception secrets live in their own namespace.
+    - server: https://kubernetes.default.svc
+      namespace: cilium-secrets
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
