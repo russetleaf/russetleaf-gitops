@@ -1,0 +1,5 @@
+# Argo CD's values on rl-onprem. russetleaf-infra/envs/onprem reads this file, pinned to
+# a commit, to render the bootstrap inline manifest, so Talos and Argo CD apply the
+# same values (step 3.1, decision 2). The chart's defaults for now; Notifications are
+# added once Argo CD manages itself.
+{}
