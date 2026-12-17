@@ -44,6 +44,9 @@ spec:
     # Cilium's Roles for TLS interception secrets live in their own namespace.
     - server: https://kubernetes.default.svc
       namespace: cilium-secrets
+    # local-path-provisioner (step 4.1).
+    - server: https://kubernetes.default.svc
+      namespace: local-path-storage
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

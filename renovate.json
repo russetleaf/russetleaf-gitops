@@ -2,5 +2,17 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>russetleaf/russetleaf-docs//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Images inside ConfigMaps, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
+      "managerFilePatterns": [
+        "/^platform/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+image: \\S+?:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ]
+    }
   ]
 }
