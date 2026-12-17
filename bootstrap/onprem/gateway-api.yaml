@@ -17,6 +17,9 @@ spec:
     path: platform/gateway-api/overlays/onprem
   destination:
     server: https://kubernetes.default.svc
+    # The CRDs are cluster-wide and ignore it, but the platform project allows only
+    # listed namespaces, and refuses an Application with none.
+    namespace: kube-system
   syncPolicy:
     automated:
       prune: true
