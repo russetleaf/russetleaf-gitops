@@ -1,0 +1,20 @@
+# The Gateway cloudflared sends every request to, at the Service Cilium creates for it,
+# cilium-gateway-ingress-public.ingress.svc.cluster.local, port 80. Only namespaces
+# labeled russetleaf.dev/gateway may attach routes; each route names its hostnames.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: ingress-public
+  namespace: ingress
+spec:
+  gatewayClassName: ingress
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              russetleaf.dev/gateway: "true"

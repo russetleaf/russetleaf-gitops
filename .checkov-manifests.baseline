@@ -283,6 +283,16 @@
                     ]
                 },
                 {
+                    "resource": "Deployment.kube-system.hubble-ui",
+                    "check_ids": [
+                        "CKV_K8S_22",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
                     "resource": "Job.kube-system.hubble-generate-certs-4aec0f5f6b",
                     "check_ids": [
                         "CKV_K8S_10",
@@ -326,9 +336,32 @@
                     ]
                 },
                 {
+                    "resource": "Pod.kube-system.hubble-ui.k8s-app-hubble-ui.app.kubernetes.io/name-hubble-ui.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.5",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.cilium-secrets.cilium-gateway-secrets",
+                    "check_ids": [
+                        "CKV2_K8S_5"
+                    ]
+                },
+                {
                     "resource": "RoleBinding.cilium-secrets.cilium-tlsinterception-secrets",
                     "check_ids": [
                         "CKV2_K8S_5"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/cloudflared.yaml",
+            "findings": [
+                {
+                    "resource": "Pod.cloudflared.cloudflared.app.kubernetes.io/name-cloudflared",
+                    "check_ids": [
+                        "CKV2_K8S_6"
                     ]
                 }
             ]
@@ -374,6 +407,17 @@
                 },
                 {
                     "resource": "Pod.external-secrets.external-secrets.helm.sh/chart-external-secrets-2.15.0.app.kubernetes.io/name-external-secrets.app.kubernetes.io/instance-external-secrets.app.kubernetes.io/version-v2.15.0.app.kubernetes.io/managed-by-Helm",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/smoke.yaml",
+            "findings": [
+                {
+                    "resource": "Pod.smoke-test.smoke.app.kubernetes.io/name-smoke",
                     "check_ids": [
                         "CKV2_K8S_6"
                     ]

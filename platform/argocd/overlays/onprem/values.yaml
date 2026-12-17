@@ -95,6 +95,11 @@ notifications:
 # Applications of earlier waves are healthy (step 4.2): trust-manager and the internal CA
 # need cert-manager's CRDs and webhook.
 configs:
+  # Behind Cilium's Gateway at deploy.russetleaf.dev (step 4.3), where TLS ends at
+  # Cloudflare: the server serves plain HTTP inside the cluster, as Argo CD's ingress
+  # guide sets it, and keeps its own sign-in behind Cloudflare Access.
+  params:
+    server.insecure: true
   cm:
     resource.customizations.health.argoproj.io_Application: |
       hs = {}

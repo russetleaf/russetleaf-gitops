@@ -3,3 +3,9 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - configmap.yaml
+  - web.yaml
+  - route.yaml
+# nginx's stable release by tag and digest; Renovate updates both.
+images:
+  - name: docker.io/nginxinc/nginx-unprivileged
+    newTag: 1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03

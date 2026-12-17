@@ -13,6 +13,18 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+image: \\S+?:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
       ]
+    },
+    {
+      "customType": "regex",
+      "description": "The Gateway API CRDs' release in their seven addresses (platform/gateway-api, step 4.3). Cilium supports one Gateway API version per release, so a new one is merged only once Cilium's Gateway API page names it.",
+      "managerFilePatterns": [
+        "/^platform/gateway-api/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/kubernetes-sigs/gateway-api/(?<currentValue>v[0-9.]+)/"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "kubernetes-sigs/gateway-api"
     }
   ],
   "packageRules": [

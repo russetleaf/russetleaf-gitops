@@ -1,0 +1,13 @@
+# Cilium's Gateway API on rl-onprem (step 4.3; ADR 1044 in russetleaf-docs): the
+# project's GatewayClass, whose Service is a NodePort (Cilium offers no ClusterIP for a
+# Gateway), the public Gateway that cloudflared sends russetleaf.dev's traffic to, and
+# the routes of the admin interfaces behind Cloudflare Access. TLS ends at Cloudflare;
+# inside the cluster the gateway serves plain HTTP, and Cilium's WireGuard encrypts it
+# between the nodes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - gatewayclass.yaml
+  - gateway.yaml
+  - admin-routes.yaml

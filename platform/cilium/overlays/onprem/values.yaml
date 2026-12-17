@@ -41,6 +41,36 @@ hubble:
   enabled: true
   relay:
     enabled: true
+  # The Hubble UI, at network.russetleaf.dev behind Cloudflare Access (step 4.3).
+  ui:
+    enabled: true
+    frontend:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+    backend:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
   tls:
     auto:
       method: cronJob
+# Cilium's Gateway API (step 4.3; ADR 1044), with the two values Talos's Cilium guide
+# adds. The Gateway API CRDs come first, from platform/gateway-api; the chart's own
+# GatewayClass cilium is not created, since it cannot name the configuration that
+# makes the Gateway's Service a NodePort: platform/ingress defines the GatewayClass
+# ingress instead. After a change here, Cilium's operator and agents are restarted.
+gatewayAPI:
+  enabled: true
+  enableAlpn: true
+  enableAppProtocol: true
+  gatewayClass:
+    create: "false"

@@ -55,6 +55,11 @@ spec:
       namespace: cert-manager
     - server: https://kubernetes.default.svc
       namespace: external-secrets
+    # Cilium's Gateway API and cloudflared (step 4.3).
+    - server: https://kubernetes.default.svc
+      namespace: ingress
+    - server: https://kubernetes.default.svc
+      namespace: cloudflared
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
@@ -67,6 +72,10 @@ spec:
       # Created by hand from Bitwarden until step 4.2 makes it an ExternalSecret.
       - kind: Secret
         name: argocd-notifications-secret
+      # The tunnel's token, created by hand from OpenTofu's output until External
+      # Secrets has its AWS store (step 4.3).
+      - kind: Secret
+        name: cloudflared-tunnel-token
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

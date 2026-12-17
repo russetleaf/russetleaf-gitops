@@ -1,0 +1,36 @@
+# Cilium's Gateway API: the GatewayClass, the public Gateway and the admin routes (step 4.3), after cert-manager and External Secrets.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ingress
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/ingress/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ingress
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      # The CiliumGatewayClassConfig CRD exists only once Cilium has the Gateway API on.
+      - SkipDryRunOnMissingResource=true
+    # Until Cilium's manual sync turns its Gateway API on, the CiliumGatewayClassConfig
+    # kind does not exist and the sync fails; Argo CD does not retry a failed automated
+    # sync of the same commit on its own.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
