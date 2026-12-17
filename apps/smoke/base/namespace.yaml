@@ -4,3 +4,5 @@ metadata:
   name: smoke-test
   labels:
     pod-security.kubernetes.io/enforce: restricted
+    # Its route may attach to the public Gateway (step 4.3).
+    russetleaf.dev/gateway: "true"
