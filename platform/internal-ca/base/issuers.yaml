@@ -1,0 +1,68 @@
+# The internal CA (step 4.2, ADR 1028): a self-signed root that issues an intermediate,
+# which the ClusterIssuer internal-ca signs workloads' certificates with. A ClusterIssuer
+# reads its Secret from cert-manager's namespace, so both CA Secrets are there.
+#
+# The root keeps its key when cert-manager renews it (rotationPolicy: Never): a new key
+# would be a new root, and its copy in Bitwarden (rl-onprem - internal root CA) restores
+# it after a rebuild. It is replaced only by the CA rotation runbook (step 7.2). The
+# intermediate gets a new key at each yearly renewal, after two thirds of its life.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca-selfsigned
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-ca-root
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: RussetLeaf rl-onprem internal root CA
+  secretName: internal-ca-root
+  duration: 87600h # 10 years
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Never
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: internal-ca-selfsigned
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca-root
+spec:
+  ca:
+    secretName: internal-ca-root
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: internal-ca-intermediate
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: RussetLeaf rl-onprem internal intermediate CA
+  secretName: internal-ca-intermediate
+  duration: 8760h # 1 year
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: internal-ca-root
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca
+spec:
+  ca:
+    secretName: internal-ca-intermediate

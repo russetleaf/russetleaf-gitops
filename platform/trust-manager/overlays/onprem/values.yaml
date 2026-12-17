@@ -1,0 +1,37 @@
+# trust-manager's values on rl-onprem (step 4.2). It runs in cert-manager's namespace,
+# its trust namespace, where the internal CA's Secret is; its webhook certificate comes
+# from cert-manager. The public CA package is off: the Bundles carry only the internal
+# CA. The image is pinned by tag and digest; Renovate updates it with the chart's version.
+crds:
+  enabled: true
+  keep: true
+
+app:
+  trust:
+    namespace: cert-manager
+
+defaultPackage:
+  enabled: false
+
+image:
+  repository: quay.io/jetstack/trust-manager
+  tag: v0.26.0@sha256:783afe31d39f122a811b96ac3aedab9f358488088df21622ae5b057b4a38b5c2
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi

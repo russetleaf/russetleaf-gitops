@@ -36,6 +36,9 @@ spec:
     - https://github.com/russetleaf/russetleaf-gitops.git
     - https://helm.cilium.io
     - https://argoproj.github.io/argo-helm
+    # cert-manager and trust-manager (OCI), External Secrets (step 4.2).
+    - quay.io/jetstack/charts
+    - https://charts.external-secrets.io
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -47,6 +50,11 @@ spec:
     # local-path-provisioner (step 4.1).
     - server: https://kubernetes.default.svc
       namespace: local-path-storage
+    # cert-manager, trust-manager and the internal CA; External Secrets (step 4.2).
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: external-secrets
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
