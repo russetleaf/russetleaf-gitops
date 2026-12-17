@@ -14,5 +14,31 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+image: \\S+?:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
       ]
     }
+  ],
+  "packageRules": [
+    {
+      "description": "cert-manager's chart and its images in one pull request, so the values' image tags move with the chart's version (step 4.2).",
+      "matchPackageNames": [
+        "quay.io/jetstack/charts/cert-manager",
+        "/^quay\\.io/jetstack/cert-manager-/"
+      ],
+      "groupName": "cert-manager"
+    },
+    {
+      "description": "trust-manager's chart and its image in one pull request (step 4.2).",
+      "matchPackageNames": [
+        "quay.io/jetstack/charts/trust-manager",
+        "quay.io/jetstack/trust-manager"
+      ],
+      "groupName": "trust-manager"
+    },
+    {
+      "description": "External Secrets' chart and its image in one pull request (step 4.2).",
+      "matchPackageNames": [
+        "external-secrets",
+        "ghcr.io/external-secrets/external-secrets"
+      ],
+      "groupName": "external-secrets"
+    }
   ]
 }

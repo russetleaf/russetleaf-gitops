@@ -31,6 +31,19 @@ class HelmCommand(unittest.TestCase):
         self.assertEqual(command[command.index('--namespace') + 1], 'kube-system')
         self.assertEqual(command[command.index('--values') + 1], '/repo/platform/cilium/overlays/onprem/values.yaml')
 
+    def test_https_repository_is_passed_with_repo(self):
+        command = rm.helm_command(CHART_APP, Path('/repo'), '1.36.8')
+        self.assertEqual(command[command.index('--repo') + 1], 'https://helm.cilium.io')
+
+    def test_repository_without_a_scheme_is_an_oci_chart(self):
+        oci = {**CHART_APP['spec']['sources'][0], 'repoURL': 'quay.io/jetstack/charts', 'chart': 'cert-manager',
+               'targetRevision': 'v1.21.3'}
+        app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [oci, CHART_APP['spec']['sources'][1]]}}
+        command = rm.helm_command(app, Path('/repo'), '1.36.8')
+        self.assertEqual(command[3], 'oci://quay.io/jetstack/charts/cert-manager')
+        self.assertNotIn('--repo', command)
+        self.assertEqual(command[command.index('--version') + 1], 'v1.21.3')
+
     def test_refuses_values_from_another_repository(self):
         app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [
             CHART_APP['spec']['sources'][0],

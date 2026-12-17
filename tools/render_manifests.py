@@ -5,7 +5,9 @@
 Reads the Applications in bootstrap/onprem/ and renders each the way Argo CD does:
   - a multi-source Application with a Helm chart: `helm template` with the chart's
     repository, version and release name, and its value files, where `$<ref>/` points at
-    this repository (the source with that `ref`);
+    this repository (the source with that `ref`); a repository URL without a scheme is an
+    OCI registry, as Argo CD writes it (`quay.io/jetstack/charts`), so the chart is
+    `oci://<repository>/<chart>`;
   - an Application with a path: `kustomize build` when the folder has a
     kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source.
 The bootstrap folder's own files (the root Application, the AppProjects, the
@@ -54,9 +56,13 @@ def helm_command(app, repo_root, kube_version):
         raise ValueError(f"{app['metadata']['name']}: expected one chart source, found {len(charts)}")
     chart = charts[0]
     helm = chart.get('helm', {})
+    if '://' in chart['repoURL']:
+        reference = [chart['chart'], '--repo', chart['repoURL']]
+    else:
+        reference = [f"oci://{chart['repoURL']}/{chart['chart']}"]
     command = [
-        'helm', 'template', helm.get('releaseName', app['metadata']['name']), chart['chart'],
-        '--repo', chart['repoURL'], '--version', str(chart['targetRevision']),
+        'helm', 'template', helm.get('releaseName', app['metadata']['name']), *reference,
+        '--version', str(chart['targetRevision']),
         '--namespace', app['spec']['destination']['namespace'],
         '--kube-version', kube_version, '--include-crds',
     ]
