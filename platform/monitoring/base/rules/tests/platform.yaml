@@ -1,0 +1,82 @@
+# Unit tests for rules/platform.yaml (tools/test_alert_rules.py).
+rule_files:
+  - platform.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'argocd_app_info{name="smoke", project="apps", sync_status="OutOfSync", health_status="Healthy"}'
+        values: '1x30'
+      - series: 'argocd_app_info{name="storage", project="platform", sync_status="Synced", health_status="Healthy"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ArgoCDAppOutOfSync
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ArgoCDAppOutOfSync
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: smoke
+              project: apps
+              sync_status: OutOfSync
+              health_status: Healthy
+            exp_annotations:
+              summary: Argo CD application smoke is OutOfSync and Healthy
+              description: The application has not been Synced and Healthy for 15 minutes; Git and the cluster disagree, or a component is failing.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ArgoCDAppOutOfSync.md
+  - interval: 1m
+    input_series:
+      # Expires 10 days after the test's start (time 0), renewed never.
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="smoke-test", name="test-tls"}'
+        values: '864000x150'
+      # Expires in a year.
+      - series: 'certmanager_certificate_expiration_timestamp_seconds{namespace="cert-manager", name="internal-ca-root"}'
+        values: '31536000x150'
+      - series: 'certmanager_certificate_ready_status{namespace="smoke-test", name="test-tls", condition="False"}'
+        values: '1x150'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: CertificateExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: smoke-test
+              name: test-tls
+            exp_annotations:
+              summary: Certificate smoke-test/test-tls expires in under 14 days
+              description: cert-manager renews a certificate at two thirds of its life, so one this close to expiry has not renewed.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CertificateExpiringSoon.md
+      - eval_time: 2h
+        alertname: CertificateNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: smoke-test
+              name: test-tls
+              condition: "False"
+            exp_annotations:
+              summary: Certificate smoke-test/test-tls is not ready
+              description: cert-manager has not issued or renewed the certificate for 15 minutes.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CertificateNotReady.md
+  - interval: 1m
+    input_series:
+      - series: 'prometheus_remote_storage_samples_failed_total{job="control-plane-agent", node="rl-onprem-cp02"}'
+        values: '0+60x40'
+      - series: 'prometheus_remote_storage_samples_failed_total{job="control-plane-agent", node="rl-onprem-cp01"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ControlPlaneAgentSamplesFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: ControlPlaneAgentSamplesFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              node: rl-onprem-cp02
+            exp_annotations:
+              summary: The control-plane agent on rl-onprem-cp02 fails to send samples to Prometheus
+              description: Some of etcd's, the controller manager's or the scheduler's metrics from this node are being lost; when none arrive, KubeSchedulerDown and KubeControllerManagerDown fire instead.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ControlPlaneAgentSamplesFailing.md

@@ -1,0 +1,56 @@
+# Cilium's and Hubble's alerts (step 4.4; the Phase 1 design's "Hubble and Cilium
+# metrics in Prometheus").
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: cilium
+  namespace: monitoring
+spec:
+  groups:
+    - name: cilium
+      rules:
+        - alert: CiliumAgentNotReady
+          expr: kube_daemonset_status_number_unavailable{namespace="kube-system", daemonset="cilium"} > 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $value }} Cilium agent(s) not ready"
+            description: A node without a ready Cilium agent has no working pod network; its pods cannot reach the rest of the cluster.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CiliumAgentNotReady.md
+        - alert: CiliumEndpointRegenerationFailing
+          expr: sum by (node) (rate(cilium_endpoint_regenerations_total{outcome="fail"}[5m])) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Cilium fails to regenerate endpoints on {{ $labels.node }}
+            description: The agent cannot apply policy or configuration to some pods' endpoints; their traffic may not follow the current policies.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CiliumEndpointRegenerationFailing.md
+        - alert: HubblePolicyDropsSpike
+          expr: sum by (node) (rate(hubble_drop_total{reason="POLICY_DENIED"}[5m])) > 1
+          for: 10m
+          # A security signal: Alertmanager routes team=security to #rl-security (the
+          # Phase 1 design's alert table).
+          labels:
+            severity: warning
+            team: security
+          annotations:
+            summary: More than one policy-denied drop a second on {{ $labels.node }}
+            description: Traffic is being denied by network policy at a sustained rate; a policy is too narrow, or something is probing.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/HubblePolicyDropsSpike.md
+        - alert: HubbleDNSErrors
+          # Only server failures and refusals: with the pods' DNS search path (ndots:5),
+          # many ordinary lookups first get "Non-Existent Domain" answers. Hubble sees
+          # DNS answers only through Cilium's DNS proxy, which step 6.3's clusterwide
+          # policy turns on; until then the metric is absent and the alert stays quiet.
+          expr: |-
+            sum(rate(hubble_dns_responses_total{rcode=~"Server Failure|Query Refused"}[5m]))
+              / sum(rate(hubble_dns_responses_total[5m])) > 0.1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value | humanizePercentage }} of DNS responses are server failures or refusals"
+            description: More than a tenth of the cluster's DNS answers have been server failures or refusals for 15 minutes; CoreDNS or its upstream, the router, is failing.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/HubbleDNSErrors.md

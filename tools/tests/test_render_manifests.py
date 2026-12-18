@@ -24,7 +24,7 @@ CHART_APP = {
 
 class HelmCommand(unittest.TestCase):
     def test_builds_helm_template_with_local_values(self):
-        command = rm.helm_command(CHART_APP, Path('/repo'), '1.36.8')
+        command = rm.helm_command(CHART_APP, CHART_APP['spec']['sources'][0], Path('/repo'), '1.36.8')
         self.assertEqual(command[:4], ['helm', 'template', 'cilium', 'cilium'])
         self.assertIn('--include-crds', command)
         self.assertEqual(command[command.index('--version') + 1], '1.20.5')
@@ -32,14 +32,14 @@ class HelmCommand(unittest.TestCase):
         self.assertEqual(command[command.index('--values') + 1], '/repo/platform/cilium/overlays/onprem/values.yaml')
 
     def test_https_repository_is_passed_with_repo(self):
-        command = rm.helm_command(CHART_APP, Path('/repo'), '1.36.8')
+        command = rm.helm_command(CHART_APP, CHART_APP['spec']['sources'][0], Path('/repo'), '1.36.8')
         self.assertEqual(command[command.index('--repo') + 1], 'https://helm.cilium.io')
 
     def test_repository_without_a_scheme_is_an_oci_chart(self):
         oci = {**CHART_APP['spec']['sources'][0], 'repoURL': 'quay.io/jetstack/charts', 'chart': 'cert-manager',
                'targetRevision': 'v1.21.3'}
         app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [oci, CHART_APP['spec']['sources'][1]]}}
-        command = rm.helm_command(app, Path('/repo'), '1.36.8')
+        command = rm.helm_command(app, app['spec']['sources'][0], Path('/repo'), '1.36.8')
         self.assertEqual(command[3], 'oci://quay.io/jetstack/charts/cert-manager')
         self.assertNotIn('--repo', command)
         self.assertEqual(command[command.index('--version') + 1], 'v1.21.3')
@@ -50,12 +50,32 @@ class HelmCommand(unittest.TestCase):
             {'repoURL': 'https://example.com/other.git', 'ref': 'values'},
         ]}}
         with self.assertRaises(ValueError):
-            rm.helm_command(app, Path('/repo'), '1.36.8')
+            rm.helm_command(app, app['spec']['sources'][0], Path('/repo'), '1.36.8')
 
-    def test_refuses_two_charts(self):
-        app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [CHART_APP['spec']['sources'][0]] * 2}}
+    def test_renders_and_joins_every_chart_and_path_source(self):
+        app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [
+            CHART_APP['spec']['sources'][0],
+            {**CHART_APP['spec']['sources'][0], 'chart': 'other'},
+            {'repoURL': rm.REPO_URL, 'targetRevision': 'main', 'ref': 'values', 'path': 'platform/x'},
+        ]}}
+        with mock.patch.object(rm, 'run', side_effect=['one', 'two']) as run, \
+                mock.patch.object(rm, 'render_path', return_value='three') as path:
+            self.assertEqual(rm.render(app, Path('/repo'), '1.36.8'), 'one\n---\ntwo\n---\nthree')
+        self.assertEqual(run.call_count, 2)
+        path.assert_called_once()
+
+    def test_single_chart_source_is_rendered(self):
+        app = {'metadata': {'name': 'crds'}, 'spec': {
+            'destination': {'namespace': 'kube-system'},
+            'source': {'repoURL': 'https://example.com/charts', 'chart': 'crds', 'targetRevision': '1.0.0'}}}
+        with mock.patch.object(rm, 'run', return_value='crds') as run:
+            self.assertEqual(rm.render(app, Path('/repo'), '1.36.8'), 'crds')
+        self.assertIn('crds', run.call_args.args[0])
+
+    def test_refuses_an_application_with_nothing_to_render(self):
+        app = {'metadata': {'name': 'empty'}, 'spec': {'sources': [{'repoURL': rm.REPO_URL, 'ref': 'values'}]}}
         with self.assertRaises(ValueError):
-            rm.helm_command(app, Path('/repo'), '1.36.8')
+            rm.render(app, Path('/repo'), '1.36.8')
 
 
 class PathSource(unittest.TestCase):
@@ -67,7 +87,7 @@ class PathSource(unittest.TestCase):
             app = {'metadata': {'name': 'smoke'},
                    'spec': {'source': {'repoURL': rm.REPO_URL, 'path': 'apps/smoke/overlays/onprem'}}}
             with mock.patch.object(rm, 'run', return_value='rendered') as run:
-                self.assertEqual(rm.render_path(app, Path(root)), 'rendered')
+                self.assertEqual(rm.render_path(app, app['spec']['source'], Path(root)), 'rendered')
             run.assert_called_once_with(['kustomize', 'build', str(folder)])
 
     def test_plain_folder_joins_its_yaml_files_but_the_excluded_one(self):
@@ -78,7 +98,7 @@ class PathSource(unittest.TestCase):
             (folder / 'b.yaml').write_text('b: 2\n')
             app = {'metadata': {'name': 'plain'},
                    'spec': {'source': {'repoURL': rm.REPO_URL, 'path': 'plain', 'directory': {'exclude': 'b.yaml'}}}}
-            self.assertEqual(rm.render_path(app, Path(root)), 'a: 1\n')
+            self.assertEqual(rm.render_path(app, app['spec']['source'], Path(root)), 'a: 1\n')
 
 
 if __name__ == '__main__':

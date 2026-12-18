@@ -41,7 +41,11 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
-          install_args: uv helm kustomize kubeconform pipx:checkov
+          install_args: uv helm kustomize kubeconform pipx:checkov aqua:prometheus/prometheus
+      - name: Check and test the alert rules
+        # promtool check rules and promtool test rules on every PrometheusRule and its
+        # unit tests (step 4.4); a broken rule or a failed test fails the build.
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/test_alert_rules.py
       - name: Test the render tool
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests

@@ -51,6 +51,40 @@
         "ghcr.io/external-secrets/external-secrets"
       ],
       "groupName": "external-secrets"
+    },
+    {
+      "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names.",
+      "matchPackageNames": [
+        "kube-prometheus-stack",
+        "prometheus-operator-crds",
+        "quay.io/prometheus/prometheus",
+        "quay.io/prometheus/alertmanager",
+        "quay.io/prometheus/node-exporter",
+        "quay.io/prometheus-operator/prometheus-operator",
+        "quay.io/prometheus-operator/prometheus-config-reloader",
+        "registry.k8s.io/kube-state-metrics/kube-state-metrics",
+        "docker.io/grafana/grafana",
+        "quay.io/kiwigrid/k8s-sidecar",
+        "ghcr.io/jkroepke/kube-webhook-certgen"
+      ],
+      "groupName": "kube-prometheus-stack"
+    },
+    {
+      "description": "The blackbox exporter's chart and its image in one pull request (step 4.4).",
+      "matchPackageNames": [
+        "prometheus-blackbox-exporter",
+        "quay.io/prometheus/blackbox-exporter"
+      ],
+      "groupName": "blackbox-exporter"
+    },
+    {
+      "description": "Cilium's chart: its Grafana dashboards are rendered into platform/monitoring/base/dashboards at the installed version, so the pull request also renders them again (step 4.4).",
+      "matchPackageNames": [
+        "cilium"
+      ],
+      "prBodyNotes": [
+        "Render Cilium's dashboards again into `platform/monitoring/base/dashboards/` at this version (see `platform/monitoring/base/kustomization.yaml`)."
+      ]
     }
   ]
 }

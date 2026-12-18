@@ -1,0 +1,304 @@
+# kube-prometheus-stack on rl-onprem (step 4.4; russetleaf-docs spec 4.4). The CRDs come
+# from the prometheus-operator-crds Application; the ServiceMonitors, rules, dashboards
+# and probe of the platform's components from platform/monitoring/base.
+crds:
+  enabled: false
+
+defaultRules:
+  # Their runbook_url points to the upstream runbooks
+  # (runbooks.prometheus-operator.dev); this step's own alerts link to
+  # docs/runbooks/ in this repo.
+  create: true
+
+# Every image is pinned by tag and digest, as for the other components; Renovate
+# moves the digests with the chart (renovate.json).
+prometheus:
+  prometheusSpec:
+    image:
+      sha: 733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7
+    # Prometheus and Alertmanager keep their data on rl-onprem-cp03 (role=main).
+    nodeSelector:
+      kubernetes.io/os: linux
+      role: main
+    retention: 15d
+    retentionSize: 20GiB
+    # The control-plane agents' remote writes (base/control-plane-agent.yaml); until
+    # step 6.3's policies, any pod could also write here.
+    enableRemoteWriteReceiver: true
+    externalLabels:
+      site: dev
+      cluster: rl-onprem
+    # Read ServiceMonitors, PodMonitors, Probes, ScrapeConfigs and rules from every
+    # namespace, not only those labeled for this release.
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 30Gi
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        cpu: "1"
+        memory: 3Gi
+
+alertmanager:
+  alertmanagerSpec:
+    image:
+      sha: 5d57a25a99ac084a36319709404298a93cfe6f04b676724828457059aeb82983
+    nodeSelector:
+      kubernetes.io/os: linux
+      role: main
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 1Gi
+    # Mounted at /etc/alertmanager/secrets/<name>/<key>; both made by hand from
+    # Bitwarden until External Secrets has its AWS store (spec 4.4, decision 1).
+    secrets:
+      - monitoring-slack-token
+      - monitoring-heartbeat-url
+    resources:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+  # The routes of the Phase 1 design's "How alerts are routed". The bot posts with
+  # chat.postMessage, its token read from a file.
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: onprem-alerts
+      group_by: [alertname, site]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # The dead man's switch: Watchdog always fires; healthchecks.io alerts
+        # #rl-critical when its pings stop. A repeat interval is rounded up to a
+        # multiple of the group interval, so both are one minute.
+        - receiver: heartbeat
+          matchers: ['alertname = "Watchdog"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 1m
+        # The kube-prometheus rule that only reports another alert's inhibition.
+        - receiver: "null"
+          matchers: ['alertname = "InfoInhibitor"']
+        # Staging never reaches #rl-critical.
+        - receiver: onprem-staging
+          matchers: ['env = "staging"']
+        - receiver: security
+          matchers: ['team = "security"']
+        - receiver: mlops
+          matchers: ['team = "mlops"']
+        - receiver: costs
+          matchers: ['team = "cost"']
+        - receiver: critical
+          matchers: ['severity = "critical"']
+          repeat_interval: 1h
+        - receiver: onprem-alerts
+          matchers: ['severity = "warning"']
+    inhibit_rules:
+      # A site that is down silences its own downstream warnings.
+      - source_matchers: ['alertname = "SiteDown"']
+        target_matchers: ['severity = "warning"']
+        equal: [site]
+      # A critical alert silences the warning of the same alert.
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [alertname, site, namespace]
+      # The chart's own rules, which a values list replaces rather than merges:
+      # InfoInhibitor silences info alerts in its namespace, and is itself silenced.
+      - source_matchers: ['alertname = "InfoInhibitor"']
+        target_matchers: ['severity = "info"']
+        equal: [namespace]
+      - target_matchers: ['alertname = "InfoInhibitor"']
+    receivers:
+      - name: "null"
+      - name: heartbeat
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/monitoring-heartbeat-url/url
+            send_resolved: false
+      - name: critical
+        slack_configs:
+          - &slack
+            api_url: https://slack.com/api/chat.postMessage
+            channel: "#rl-critical"
+            http_config:
+              authorization:
+                credentials_file: /etc/alertmanager/secrets/monitoring-slack-token/token
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.site }})'
+            # Literal block: each alert keeps its own lines in Slack.
+            text: |-
+              {{ range .Alerts }}*{{ .Labels.severity }}*: {{ .Annotations.summary }}
+              {{ .Annotations.description }}
+              Runbook: {{ .Annotations.runbook_url }}
+              {{ end }}
+          - <<: *slack
+            channel: "#rl-onprem-alerts"
+      - name: onprem-alerts
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-onprem-alerts"
+      - name: onprem-staging
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-onprem-staging"
+      - name: security
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-security"
+      - name: mlops
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-mlops"
+      - name: costs
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-costs"
+
+grafana:
+  # The admin account behind Cloudflare Access until Dex (step 4.7); the Secret
+  # monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
+  admin:
+    existingSecret: monitoring-grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  image:
+    sha: c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c
+  persistence:
+    enabled: false
+  # No test pod (the chart's helm test).
+  testFramework:
+    enabled: false
+  grafana.ini:
+    server:
+      root_url: https://monitoring.russetleaf.dev
+  sidecar:
+    image:
+      sha: 50fd64ea92f7b1091c221f5185db7566ef27e39e63277ff14cec5c1bed3b41c9
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+    # Dashboards and data sources come only from ConfigMaps, so the sidecar does not
+    # need to read Secrets in every namespace.
+    dashboards:
+      searchNamespace: ALL
+      resource: configmap
+    datasources:
+      resource: configmap
+  # The chart's own ClusterRole would also let the sidecar read every Secret; the
+  # role in base/grafana-clusterrole.yaml grants ConfigMaps only.
+  rbac:
+    useExistingClusterRole: monitoring-grafana-configmaps
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+kubelet:
+  serviceMonitor:
+    # The kubelets' serving certificates are signed by the cluster CA (Talos's
+    # serverTLSBootstrap), the CA in kube-root-ca.crt, which the chart already names.
+    tlsConfig:
+      insecureSkipVerify: false
+
+# etcd, the controller manager and the scheduler listen only on localhost (CIS
+# Kubernetes Benchmark 1.3.7 and 1.4.2): the Prometheus agent on each node scrapes them
+# there and remote-writes the series to Prometheus with the chart's job names
+# (base/control-plane-agent.yaml). The chart keeps their rules and dashboards, without
+# its own Services and ServiceMonitors.
+kubeEtcd:
+  service:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+kubeControllerManager:
+  service:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+kubeScheduler:
+  service:
+    enabled: false
+  serviceMonitor:
+    enabled: false
+# Cilium replaces kube-proxy; this also removes its rules.
+kubeProxy:
+  enabled: false
+
+# node-exporter needs the host's network, processes and file systems, which even the
+# baseline Pod Security level forbids: the privileged namespace monitoring-host
+# (base/namespace-host.yaml).
+prometheus-node-exporter:
+  namespaceOverride: monitoring-host
+  image:
+    digest: sha256:dbc46b5381ae47c5634a6ad16d7b4862191979b0ba4f4cfbdee85e5aa2fcd1e3
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+kube-state-metrics:
+  image:
+    sha: f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+prometheusOperator:
+  image:
+    sha: 7986c2afa118c9dea07d01c5e1a29555824582e92f6ee8607591d1a7178acf29
+  prometheusConfigReloader:
+    image:
+      sha: cc74ddedad4ab1c49446971f6d51302ad4303d8660a2018af925c7f62c114304
+  admissionWebhooks:
+    patch:
+      image:
+        sha: 37829ee2ea964422ab07eaac6b33d81245918173e69f0db9396724f48895672d
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi

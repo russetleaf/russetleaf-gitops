@@ -1,0 +1,52 @@
+# The platform's alerts (step 4.4): Argo CD's applications and cert-manager's
+# certificates. etcd's, the kubelets' and the API server's certificate alerts come with
+# kube-prometheus-stack's default rules, with their upstream runbooks.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform
+  namespace: monitoring
+spec:
+  groups:
+    - name: argocd
+      rules:
+        - alert: ArgoCDAppOutOfSync
+          expr: max by (name, project, sync_status, health_status) (argocd_app_info{sync_status!="Synced"} or argocd_app_info{health_status!="Healthy"}) == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Argo CD application {{ $labels.name }} is {{ $labels.sync_status }} and {{ $labels.health_status }}
+            description: The application has not been Synced and Healthy for 15 minutes; Git and the cluster disagree, or a component is failing.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ArgoCDAppOutOfSync.md
+    - name: cert-manager
+      rules:
+        - alert: CertificateExpiringSoon
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days
+            description: cert-manager renews a certificate at two thirds of its life, so one this close to expiry has not renewed.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CertificateExpiringSoon.md
+        - alert: CertificateNotReady
+          expr: certmanager_certificate_ready_status{condition="False"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} is not ready
+            description: cert-manager has not issued or renewed the certificate for 15 minutes.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CertificateNotReady.md
+    - name: control-plane-agent
+      rules:
+        - alert: ControlPlaneAgentSamplesFailing
+          expr: sum by (node) (rate(prometheus_remote_storage_samples_failed_total{job="control-plane-agent"}[5m])) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: The control-plane agent on {{ $labels.node }} fails to send samples to Prometheus
+            description: Some of etcd's, the controller manager's or the scheduler's metrics from this node are being lost; when none arrive, KubeSchedulerDown and KubeControllerManagerDown fire instead.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ControlPlaneAgentSamplesFailing.md

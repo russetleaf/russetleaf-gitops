@@ -63,3 +63,34 @@ spec:
     - group: ""
       kind: Service
       name: hubble-ui
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: ingress
+spec:
+  parentRefs:
+    - name: ingress-public
+  hostnames:
+    - monitoring.russetleaf.dev
+  rules:
+    - backendRefs:
+        - name: monitoring-grafana
+          namespace: monitoring
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: ingress-grafana
+  namespace: monitoring
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: ingress
+  to:
+    - group: ""
+      kind: Service
+      name: monitoring-grafana

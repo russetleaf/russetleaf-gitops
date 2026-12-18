@@ -1,0 +1,22 @@
+# The blackbox exporter's first probe (step 4.4): the smoke page through the gateway,
+# with the site's Host header, as Cloudflare sends it (the http_russetleaf module). WordPress's targets replace it
+# in step 5.2. SiteDown (rules/starter.yaml) fires on it.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: site
+  namespace: monitoring
+  labels:
+    site: dev
+spec:
+  jobName: site
+  interval: 30s
+  module: http_russetleaf
+  prober:
+    url: blackbox-exporter-prometheus-blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - http://cilium-gateway-ingress-public.ingress.svc.cluster.local/
+      labels:
+        site: dev

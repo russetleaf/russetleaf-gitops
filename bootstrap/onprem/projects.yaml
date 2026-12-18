@@ -39,6 +39,8 @@ spec:
     # cert-manager and trust-manager (OCI), External Secrets (step 4.2).
     - quay.io/jetstack/charts
     - https://charts.external-secrets.io
+    # kube-prometheus-stack, its CRDs and the blackbox exporter (step 4.4).
+    - https://prometheus-community.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -60,6 +62,11 @@ spec:
       namespace: ingress
     - server: https://kubernetes.default.svc
       namespace: cloudflared
+    # Monitoring, and its privileged namespace for host access (step 4.4).
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+    - server: https://kubernetes.default.svc
+      namespace: monitoring-host
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
@@ -76,6 +83,14 @@ spec:
       # Secrets has its AWS store (step 4.3).
       - kind: Secret
         name: cloudflared-tunnel-token
+      # Made by hand from Bitwarden (step 4.4): the Slack token and the heartbeat URL
+      # until External Secrets has its AWS store; Grafana's admin until Dex.
+      - kind: Secret
+        name: monitoring-slack-token
+      - kind: Secret
+        name: monitoring-heartbeat-url
+      - kind: Secret
+        name: monitoring-grafana-admin
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

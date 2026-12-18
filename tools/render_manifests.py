@@ -2,14 +2,15 @@
 # This program is licensed under the terms of the GNU General Public License v3.0.
 """Render what Argo CD would apply on rl-onprem, one file per Application.
 
-Reads the Applications in bootstrap/onprem/ and renders each the way Argo CD does:
-  - a multi-source Application with a Helm chart: `helm template` with the chart's
-    repository, version and release name, and its value files, where `$<ref>/` points at
-    this repository (the source with that `ref`); a repository URL without a scheme is an
-    OCI registry, as Argo CD writes it (`quay.io/jetstack/charts`), so the chart is
-    `oci://<repository>/<chart>`;
-  - an Application with a path: `kustomize build` when the folder has a
-    kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source.
+Reads the Applications in bootstrap/onprem/ and renders each source the way Argo CD
+does, joining the sources of a multi-source Application in one file:
+  - a Helm chart: `helm template` with the chart's repository, version and release
+    name, and its value files, where `$<ref>/` points at this repository (the source
+    with that `ref`); a repository URL without a scheme is an OCI registry, as Argo CD
+    writes it (`quay.io/jetstack/charts`), so the chart is `oci://<repository>/<chart>`;
+  - a path in this repository: `kustomize build` when the folder has a
+    kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source;
+  - a source with only a `ref` contributes value files and renders nothing.
 The bootstrap folder's own files (the root Application, the AppProjects, the
 Applications) are written as bootstrap.yaml. The output is for kubeconform and Checkov
 in CI (step 3.1).
@@ -47,14 +48,14 @@ def value_file(path, refs, repo_root):
     return repo_root / rest
 
 
-def helm_command(app, repo_root, kube_version):
-    """The helm template command for a multi-source Application with a chart."""
-    sources = app['spec']['sources']
-    refs = {s['ref']: s['repoURL'] for s in sources if 'ref' in s}
-    charts = [s for s in sources if 'chart' in s]
-    if len(charts) != 1:
-        raise ValueError(f"{app['metadata']['name']}: expected one chart source, found {len(charts)}")
-    chart = charts[0]
+def sources(app):
+    """An Application's sources, whether it has one (`source`) or several (`sources`)."""
+    return app['spec'].get('sources') or [app['spec']['source']]
+
+
+def helm_command(app, chart, repo_root, kube_version):
+    """The helm template command for one chart source of an Application."""
+    refs = {s['ref']: s['repoURL'] for s in sources(app) if 'ref' in s}
     helm = chart.get('helm', {})
     if '://' in chart['repoURL']:
         reference = [chart['chart'], '--repo', chart['repoURL']]
@@ -71,9 +72,8 @@ def helm_command(app, repo_root, kube_version):
     return command
 
 
-def render_path(app, repo_root):
-    """The manifests for an Application with a single source and a path in this repository."""
-    source = app['spec']['source']
+def render_path(app, source, repo_root):
+    """The manifests of a source that is a path in this repository."""
     if source['repoURL'] != REPO_URL:
         raise ValueError(f"{app['metadata']['name']}: source is not this repository")
     folder = repo_root / source['path']
@@ -89,9 +89,16 @@ def run(command):
 
 
 def render(app, repo_root, kube_version):
-    if 'sources' in app['spec']:
-        return run(helm_command(app, repo_root, kube_version))
-    return render_path(app, repo_root)
+    """Every source of an Application, rendered and joined."""
+    parts = []
+    for source in sources(app):
+        if 'chart' in source:
+            parts.append(run(helm_command(app, source, repo_root, kube_version)))
+        elif 'path' in source:
+            parts.append(render_path(app, source, repo_root))
+    if not parts:
+        raise ValueError(f"{app['metadata']['name']}: no chart or path to render")
+    return '\n---\n'.join(parts)
 
 
 def main(argv=None):
