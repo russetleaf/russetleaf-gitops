@@ -1,0 +1,49 @@
+# Unit tests for rules/starter.yaml (tools/test_alert_rules.py).
+rule_files:
+  - starter.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="site", instance="http://cilium-gateway-ingress-public.ingress.svc.cluster.local/"}'
+        values: '1x3 0x10'
+      - series: 'kube_deployment_status_replicas_available{namespace="cloudflared", deployment="cloudflared"}'
+        values: '2x3 0x10'
+      - series: 'apiserver_flowcontrol_rejected_requests_total{priority_level="workload-low"}'
+        values: '0+5x20'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SiteDown
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: SiteDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: site
+              instance: http://cilium-gateway-ingress-public.ingress.svc.cluster.local/
+            exp_annotations:
+              summary: russetleaf.dev does not answer through the gateway
+              description: The blackbox exporter's request to the site through Cilium's gateway has failed for 2 minutes.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteDown.md
+      - eval_time: 8m
+        alertname: TunnelDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: cloudflared
+              deployment: cloudflared
+            exp_annotations:
+              summary: No cloudflared replica is ready
+              description: The Cloudflare Tunnel has no connector, so russetleaf.dev answers with Cloudflare's error 530.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TunnelDown.md
+      - eval_time: 15m
+        alertname: KubeAPIRequestsRejected
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              priority_level: workload-low
+            exp_annotations:
+              summary: The API server rejects requests at priority level workload-low
+              description: API Priority and Fairness has been rejecting requests for 10 minutes; a client is flooding the API server, or a level is too small (ADR 1034).
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAPIRequestsRejected.md

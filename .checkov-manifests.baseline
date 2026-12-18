@@ -414,6 +414,121 @@
             ]
         },
         {
+            "file": "/rendered/monitoring.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.monitoring-kube-prometheus-admission",
+                    "check_ids": [
+                        "CKV_K8S_155"
+                    ]
+                },
+                {
+                    "resource": "DaemonSet.monitoring-host.monitoring-control-plane-agent",
+                    "check_ids": [
+                        "CKV_K8S_19",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "DaemonSet.monitoring-host.monitoring-prometheus-node-exporter",
+                    "check_ids": [
+                        "CKV_K8S_17",
+                        "CKV_K8S_19"
+                    ]
+                },
+                {
+                    "resource": "Deployment.monitoring.blackbox-exporter-prometheus-blackbox-exporter",
+                    "check_ids": [
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Deployment.monitoring.monitoring-grafana",
+                    "check_ids": [
+                        "CKV_K8S_35",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.monitoring.monitoring-kube-prometheus-operator",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.monitoring.monitoring-kube-state-metrics",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Job.monitoring.monitoring-kube-prometheus-admission-create",
+                    "check_ids": [
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Job.monitoring.monitoring-kube-prometheus-admission-patch",
+                    "check_ids": [
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring-host.monitoring-control-plane-agent.app.kubernetes.io/name-monitoring-control-plane-agent.app.kubernetes.io/part-of-monitoring",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring-host.monitoring-prometheus-node-exporter.app.kubernetes.io/component-metrics.app.kubernetes.io/instance-monitoring.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-prometheus-node-exporter.app.kubernetes.io/part-of-prometheus-node-exporter.app.kubernetes.io/version-1.13.1.release-monitoring.jobLabel-node-exporter",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.blackbox-exporter-prometheus-blackbox-exporter.app.kubernetes.io/instance-blackbox-exporter.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-prometheus-blackbox-exporter.app.kubernetes.io/version-v0.30.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.monitoring-grafana.app.kubernetes.io/name-grafana.app.kubernetes.io/instance-monitoring.app.kubernetes.io/version-13.4.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.monitoring-kube-prometheus-admission-create",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.monitoring-kube-prometheus-admission-patch",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.monitoring-kube-prometheus-operator.app-kube-prometheus-stack-operator.app.kubernetes.io/component-prometheus-operator.app.kubernetes.io/instance-monitoring.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kube-prometheus-stack-prometheus-operator.app.kubernetes.io/part-of-kube-prometheus-stack.heritage-Helm.release-monitoring",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.monitoring.monitoring-kube-state-metrics.app.kubernetes.io/component-metrics.app.kubernetes.io/instance-monitoring.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kube-state-metrics.app.kubernetes.io/part-of-kube-state-metrics.app.kubernetes.io/version-2.21.0.release-monitoring",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/smoke.yaml",
             "findings": [
                 {

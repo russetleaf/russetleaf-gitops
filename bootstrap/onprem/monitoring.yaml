@@ -1,0 +1,49 @@
+# Monitoring (step 4.4): kube-prometheus-stack (Prometheus, Alertmanager, Grafana,
+# node-exporter, kube-state-metrics) and the blackbox exporter, with their values here,
+# and platform/monitoring's own objects: the ServiceMonitors, rules, dashboards and
+# probe of the platform's components, and node-exporter's namespace. After the
+# components whose metrics it reads.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      targetRevision: 96.7.0
+      helm:
+        releaseName: monitoring
+        valueFiles:
+          - $values/platform/monitoring/overlays/onprem/values.yaml
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus-blackbox-exporter
+      targetRevision: 12.1.1
+      helm:
+        releaseName: blackbox-exporter
+        valueFiles:
+          - $values/platform/monitoring/overlays/onprem/blackbox-values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/monitoring/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

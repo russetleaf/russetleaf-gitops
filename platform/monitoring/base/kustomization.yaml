@@ -1,0 +1,40 @@
+# platform/monitoring's own objects (step 4.4), beside the kube-prometheus-stack and
+# blackbox exporter charts in the same Application: the privileged namespace for host access, the
+# control-plane Prometheus agent, the ServiceMonitors of the platform's components, the alert rules (their promtool tests
+# are in rules/tests/), the blackbox probe, and Cilium's and Hubble's dashboards.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace-host.yaml
+  - grafana-clusterrole.yaml
+  - control-plane-agent.yaml
+  - servicemonitors.yaml
+  - probe.yaml
+  - rules/platform.yaml
+  - rules/cilium.yaml
+  - rules/starter.yaml
+# The control-plane agent's image: Prometheus's own tag and digest, which Renovate moves
+# with kube-prometheus-stack's (renovate.json).
+images:
+  - name: quay.io/prometheus/prometheus
+    newTag: v3.17.0-distroless@sha256:733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7
+# Cilium's and Hubble's Grafana dashboards, rendered from the Cilium chart at the
+# version cilium.yaml installs (1.20.5); they are rendered again when that version
+# changes. Grafana's sidecar loads every ConfigMap labeled grafana_dashboard.
+configMapGenerator:
+  - name: cilium-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/cilium-dashboard.json
+      - dashboards/cilium-operator-dashboard.json
+  - name: hubble-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/hubble-dashboard.json
+      - dashboards/hubble-dns-namespace.json
+      - dashboards/hubble-l7-http-metrics-by-workload.json
+      - dashboards/hubble-network-overview-namespace.json
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"

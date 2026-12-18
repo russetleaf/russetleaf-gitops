@@ -1,0 +1,25 @@
+# The blackbox exporter (step 4.4), probing addresses inside the cluster; its probes
+# are Probe objects in platform/monitoring/base. The chart's defaults meet the
+# restricted Pod Security profile and already define the http_2xx module.
+image:
+  digest: sha256:d3ba6493692667093eba46635d7ab4ea31bc462825572990faac0bb824bdbd95
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+config:
+  modules:
+    # The site through the gateway, with the Host header Cloudflare's requests carry;
+    # without it the gateway answers 404 (no route).
+    http_russetleaf:
+      prober: http
+      timeout: 5s
+      http:
+        valid_status_codes: [200]
+        follow_redirects: false
+        preferred_ip_protocol: ip4
+        headers:
+          Host: russetleaf.dev

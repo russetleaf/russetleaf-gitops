@@ -14,3 +14,6 @@ kubectl = "1.37.4"
 helm = "3.22.2"
 kustomize = "5.8.3"
 kubeconform = "0.8.0"
+# promtool, for the alert rules' unit tests (step 4.4), at the Prometheus version
+# kube-prometheus-stack runs
+"aqua:prometheus/prometheus" = "3.17.0"

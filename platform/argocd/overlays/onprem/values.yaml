@@ -114,3 +114,16 @@ configs:
         end
       end
       return hs
+
+# Metrics Services for Prometheus (step 4.4), without ServiceMonitors, which live in
+# platform/monitoring: these values also render a fresh bootstrap, where the
+# ServiceMonitor CRD does not exist yet (spec 4.4, decision 3).
+controller:
+  metrics:
+    enabled: true
+server:
+  metrics:
+    enabled: true
+repoServer:
+  metrics:
+    enabled: true

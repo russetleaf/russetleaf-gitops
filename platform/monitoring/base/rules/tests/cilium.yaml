@@ -1,0 +1,66 @@
+# Unit tests for rules/cilium.yaml (tools/test_alert_rules.py).
+rule_files:
+  - cilium.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kube_daemonset_status_number_unavailable{namespace="kube-system", daemonset="cilium"}'
+        values: '0x5 1x20'
+      - series: 'cilium_endpoint_regenerations_total{node="rl-onprem-cp01", outcome="fail"}'
+        values: '0+1x30'
+      - series: 'cilium_endpoint_regenerations_total{node="rl-onprem-cp02", outcome="fail"}'
+        values: '0x30'
+      - series: 'hubble_drop_total{node="rl-onprem-cp03", reason="POLICY_DENIED"}'
+        values: '0+120x30'
+      - series: 'hubble_dns_responses_total{rcode="No Error"}'
+        values: '0+60x30'
+      - series: 'hubble_dns_responses_total{rcode="Non-Existent Domain"}'
+        values: '0+300x30'
+      - series: 'hubble_dns_responses_total{rcode="Server Failure"}'
+        values: '0+90x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CiliumAgentNotReady
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CiliumAgentNotReady
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: kube-system
+              daemonset: cilium
+            exp_annotations:
+              summary: "1 Cilium agent(s) not ready"
+              description: A node without a ready Cilium agent has no working pod network; its pods cannot reach the rest of the cluster.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CiliumAgentNotReady.md
+      - eval_time: 25m
+        alertname: CiliumEndpointRegenerationFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              node: rl-onprem-cp01
+            exp_annotations:
+              summary: Cilium fails to regenerate endpoints on rl-onprem-cp01
+              description: The agent cannot apply policy or configuration to some pods' endpoints; their traffic may not follow the current policies.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/CiliumEndpointRegenerationFailing.md
+      - eval_time: 20m
+        alertname: HubblePolicyDropsSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              node: rl-onprem-cp03
+            exp_annotations:
+              summary: More than one policy-denied drop a second on rl-onprem-cp03
+              description: Traffic is being denied by network policy at a sustained rate; a policy is too narrow, or something is probing.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/HubblePolicyDropsSpike.md
+      - eval_time: 25m
+        alertname: HubbleDNSErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: "20% of DNS responses are server failures or refusals"
+              description: More than a tenth of the cluster's DNS answers have been server failures or refusals for 15 minutes; CoreDNS or its upstream, the router, is failing.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/HubbleDNSErrors.md

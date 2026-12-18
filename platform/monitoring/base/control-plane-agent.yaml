@@ -1,0 +1,181 @@
+# The Prometheus agent on each control-plane node (step 4.4). etcd, the controller
+# manager and the scheduler listen only on 127.0.0.1 (CIS Kubernetes Benchmark 1.3.7
+# and 1.4.2; envs/onprem in russetleaf-infra), so this agent runs on each node's host
+# network, scrapes them there, and remote-writes the series to Prometheus under the job
+# names kube-prometheus-stack's rules and dashboards expect. The host network needs a
+# privileged namespace: monitoring-host, shared with node-exporter. A plain DaemonSet
+# rather than the operator's PrometheusAgent, whose DaemonSet mode is behind an alpha
+# feature gate.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: monitoring-control-plane-agent
+  namespace: monitoring-host
+---
+# Reading /metrics only: the controller manager and the scheduler authorize every path
+# but their health checks against the API server.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: monitoring-control-plane-agent
+rules:
+  - nonResourceURLs: ["/metrics"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: monitoring-control-plane-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: monitoring-control-plane-agent
+subjects:
+  - kind: ServiceAccount
+    name: monitoring-control-plane-agent
+    namespace: monitoring-host
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-control-plane-agent
+  namespace: monitoring-host
+data:
+  # The scrapes stay on loopback: the components' self-signed certificates are not
+  # verified, and the service account's token never leaves the node except to
+  # Prometheus. instance is rewritten to the node's address, so the three nodes' series
+  # stay apart in the chart's rules.
+  prometheus.yaml: |
+    global:
+      scrape_interval: 30s
+      external_labels:
+        node: ${NODE_NAME}
+        node_ip: ${NODE_IP}
+    scrape_configs:
+      - job_name: kube-etcd
+        static_configs:
+          - targets: ["127.0.0.1:2381"]
+      - job_name: kube-controller-manager
+        scheme: https
+        tls_config:
+          insecure_skip_verify: true
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        static_configs:
+          - targets: ["127.0.0.1:10257"]
+      - job_name: kube-scheduler
+        scheme: https
+        tls_config:
+          insecure_skip_verify: true
+        authorization:
+          credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        static_configs:
+          - targets: ["127.0.0.1:10259"]
+      # The agent's own metrics, so a failing remote write shows in Prometheus
+      # (ControlPlaneAgentSamplesFailing, rules/platform.yaml).
+      - job_name: control-plane-agent
+        static_configs:
+          - targets: ["127.0.0.1:9095"]
+    remote_write:
+      - url: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/write
+        write_relabel_configs:
+          - source_labels: [node_ip, instance]
+            regex: "(.+);[^:]+:([0-9]+)"
+            target_label: instance
+            replacement: "$1:$2"
+          - regex: node_ip
+            action: labeldrop
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: monitoring-control-plane-agent
+  namespace: monitoring-host
+  labels:
+    app.kubernetes.io/name: monitoring-control-plane-agent
+    app.kubernetes.io/part-of: monitoring
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: monitoring-control-plane-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: monitoring-control-plane-agent
+        app.kubernetes.io/part-of: monitoring
+    spec:
+      serviceAccountName: monitoring-control-plane-agent
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      nodeSelector:
+        kubernetes.io/os: linux
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        # The distroless image's own user (nonroot).
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: prometheus
+          # Tag and digest in kustomization.yaml's images, the same as Prometheus's
+          # (overlays/onprem/values.yaml); Renovate moves both together.
+          image: quay.io/prometheus/prometheus
+          args:
+            - --agent
+            - --config.file=/etc/prometheus/prometheus.yaml
+            - --storage.agent.path=/prometheus
+            # On the host network: listen on loopback only, behind the host firewall.
+            - --web.listen-address=127.0.0.1:9095
+            # Argo CD updates the ConfigMap in place; the agent reads it again.
+            - --config.auto-reload
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          readinessProbe:
+            httpGet:
+              host: 127.0.0.1
+              port: 9095
+              path: /-/ready
+          livenessProbe:
+            httpGet:
+              host: 127.0.0.1
+              port: 9095
+              path: /-/healthy
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+      volumes:
+        - name: config
+          configMap:
+            name: monitoring-control-plane-agent
+        - name: data
+          emptyDir:
+            sizeLimit: 1Gi

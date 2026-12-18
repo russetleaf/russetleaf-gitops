@@ -4,6 +4,36 @@ The root Application of the on-premises cluster `rl-onprem` syncs this folder ([
 
 - `root.yaml`: the root Application, which manages this folder, itself included, in the `bootstrap` project.
 - `projects.yaml`: the AppProjects `bootstrap`, `platform`, `apps` and `staging`, each limited to its repositories, namespaces and resource kinds, with warnings for orphaned resources.
-- One file per component: an Application, in sync-wave order (the Gateway API CRDs first, then Cilium, then Argo CD, then the rest); Argo CD's values restore its health check for Applications, so a wave starts only when the Applications of earlier waves are healthy. A chart is a multi-source Application (the chart from its repository, written without `oci://` for an OCI registry, as `quay.io/jetstack/charts`; the values from `platform/<component>/overlays/onprem/values.yaml` in this repo); plain manifests are a Kustomize overlay (`platform/<component>/overlays/onprem/` or `apps/<component>/overlays/onprem/`), which may build on an upstream folder pinned to a release tag, as `platform/storage/` does, or on upstream files pinned the same way, as `platform/gateway-api/` does. Images in plain manifests are pinned by tag and digest in the `images:` list of their `kustomization.yaml`, which Renovate updates. Secrets created by hand until External Secrets has its AWS store (`argocd-notifications-secret`, `cloudflared-tunnel-token`) are not in Git, and the `platform` project's orphaned-resource warnings ignore them.
+- One file per component: an Application, in sync-wave order (the Gateway API and `prometheus-operator` CRDs first, then Cilium, then Argo CD, then the rest); Argo CD's values restore its health check for Applications, so a wave starts only when the Applications of earlier waves are healthy. A chart is a multi-source Application (the chart from its repository, written without `oci://` for an OCI registry, as `quay.io/jetstack/charts`; the values from `platform/<component>/overlays/onprem/values.yaml` in this repo); plain manifests are a Kustomize overlay (`platform/<component>/overlays/onprem/` or `apps/<component>/overlays/onprem/`), which may build on an upstream folder pinned to a release tag, as `platform/storage/` does, or on upstream files pinned the same way, as `platform/gateway-api/` does. Images in plain manifests are pinned by tag and digest in the `images:` list of their `kustomization.yaml`, which Renovate updates. Secrets created by hand until External Secrets has its AWS store (`argocd-notifications-secret`, `cloudflared-tunnel-token`, and in `monitoring` the Slack token and the heartbeat URL, with Grafana's admin until Dex) are not in Git, and the `platform` project's orphaned-resource warnings ignore them.
 
 Cilium syncs only by hand, since a broken networking change would stop Argo CD from syncing its revert; everything else syncs automatically. The Cilium and Argo CD values files are also what `envs/onprem` renders for a fresh bootstrap, so the two never differ.
+
+## The monitoring secrets made by hand
+
+Alertmanager and Grafana read three Secrets in `monitoring` that are not in Git until External Secrets has its AWS store (step 4.2's AWS half; Grafana's until Dex, step 4.7). Create them before the `monitoring` Application's first sync, from the operator's terminal with the WireGuard tunnel up and the operator's kubeconfig, each value piped from Bitwarden so it never reaches a command line, a file or the screen. The Bitwarden items come from the Slack and monitoring setup guide (the bot token, Part 2; the heartbeat URL, Part 6) and the step 4.4 spec (Grafana's admin password, 24 characters as an account password).
+
+```bash
+bw unlock
+```
+
+The CLI must already be signed in (`bw login`). The command prompts for the master password, then prints `Your vault is now unlocked!` and a line `$ export BW_SESSION="<session key>"`; run that line without its leading dollar sign and space, then:
+
+```bash
+bw sync
+kubectl create namespace monitoring --dry-run=client -o yaml | kubectl apply --server-side -f -
+v="$(bw get password 'Slack russetleaf - bot token')" && [ -n "${v}" ] \
+  && printf '%s' "${v}" | kubectl -n monitoring create secret generic monitoring-slack-token --from-file=token=/dev/stdin \
+  && echo "Slack token saved" || echo "Slack token not saved"
+v="$(bw get password 'Healthchecks.io russetleaf - rl-onprem alertmanager ping URL')" && [ -n "${v}" ] \
+  && printf '%s' "${v}" | kubectl -n monitoring create secret generic monitoring-heartbeat-url --from-file=url=/dev/stdin \
+  && echo "Heartbeat URL saved" || echo "Heartbeat URL not saved"
+v="$(bw get password 'rl-onprem - Grafana admin login')" && [ -n "${v}" ] \
+  && printf '%s' "${v}" | kubectl -n monitoring create secret generic monitoring-grafana-admin \
+       --from-literal=admin-user=admin --from-file=admin-password=/dev/stdin \
+  && echo "Grafana admin saved" || echo "Grafana admin not saved"
+unset v
+kubectl -n monitoring get secrets monitoring-slack-token monitoring-heartbeat-url monitoring-grafana-admin
+bw lock
+```
+
+Expected: `Syncing complete.`; `namespace/monitoring serverside-applied`; `secret/monitoring-slack-token created` with `Slack token saved`, and the same pair for the heartbeat URL and Grafana's admin; the three Secrets listed as `Opaque` with `DATA` 1, 1 and 2; and `Your vault is locked.` The namespace is applied server-side because Argo CD adopts it at the Application's first sync, and its `managedNamespaceMetadata` can manage labels on an adopted namespace only if it was not applied client-side. After that sync, `kubectl get namespace monitoring --show-labels` includes `pod-security.kubernetes.io/enforce=restricted`. A leaked value is replaced as the credential leak runbook describes (`https://docs.russetleaf.dev/runbooks/credential-leak/`).

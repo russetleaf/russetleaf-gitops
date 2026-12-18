@@ -1,0 +1,12 @@
+# Monitoring's pods that need the host: node-exporter reads the host's network,
+# processes and file systems, and the control-plane agent scrapes etcd, the controller
+# manager and the scheduler on each node's loopback. Even the baseline Pod Security
+# level forbids host access, so they run in this privileged namespace; monitoring itself
+# enforces restricted (spec 4.4).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring-host
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: v1.36

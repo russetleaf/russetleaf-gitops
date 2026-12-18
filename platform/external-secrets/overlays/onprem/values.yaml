@@ -105,3 +105,9 @@ certController:
     limits:
       cpu: 200m
       memory: 128Mi
+
+# The controller's metrics Service for Prometheus (step 4.4); its ServiceMonitor lives
+# in platform/monitoring with the others.
+metrics:
+  service:
+    enabled: true
