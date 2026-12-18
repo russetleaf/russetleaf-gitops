@@ -10,7 +10,7 @@ spec:
     - name: cilium
       rules:
         - alert: CiliumAgentNotReady
-          expr: kube_daemonset_status_number_unavailable{namespace="kube-system", daemonset="cilium"} > 0
+          expr: kube_daemonset_status_number_unavailable{namespace="kube-system", daemonset="cilium"} > 0 )
           for: 10m
           labels:
             severity: critical
