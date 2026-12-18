@@ -195,12 +195,14 @@ grafana:
   sidecar:
     image:
       sha: 50fd64ea92f7b1091c221f5185db7566ef27e39e63277ff14cec5c1bed3b41c9
+    # Both sidecars (dashboards and data sources): 100m throttled the dashboard
+    # sidecar in over half its CPU periods while it loaded the dashboards (85m peak).
     resources:
       requests:
         cpu: 10m
         memory: 64Mi
       limits:
-        cpu: 100m
+        cpu: 300m
         memory: 128Mi
     # Dashboards and data sources come only from ConfigMaps, so the sidecar does not
     # need to read Secrets in every namespace.
@@ -259,12 +261,14 @@ prometheus-node-exporter:
   namespaceOverride: monitoring-host
   image:
     digest: sha256:dbc46b5381ae47c5634a6ad16d7b4862191979b0ba4f4cfbdee85e5aa2fcd1e3
+  # node-exporter averages 5m, but each scrape runs its collectors at once, and
+  # 200m throttled it in over 40% of its CPU periods.
   resources:
     requests:
       cpu: 20m
       memory: 32Mi
     limits:
-      cpu: 200m
+      cpu: 500m
       memory: 128Mi
 
 kube-state-metrics:
