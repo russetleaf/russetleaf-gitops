@@ -1,0 +1,7 @@
+# The ClusterSecretStore for AWS Secrets Manager on rl-onprem (step 4.2), its own
+# Application, external-secrets-aws, so that External Secrets itself stays healthy while
+# the store waits for its hand-made Secret (platform/external-secrets/README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-secret-store.yaml
