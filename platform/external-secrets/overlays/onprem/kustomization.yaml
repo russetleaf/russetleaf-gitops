@@ -1,7 +1,0 @@
-# The objects of the external-secrets Application besides the chart (step 4.2). The
-# chart's values, values.yaml in this folder, are read by the Application's chart
-# source, not by this kustomization.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - cluster-secret-store.yaml

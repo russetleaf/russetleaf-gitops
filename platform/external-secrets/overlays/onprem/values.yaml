@@ -1,6 +1,6 @@
 # External Secrets' values on rl-onprem (step 4.2). Its webhook manages its own
-# certificates (ADR 1028). The ClusterSecretStore for AWS Secrets Manager is
-# cluster-secret-store.yaml, beside this file. The probes the chart leaves off are on, and
+# certificates (ADR 1028). The ClusterSecretStore for AWS Secrets Manager is its own
+# Application, platform/external-secrets-aws/. The probes the chart leaves off are on, and
 # every pod runs as UID 65532 (Checkov's high-UID check). The chart has no digest value, so each image's
 # tag carries the digest; Renovate updates them with the chart's version.
 installCRDs: true

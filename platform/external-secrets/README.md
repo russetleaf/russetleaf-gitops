@@ -1,12 +1,11 @@
 # platform/external-secrets: External Secrets and its AWS store
 
-The External Secrets Operator syncs the secrets that come from outside the cluster, from AWS Secrets Manager in `russetleaf-onprem`, into Kubernetes Secrets ([Phase 1 step 4.2](https://docs.russetleaf.dev/specs/phase-1/4.2-secrets-and-certificates/), [ADR 1050](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1050-secrets-manager-and-external-secrets/)). The Application `external-secrets` (`bootstrap/onprem/external-secrets.yaml`) has three sources:
+The External Secrets Operator syncs the secrets that come from outside the cluster, from AWS Secrets Manager in `russetleaf-onprem`, into Kubernetes Secrets ([Phase 1 step 4.2](https://docs.russetleaf.dev/specs/phase-1/4.2-secrets-and-certificates/), [ADR 1050](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1050-secrets-manager-and-external-secrets/)). Two Applications install it:
 
-- the chart `external-secrets` from `https://charts.external-secrets.io`, with its values in `overlays/onprem/values.yaml`;
-- this repo, for those values;
-- `overlays/onprem/kustomization.yaml`: the `ClusterSecretStore` `external-secrets-aws` (`overlays/onprem/cluster-secret-store.yaml`), synced in the Application's wave 1, after the chart's webhook, which validates it, is healthy.
+- `external-secrets` (`bootstrap/onprem/external-secrets.yaml`, wave -3): the chart `external-secrets` from `https://charts.external-secrets.io`, with its values in `overlays/onprem/values.yaml`;
+- `external-secrets-aws` (`bootstrap/onprem/external-secrets-aws.yaml`, wave -2): the `ClusterSecretStore` `external-secrets-aws`, in `platform/external-secrets-aws/overlays/onprem/`, synced once External Secrets' CRDs and webhook, which validates the store, are healthy. A store of its own keeps External Secrets healthy while the store waits for its Secret; the Applications whose `ExternalSecret`s use the store come in later waves.
 
-The store reads Secrets Manager in `us-east-1` with the access key of the IAM user `rl-onprem-cluster/rl-onprem-external-secrets`, which may read only the secrets named `rl/onprem/*` (`russetleaf-infra/envs/onprem/iam.tf`, step 2.3). The key is the cluster's one static AWS credential until keyless access replaces it (step 9.1). It is in the Kubernetes Secret `external-secrets-aws-key` in `external-secrets` (keys `access-key` and `secret-access-key`), which Argo CD does not manage: the operator creates it once per cluster, as below, and the `platform` project's orphaned-resource warnings ignore it.
+The store reads Secrets Manager in `us-east-1` with the access key of the IAM user `rl-onprem-cluster/rl-onprem-external-secrets`, which may read the secrets named `rl/onprem/*` except External Secrets' own, `rl/onprem/external-secrets/*`, which its policy denies, so no `ExternalSecret` can copy the store's key (`russetleaf-infra/envs/onprem/iam.tf`, step 2.3). The key is the cluster's one static AWS credential until keyless access replaces it (step 9.1). It is in the Kubernetes Secret `external-secrets-aws-key` in `external-secrets` (keys `access-key` and `secret-access-key`), which Argo CD does not manage: the operator creates it once per cluster, as below, and the `platform` project's orphaned-resource warnings ignore it.
 
 ## Using the store
 
@@ -16,7 +15,7 @@ The store reads Secrets Manager in `us-east-1` with the access key of the IAM us
 
 ## The bootstrap secret
 
-The key is created by OpenTofu in `russetleaf-infra/envs/onprem` (`aws_iam_access_key.cluster["external-secrets"]`) and written by the same apply to the Secrets Manager secret `rl/onprem/external-secrets/aws-access-key`, as JSON with the fields `access_key_id` and `secret_access_key`. The commands below pipe it from there into the Kubernetes Secret, so it never reaches a file, the screen or a command line. Create the Secret after `envs/onprem` has been applied, before the `external-secrets` Application's first sync; if Argo CD syncs first, the store shows `Degraded` until the Secret exists, and the waves after External Secrets wait for it.
+The key is created by OpenTofu in `russetleaf-infra/envs/onprem` (`aws_iam_access_key.cluster["external-secrets"]`) and written by the same apply to the Secrets Manager secret `rl/onprem/external-secrets/aws-access-key`, as JSON with the fields `access_key_id` and `secret_access_key`. The commands below pipe it from there into the Kubernetes Secret, so it never reaches a file, the screen or a command line. Create the Secret after `envs/onprem` has been applied, before the `external-secrets-aws` Application's first sync; if Argo CD syncs it first, that Application shows `Degraded` until the Secret exists, and the root's later waves wait for it, while External Secrets itself stays healthy.
 
 Run the steps in the operator's own terminal, with the operator's kubeconfig (`~/.kube/config`), never in a coding agent's session, and with the WireGuard tunnel to the server network up:
 
@@ -59,7 +58,7 @@ If the Secret already exists, stop: a Secret in use is replaced only by the cred
 
 ### Step 3: Create the secret
 
-The namespace is applied server-side because Argo CD adopts it at the Application's first sync and sets its labels through `managedNamespaceMetadata`; for that case Argo CD's documentation says the namespace should first be "upgrade[d] … to server-side apply", since "Argo CD relies on `kubectl`, which does not support managing client-side-applied resources with server-side-applies":
+The namespace is applied server-side because Argo CD adopts it at the `external-secrets` Application's first sync and sets its labels through `managedNamespaceMetadata`; for that case Argo CD's documentation says the namespace should first be "upgrade[d] … to server-side apply", since "Argo CD relies on `kubectl`, which does not support managing client-side-applied resources with server-side-applies":
 
 ```bash
 kubectl create namespace external-secrets --dry-run=client -o yaml | kubectl apply --server-side -f -
@@ -93,7 +92,7 @@ kubectl -n external-secrets get secret external-secrets-aws-key -o json | jq -r 
 
 Expected: `access-key secret-access-key`, then `arn:aws:iam::<account>:user/rl-onprem-cluster/rl-onprem-external-secrets`.
 
-Once Argo CD has synced `external-secrets`:
+Once Argo CD has synced `external-secrets-aws`:
 
 ```bash
 kubectl get clustersecretstore external-secrets-aws
@@ -103,7 +102,7 @@ Expected: `STATUS` `Valid` and `READY` `True`. With a static key the store's own
 
 ## Testing the store
 
-The test of step 4.2's acceptance criteria, also run after a rebuild: an `ExternalSecret` with a one-minute refresh interval syncs a test entry, follows a change to it, and is refused in a namespace without the label. Everything it creates is deleted at its end. Names: the Secrets Manager secret `rl/onprem/external-secrets-test/refresh` (under `rl/onprem/`, the only names the store's key may read), the namespaces `external-secrets-test` (labeled) and `external-secrets-unlabeled-test`, and in each the `ExternalSecret` `refresh-test`, whose Secret is also `refresh-test`. The values `first` and `second` are not secret, so the steps print them.
+The test of step 4.2's acceptance criteria, also run after a rebuild: an `ExternalSecret` with a one-minute refresh interval syncs a test entry, follows a change to it, and is refused in a namespace without the label. Everything it creates is deleted at its end. Names: the Secrets Manager secret `rl/onprem/external-secrets-test/refresh` (the naming standard's form for a cluster's test secret, `rl/<site>/<namespace>/<purpose>`, under `rl/onprem/`, the only names the store's key may read), the namespaces `external-secrets-test` (labeled) and `external-secrets-unlabeled-test`, and in each the `ExternalSecret` `refresh-test`, whose Secret is also `refresh-test`. The values `first` and `second` are not secret, so the steps print them.
 
 Signed in to AWS as in Step 1, with the tunnel up and the store `Valid`:
 
