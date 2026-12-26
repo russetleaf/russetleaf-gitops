@@ -91,6 +91,10 @@ spec:
         name: monitoring-heartbeat-url
       - kind: Secret
         name: monitoring-grafana-admin
+      # External Secrets' own AWS key, created by hand from Secrets Manager (step 4.2),
+      # until keyless access replaces it (step 9.1).
+      - kind: Secret
+        name: external-secrets-aws-key
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
