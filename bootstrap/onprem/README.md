@@ -12,11 +12,20 @@ Cilium syncs only by hand, since a broken networking change would stop Argo CD f
 
 Alertmanager and Grafana read three Secrets in `monitoring` that are not in Git until External Secrets has its AWS store (step 4.2's AWS half; Grafana's until Dex, step 4.7). Create them before the `monitoring` Application's first sync, from the operator's terminal with the WireGuard tunnel up and the operator's kubeconfig, each value piped from Bitwarden so it never reaches a command line, a file or the screen. The Bitwarden items come from the Slack and monitoring setup guide (the bot token, Part 2; the heartbeat URL, Part 6) and the step 4.4 spec (Grafana's admin password, 24 characters as an account password).
 
+The Bitwarden CLI must already be signed in (`bw login`). First check whether it is unlocked in this terminal:
+
 ```bash
-bw unlock
+export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+[ "$(bw status | jq -r .status)" = unlocked ] && echo "Bitwarden unlocked" || echo "Bitwarden LOCKED"
 ```
 
-The CLI must already be signed in (`bw login`). The command prompts for the master password, then prints `Your vault is now unlocked!` and a line `$ export BW_SESSION="<session key>"`; run that line without its leading dollar sign and space, then:
+Unlock it only if it prints `Bitwarden LOCKED`, in a block of its own, since `bw unlock` asks for `Master password`: the Bitwarden master password of the project's account, typed from memory. The session key goes straight into `BW_SESSION`, never to the screen:
+
+```bash
+export BW_SESSION="$(bw unlock --raw)"
+```
+
+Then:
 
 ```bash
 bw sync

@@ -27,7 +27,7 @@ Expected: `Connection successfully activated`.
 
 ### Step 1: Sign in to AWS
 
-If `aws sts get-caller-identity --profile rl-onprem-admin` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. The profile `rl-onprem-admin` is the account `russetleaf-onprem` with the permission set `admin`.
+If `aws sts get-caller-identity --profile rl-onprem-admin` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button. The profile `rl-onprem-admin` is the account `russetleaf-onprem` with the permission set `admin`.
 
 ```bash
 aws sso login --sso-session russetleaf
@@ -210,10 +210,10 @@ Expected: the `ExternalSecret` with `STATUS` `SecretSyncedError` and `READY` `Fa
 ```bash
 kubectl -n external-secrets-test get externalsecret own-key-test
 kubectl -n external-secrets-test get secret own-key-test
-kubectl -n external-secrets logs deployment/external-secrets --since=10m | grep -c 'AccessDenied'
+kubectl -n external-secrets logs deployment/external-secrets --since=10m | grep 'own-key-test' | grep -c 'AccessDenied'
 ```
 
-Expected: the `ExternalSecret` with `STATUS` `SecretSyncedError` and `READY` `False`, and `Error from server (NotFound)` for its Secret, which are the test; the log count, 1 or more, shows the reason, AWS's `AccessDeniedException`. If the `ExternalSecret` shows `SecretSynced`, the deny is missing: delete the test namespace at once with `kubectl delete namespace external-secrets-test`, which removes the `ExternalSecret` and its Secret together (deleting only the Secret lets External Secrets create it again), finish the clean-up, and replace the key as the credential leak runbook says, since it has been copied into another namespace.
+Expected: the `ExternalSecret` with `STATUS` `SecretSyncedError` and `READY` `False`, and `Error from server (NotFound)` for its Secret, which are the test; the count of that `ExternalSecret`'s log lines naming `AccessDenied`, 1 or more, shows the reason, AWS's `AccessDeniedException`. If the `ExternalSecret` shows `SecretSynced`, the deny is missing: delete the test namespace at once with `kubectl delete namespace external-secrets-test`, which removes the `ExternalSecret` and its Secret together (deleting only the Secret lets External Secrets create it again), finish the clean-up, and replace the key as the credential leak runbook says, since it has been copied into another namespace.
 
 **Change the value,** and wait for the Secret to follow it, for at most 90 seconds:
 
@@ -250,5 +250,6 @@ The key is rotated every 90 days ([ADR 1061](https://docs.russetleaf.dev/phase-1
 
 - External Secrets: ["AWS Secrets Manager"](https://external-secrets.io/latest/provider/aws-secrets-manager/) (the static key's `accessKeyIDSecretRef` and `secretAccessKeySecretRef`, each with its `namespace` in a `ClusterSecretStore`) and ["ClusterSecretStore"](https://external-secrets.io/latest/api/clustersecretstore/) (`conditions`: "Conditions about namespaces in which the ClusterSecretStore is usable for ExternalSecrets"), checked 2026-12-26 against the CRDs of chart 2.15.0
 - External Secrets source, v2.15.0: `pkg/controllers/secretstore/client_manager.go` (the message for a namespace the conditions refuse) and `providers/v1/aws/secretsmanager/secretsmanager.go` (`Validate` only retrieves the static credentials), checked 2026-12-26
+- AWS CLI: ["Configuring IAM Identity Center authentication with the AWS CLI"](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) ("The sign in process might prompt you to allow the AWS CLI access to your data"), checked 2026-12-26
 - AWS CLI: ["get-secret-value"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/get-secret-value.html), ["create-secret"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/create-secret.html), ["put-secret-value"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/put-secret-value.html), ["delete-secret"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/delete-secret.html) and ["get-caller-identity"](https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html), checked 2026-12-26
 - Argo CD: ["Sync Options"](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/) (namespace metadata: "In the case where Argo CD is "adopting" an existing namespace which already has metadata set on it, you should first upgrade the resource to server-side apply"), checked 2026-12-26
