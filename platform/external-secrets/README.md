@@ -27,7 +27,7 @@ Expected: `Connection successfully activated`.
 
 ### Step 1: Sign in to AWS
 
-If `aws sts get-caller-identity --profile rl-onprem-admin` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`; sign in as the IAM Identity Center user in the Bitwarden item `AWS Identity Center russetleaf - operator login`, with a YubiKey. The profile `rl-onprem-admin` is the account `russetleaf-onprem` with the permission set `admin`.
+If `aws sts get-caller-identity --profile rl-onprem-admin` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. The profile `rl-onprem-admin` is the account `russetleaf-onprem` with the permission set `admin`.
 
 ```bash
 aws sso login --sso-session russetleaf
@@ -102,7 +102,7 @@ Expected: `STATUS` `Valid` and `READY` `True`. With a static key the store's own
 
 ## Testing the store
 
-The test of step 4.2's acceptance criteria, also run after a rebuild: an `ExternalSecret` with a one-minute refresh interval syncs a test entry, follows a change to it, and is refused in a namespace without the label. Everything it creates is deleted at its end. Names: the Secrets Manager secret `rl/onprem/external-secrets-test/refresh` (the naming standard's form for a cluster's test secret, `rl/<site>/<namespace>/<purpose>`, under `rl/onprem/`, the only names the store's key may read), the namespaces `external-secrets-test` (labeled) and `external-secrets-unlabeled-test`, and in each the `ExternalSecret` `refresh-test`, whose Secret is also `refresh-test`. The values `first` and `second` are not secret, so the steps print them.
+The test of step 4.2's acceptance criteria, also run after a rebuild: an `ExternalSecret` with a one-minute refresh interval syncs a test entry, follows a change to it, and is refused in a namespace without the label; and an `ExternalSecret` that names the store's own key is refused by its IAM policy. Everything it creates is deleted at its end. Names: the Secrets Manager secret `rl/onprem/external-secrets-test/refresh` (the naming standard's form for a cluster's test secret, `rl/<site>/<namespace>/<purpose>`, under `rl/onprem/`, the only names the store's key may read, except `rl/onprem/external-secrets/*`, its own entries), the namespaces `external-secrets-test` (labeled) and `external-secrets-unlabeled-test`, in each the `ExternalSecret` `refresh-test`, whose Secret is also `refresh-test`, and in `external-secrets-test` the `ExternalSecret` `own-key-test`, which names `rl/onprem/external-secrets/aws-access-key`. The values `first` and `second` are not secret, so the steps print them.
 
 Signed in to AWS as in Step 1, with the tunnel up and the store `Valid`:
 
@@ -117,7 +117,7 @@ kubectl get clustersecretstore external-secrets-aws
 
 Expected: `ResourceNotFoundException`, `NotFound` for both namespaces, and the store `Valid` `True`. If the secret or a namespace exists, an earlier test was not cleaned up: run the clean-up below first.
 
-**Create the test entry and the two `ExternalSecret`s:**
+**Create the test entry and the three `ExternalSecret`s:**
 
 ```bash
 aws secretsmanager create-secret --profile rl-onprem-admin --region us-east-1 \
@@ -171,12 +171,29 @@ spec:
     - secretKey: value
       remoteRef:
         key: rl/onprem/external-secrets-test/refresh
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: own-key-test
+  namespace: external-secrets-test
+spec:
+  refreshInterval: 1m
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  target:
+    name: own-key-test
+  data:
+    - secretKey: value
+      remoteRef:
+        key: rl/onprem/external-secrets/aws-access-key
 EOF
 kubectl -n external-secrets-test wait externalsecret/refresh-test --for=condition=Ready --timeout=120s
 kubectl -n external-secrets-test get secret refresh-test -o jsonpath='{.data.value}' | base64 -d; echo
 ```
 
-Expected: `rl/onprem/external-secrets-test/refresh`; the two namespaces and two `ExternalSecret`s `created`; `externalsecret.external-secrets.io/refresh-test condition met`; and `first`.
+Expected: `rl/onprem/external-secrets-test/refresh`; the two namespaces and three `ExternalSecret`s `created`; `externalsecret.external-secrets.io/refresh-test condition met`; and `first`.
 
 **The unlabeled namespace is refused:**
 
@@ -187,6 +204,16 @@ kubectl -n external-secrets logs deployment/external-secrets --since=10m | grep 
 ```
 
 Expected: the `ExternalSecret` with `STATUS` `SecretSyncedError` and `READY` `False`; `Error from server (NotFound)` for its Secret; and a count of 1 or more.
+
+**The store's own key is refused** by the IAM policy's deny on `rl/onprem/external-secrets/*`, even from the labeled namespace:
+
+```bash
+kubectl -n external-secrets-test get externalsecret own-key-test
+kubectl -n external-secrets-test get secret own-key-test
+kubectl -n external-secrets logs deployment/external-secrets --since=10m | grep -c 'AccessDenied'
+```
+
+Expected: the `ExternalSecret` with `STATUS` `SecretSyncedError` and `READY` `False`, and `Error from server (NotFound)` for its Secret, which are the test; the log count, 1 or more, shows the reason, AWS's `AccessDeniedException`. If the `ExternalSecret` shows `SecretSynced`, the deny is missing: delete the test namespace at once with `kubectl delete namespace external-secrets-test`, which removes the `ExternalSecret` and its Secret together (deleting only the Secret lets External Secrets create it again), finish the clean-up, and replace the key as the credential leak runbook says, since it has been copied into another namespace.
 
 **Change the value,** and wait for the Secret to follow it, for at most 90 seconds:
 
