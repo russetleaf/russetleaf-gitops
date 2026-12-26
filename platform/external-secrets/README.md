@@ -10,7 +10,7 @@ The store reads Secrets Manager in `us-east-1` with the access key of the IAM us
 
 ## Using the store
 
-- **The namespace opts in:** only `ExternalSecret`s in a namespace labeled `russetleaf.dev/external-secrets: "true"` may use the store. In any other namespace the `ExternalSecret` stays `SecretSyncedError`, and the controller logs `using cluster store "external-secrets-aws" is not allowed from namespace "<namespace>": denied by spec.condition`.
+- **The namespace opts in:** only `ExternalSecret`s in a namespace labeled `russetleaf.dev/external-secrets: "true"` may use the store. In any other namespace the `ExternalSecret` stays `SecretSyncedError`, and a line of the controller's log contains `using cluster store "external-secrets-aws" is not allowed from namespace "<namespace>": denied by spec.condition`, wrapped as `error processing spec.data[0] (key: <remote key>), err: <message>`, with its quotation marks possibly escaped as `\"` in the log's JSON; searching for `denied by spec.condition` finds it either way.
 - **The remote key** is the secret's full name in Secrets Manager, `rl/onprem/<namespace>/<name>` ([naming standard](https://docs.russetleaf.dev/standards/naming/)), created in `russetleaf-infra/envs/onprem/secrets.tf`.
 - **The refresh interval** is set on each `ExternalSecret`: `1h`, and `1m` only for a test. Secrets already synced keep their values while AWS or the store is unavailable.
 
@@ -18,7 +18,13 @@ The store reads Secrets Manager in `us-east-1` with the access key of the IAM us
 
 The key is created by OpenTofu in `russetleaf-infra/envs/onprem` (`aws_iam_access_key.cluster["external-secrets"]`) and written by the same apply to the Secrets Manager secret `rl/onprem/external-secrets/aws-access-key`, as JSON with the fields `access_key_id` and `secret_access_key`. The commands below pipe it from there into the Kubernetes Secret, so it never reaches a file, the screen or a command line. Create the Secret after `envs/onprem` has been applied, before the `external-secrets` Application's first sync; if Argo CD syncs first, the store shows `Degraded` until the Secret exists, and the waves after External Secrets wait for it.
 
-Run the steps in the operator's own terminal, with the operator's kubeconfig (`~/.kube/config`), never in a coding agent's session.
+Run the steps in the operator's own terminal, with the operator's kubeconfig (`~/.kube/config`), never in a coding agent's session, and with the WireGuard tunnel to the server network up:
+
+```bash
+nmcli connection up rl-onprem-vpn
+```
+
+Expected: `Connection successfully activated`.
 
 ### Step 1: Sign in to AWS
 
@@ -35,7 +41,6 @@ Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/st
 These commands change nothing:
 
 ```bash
-nmcli connection up rl-onprem-vpn
 aws sts get-caller-identity --profile rl-onprem-admin --query Arn --output text | sed -E 's/::[0-9]{12}:/::<account>:/'
 aws secretsmanager describe-secret --profile rl-onprem-admin --region us-east-1 \
   --secret-id rl/onprem/external-secrets/aws-access-key --query Name --output text
@@ -45,7 +50,6 @@ kubectl -n external-secrets get secret external-secrets-aws-key
 
 Expected:
 
-- `Connection successfully activated`;
 - `arn:aws:sts::<account>:assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`;
 - `rl/onprem/external-secrets/aws-access-key`;
 - the namespace `external-secrets` `Active`, or `Error from server (NotFound)` on a cluster where Argo CD has not created it yet;
@@ -55,7 +59,7 @@ If the Secret already exists, stop: a Secret in use is replaced only by the cred
 
 ### Step 3: Create the secret
 
-The namespace is applied server-side, because the Application's `managedNamespaceMetadata` can manage the labels of a namespace that existed before the first sync only if it was not applied client-side:
+The namespace is applied server-side because Argo CD adopts it at the Application's first sync and sets its labels through `managedNamespaceMetadata`; for that case Argo CD's documentation says the namespace should first be "upgrade[d] … to server-side apply", since "Argo CD relies on `kubectl`, which does not support managing client-side-applied resources with server-side-applies":
 
 ```bash
 kubectl create namespace external-secrets --dry-run=client -o yaml | kubectl apply --server-side -f -
@@ -221,3 +225,4 @@ The key is rotated every 90 days ([ADR 1061](https://docs.russetleaf.dev/phase-1
 - External Secrets: ["AWS Secrets Manager"](https://external-secrets.io/latest/provider/aws-secrets-manager/) (the static key's `accessKeyIDSecretRef` and `secretAccessKeySecretRef`, each with its `namespace` in a `ClusterSecretStore`) and ["ClusterSecretStore"](https://external-secrets.io/latest/api/clustersecretstore/) (`conditions`: "Conditions about namespaces in which the ClusterSecretStore is usable for ExternalSecrets"), checked 2026-12-26 against the CRDs of chart 2.15.0
 - External Secrets source, v2.15.0: `pkg/controllers/secretstore/client_manager.go` (the message for a namespace the conditions refuse) and `providers/v1/aws/secretsmanager/secretsmanager.go` (`Validate` only retrieves the static credentials), checked 2026-12-26
 - AWS CLI: ["get-secret-value"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/get-secret-value.html), ["create-secret"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/create-secret.html), ["put-secret-value"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/put-secret-value.html), ["delete-secret"](https://docs.aws.amazon.com/cli/latest/reference/secretsmanager/delete-secret.html) and ["get-caller-identity"](https://docs.aws.amazon.com/cli/latest/reference/sts/get-caller-identity.html), checked 2026-12-26
+- Argo CD: ["Sync Options"](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/) (namespace metadata: "In the case where Argo CD is "adopting" an existing namespace which already has metadata set on it, you should first upgrade the resource to server-side apply"), checked 2026-12-26
