@@ -34,6 +34,15 @@ configMapGenerator:
       - dashboards/hubble-dns-namespace.json
       - dashboards/hubble-l7-http-metrics-by-workload.json
       - dashboards/hubble-network-overview-namespace.json
+  # The database's and the cache's dashboards (step 4.5): mysqld_exporter's mixin
+  # dashboard at v0.21.0 (Apache 2.0) and redis_exporter's contrib dashboard at v1.88.0
+  # (MIT), with the project's UIDs rl-mariadb and rl-valkey and titles; taken again
+  # when those exporters' versions change.
+  - name: database-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/mariadb.json
+      - dashboards/valkey.json
 generatorOptions:
   disableNameSuffixHash: true
   labels:
