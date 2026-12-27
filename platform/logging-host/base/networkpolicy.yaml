@@ -1,6 +1,12 @@
 # Who may reach Alloy (step 4.6; spec 4.6, decision 7; ADR 1035): Prometheus from
-# monitoring, for its metrics (12345), and the node itself (the host entity), which is
-# Talos sending its services' logs to the host port 5170 and the kubelet's probes.
+# monitoring, for its metrics (12345), and the node itself (the host entity) on TCP 5170
+# and 12345 only, which is Talos sending its services' logs to the host port 5170 and the
+# kubelet's liveness probe on 12345 (/-/ready). The host rule names its ports so the
+# node does not reach every port Alloy listens on, such as the OTLP receiver (the 4.6
+# infra review's finding T2): "Layer 4 policy can be specified in addition to layer 3
+# policies or independently", in the toPorts field, and "endpoints with the label
+# role=frontend will not be able to communicate with role=backend on ports other than
+# 80" (Cilium 1.20 "Layer 4 Policies", Labels-dependent Layer 4 rule).
 # Nothing else reaches the Talos listener: not the LAN or the other nodes through the
 # host port, which Cilium otherwise exposes on every address of the node, and not other
 # pods through the pod's address or the chart's Service, which also lists the port.
@@ -15,6 +21,13 @@
 # Based), so a host-network pod on the same node can still send to the listener; its
 # lines get job=talos and an app from the allow-list in the overlay's values, so it
 # cannot create unbounded streams.
+#
+# Cilium allows the local host to reach its local endpoints whatever the policy says
+# unless the agent runs with --allow-localhost=policy ("Kubernetes will automatically
+# allow all communication from the local host of all local endpoints", Cilium 1.20
+# "Layer 3 Examples", Access to/from local host; the agent's default is "auto"), so the
+# host rule's ports take effect only once that option is set (spec 6.3, decision 7). The
+# rule keeps them so that the policy says what the node needs either way.
 #
 # Ingress only: Alloy's egress (Loki, the API server, DNS) stays open until step 6.3's
 # default-deny policies, which add its egress rules.
@@ -39,3 +52,9 @@ spec:
               protocol: TCP
     - fromEntities:
         - host
+      toPorts:
+        - ports:
+            - port: "5170"
+              protocol: TCP
+            - port: "12345"
+              protocol: TCP
