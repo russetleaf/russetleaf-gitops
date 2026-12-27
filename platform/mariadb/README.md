@@ -39,9 +39,35 @@ A change in Git to the labels, annotations or spec of `mariadb-wordpress-a` or `
 
 The same holds for any change to these `ExternalSecret`s' labels or annotations from outside this folder: an Argo CD upgrade that changes its tracking annotation or labels, or an External Secrets upgrade that changes what it writes on its own objects, regenerates the passwords at its first reconcile. Every pull request that upgrades Argo CD or External Secrets is therefore followed by a run of the rotation job once it is synced.
 
+## Signing in to AWS
+
+The check before the first sync and the tests that read Secrets Manager or the backup bucket use the AWS CLI. First check whether a session is open, changing nothing:
+
+```bash
+aws sts get-caller-identity --profile rl-onprem-readonly --query Arn --output text | sed -E 's/::[0-9]{12}:/::<account>:/'
+```
+
+Expected: `arn:aws:sts::<account>:assumed-role/AWSReservedSSO_read-only_<suffix>/<session name>`. If it fails instead (an expired or missing session), sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button. The profile `rl-onprem-readonly` is the account `russetleaf-onprem` with the permission set `read-only`, and `rl-onprem-admin` the same account with the permission set `admin`; one sign-in serves both.
+
+```bash
+aws sso login --sso-session russetleaf
+```
+
+Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`.
+
 ## Before the first sync
 
-External Secrets' AWS store must be valid before `mariadb` syncs, since its backup key comes from it:
+**The bucket's name.** `base/backup.yaml`, `tests/restore-test.yaml`, this README and the `MariaDBBackupTooOld` runbook name the bucket `rl-onprem-db-backups-9qod2kqx`, whose suffix OpenTofu generated in `russetleaf-infra/envs/onprem`. Signed in as in "Signing in to AWS", check it against the account, changing nothing:
+
+```bash
+aws s3api list-buckets --profile rl-onprem-readonly \
+  --query "Buckets[?starts_with(Name, 'rl-onprem-db-backups-')].Name" --output text
+grep -n 'rl-onprem-db-backups-' platform/mariadb/base/backup.yaml
+```
+
+Expected: exactly `rl-onprem-db-backups-9qod2kqx`, the name `backup.yaml` holds. A rebuild from scratch generates a new suffix: if the name differs, change it in `base/backup.yaml`, `tests/restore-test.yaml`, this README and [`docs/runbooks/MariaDBBackupTooOld.md`](../../docs/runbooks/MariaDBBackupTooOld.md) (`vim` each), by a pull request, before the sync.
+
+**The store.** External Secrets' AWS store must be valid before `mariadb` syncs, since its backup key comes from it:
 
 ```bash
 kubectl get clustersecretstore external-secrets-aws
@@ -74,22 +100,6 @@ Argo CD shows `mariadb-operator-crds`, `mariadb-operator` and `mariadb` `Synced`
 ## Acceptance tests
 
 The tests of step 4.5's acceptance criteria, also run after a rebuild. Each starts with read-only checks. Commands run from the workstation with the WireGuard tunnel up and the operator's kubeconfig; none prints a password.
-
-### Signing in to AWS
-
-The tests that read Secrets Manager or the backup bucket use the AWS CLI. First check whether a session is open, changing nothing:
-
-```bash
-aws sts get-caller-identity --profile rl-onprem-readonly --query Arn --output text | sed -E 's/::[0-9]{12}:/::<account>:/'
-```
-
-Expected: `arn:aws:sts::<account>:assumed-role/AWSReservedSSO_read-only_<suffix>/<session name>`. If it fails instead (an expired or missing session), sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button. The profile `rl-onprem-readonly` is the account `russetleaf-onprem` with the permission set `read-only`, and `rl-onprem-admin` the same account with the permission set `admin`; one sign-in serves both.
-
-```bash
-aws sso login --sso-session russetleaf
-```
-
-Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`.
 
 ### The client pod
 
@@ -217,28 +227,45 @@ kubectl -n wordpress exec mariadb-client-test -- sh -c \
 
 Expected: a line of dots, one a second.
 
-**Stop the primary's node,** in the first terminal:
+**Stop the primary's node,** in the first terminal. The block finds the primary, its node and the node's address again itself, and stops the node with `--force`, which "force[s] a node to shutdown without a cordon/drain" (Talos v1.14 `talosctl` reference), as in a real failure (operator's decision, 2026-12-26):
 
 ```bash
+primary="$(kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}')"
+primary_node="$(kubectl -n wordpress get pod "${primary}" -o jsonpath='{.spec.nodeName}')"
+primary_ip="$(kubectl get node "${primary_node}" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')"
+echo "stopping ${primary_node} (${primary_ip}), which runs ${primary}"
 date -u +%T
-# TODO(operator decision): talosctl shutdown cordons and drains the node first unless
-# given --force ("if true, force a node to shutdown without a cordon/drain", talosctl
-# v1.14 reference); the operator is choosing between the drain and --force.
-talosctl -n "${primary_ip}" shutdown --wait=false
+talosctl -n "${primary_ip}" shutdown --force --wait=false
 until [ "$(kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}')" != "${primary}" ]; do sleep 1; done; date -u +%T
 kubectl -n wordpress get mariadb mariadb
+echo "stopped node: ${primary_node}"
 ```
 
-Expected: the start time; the shutdown accepted; a second time when the other member became primary, and `PRIMARY` naming it. The difference between the two times is the failover time; record it in the spec's outcome. In the second terminal, the failed writes stop once the new primary serves.
+Expected: the node, its address and the primary; the start time; the shutdown accepted; a second time when the other member became primary, and `PRIMARY` naming it; then the stopped node's name, for the next step. The difference between the two times is the failover time; record it in the spec's outcome. In the second terminal, the failed writes stop once the new primary serves.
 
-**Bring the node back** by its power button, then:
+**Bring the node back** by its power button. Once it has started, check that it is not left cordoned: `--force` skips the cordon, but a shutdown started without it would leave one. Enter the stopped node's name, from the last step, at the prompt of `read`, in a block of its own:
 
 ```bash
-kubectl get nodes
+read -r node
+```
+
+Then, changing nothing:
+
+```bash
+kubectl get node "${node}"
 kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.replication}' | jq
 ```
 
-Expected, once the node is `Ready` and the member `Running`: the old primary listed under `replicas` with `slaveIORunning` and `slaveSQLRunning` `true`, and `roles` naming it `Replica`. Stop the loop with Ctrl+C and drop its table:
+Expected, once the node is `Ready` and the member `Running`: the node's `STATUS` `Ready`, without `SchedulingDisabled`; the old primary listed under `replicas` with `slaveIORunning` and `slaveSQLRunning` `true`, and `roles` naming it `Replica`. If the status shows `Ready,SchedulingDisabled`, make it schedulable again with `kubectl uncordon`:
+
+```bash
+kubectl uncordon "${node}"
+kubectl get node "${node}"
+```
+
+Expected: `node/<name> uncordoned`, then `STATUS` `Ready`. Then unset the name (`unset node`).
+
+Stop the loop with Ctrl+C and drop its table:
 
 ```bash
 kubectl -n wordpress exec mariadb-client-test -- sh -c \
@@ -249,7 +276,7 @@ Expected: the number of rows written, then nothing.
 
 ### Backup and restore
 
-**A table to compare,** then **a backup by hand:**
+**A marker table,** `rl_restore_check` with three rows, written just before the backup, then **a backup by hand:**
 
 ```bash
 kubectl -n wordpress exec mariadb-client-test -- sh -c \
@@ -262,7 +289,7 @@ aws s3 ls --profile rl-onprem-readonly "s3://rl-onprem-db-backups-9qod2kqx/maria
 
 Expected: `3`; the Job created and `condition met`; the newest object named `backup.<UTC time>.sql.gz`, a few kilobytes.
 
-**Reading a backup fails for a principal outside the key policy,** the operator's `admin` session included, with the profile `rl-onprem-admin` (signed in as in "Signing in to AWS"):
+**Reading a backup fails for a principal outside the key policy,** the operator's `admin` session included, with the profile `rl-onprem-admin` (signed in as in "Signing in to AWS" above):
 
 ```bash
 key="$(aws s3 ls --profile rl-onprem-admin "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" | sort | tail -1 | awk '{print $4}')"
@@ -271,7 +298,7 @@ aws s3 cp --profile rl-onprem-admin "s3://rl-onprem-db-backups-9qod2kqx/mariadb/
 
 Expected: `An error occurred (AccessDenied) when calling the GetObject operation` (KMS refuses the decryption), and nothing written.
 
-**Restore into a scratch instance,** and compare the row count of every table in the `wordpress` database. The scratch instance has its own generated root password: the dump holds only `wordpress`, not the `mysql` schema, so nothing in it depends on the source's root. Its password goes from its Secret straight into the client's environment; the counts are not secret, and are kept in memory only for the comparison:
+**Restore into a scratch instance,** check the marker, and show every `wordpress` table's row count in the source and the copy side by side. The scratch instance has its own generated root password: the dump holds only `wordpress`, not the `mysql` schema, so nothing in it depends on the source's root. Its password goes from its Secret straight into the client's environment; the counts are not secret, and are kept in memory only for the comparison:
 
 ```bash
 kubectl -n wordpress get mariadb mariadb-restore-test
@@ -285,13 +312,18 @@ kubectl -n wordpress get secret mariadb-restore-test-root -o jsonpath='{.data.pa
   | kubectl -n wordpress exec -i mariadb-client-test -- sh -c \
     "MYSQL_PWD=\"\$(cat)\" mariadb -h mariadb-restore-test.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt -N -e \"${sql}\"" \
   > /dev/shm/rl-restore-copy.txt
-cat /dev/shm/rl-restore-source.txt
-diff /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt && echo "Row counts match" || echo "Row counts DIFFER"
+paste /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt
+awk '$1 == "rl_restore_check" && $2 == 3 { found = 1 } END { exit !found }' /dev/shm/rl-restore-copy.txt \
+  && echo "Marker restored" || echo "Marker MISSING"
+diff -q /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt >/dev/null && echo "Row counts match" || echo "Row counts differ"
 rm -f /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt
 unset src tables sql
 ```
 
-Expected: first `Error from server (NotFound)` (no earlier test left over); the `ExternalSecret` and the `MariaDB` `created`; `condition met`; then one line per table of the source with its row count, `rl_restore_check 3` among them (WordPress's own tables too, once it is deployed); and `Row counts match`.
+Expected: first `Error from server (NotFound)` (no earlier test left over); the `ExternalSecret` and the `MariaDB` `created`; `condition met`; then one line per table, with its name and row count in the source and again in the copy, `rl_restore_check 3` among them; `Marker restored`; and:
+
+- in step 4.5's acceptance test, when nothing writes to `wordpress`, `Row counts match`, which the test requires;
+- in later runs (after a rebuild, the monthly restore drill), WordPress writes after the dump, so `Row counts differ` is expected for its tables; the test requires `Marker restored`, and the side-by-side counts are recorded with the drill.
 
 **Clean up:**
 

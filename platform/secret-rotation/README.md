@@ -24,11 +24,11 @@ The job never edits the users' or Valkey's Secrets itself: External Secrets woul
 
 **The image.** The workflow `secret-rotation-image` builds the image when a pull request touching `platform/secret-rotation/image/`, `scripts/secret-rotation/` or `scripts/lib/common.sh` merges to `main`, and prints `Pushed ghcr.io/russetleaf/rl-secret-rotation:sha-<7 characters>@sha256:<digest>` in its run's summary. Until then, `base/cronjob.yaml` names a digest of zeros, and a run cannot start.
 
-1. After the first build, open the package's page, `https://github.com/orgs/russetleaf/packages/container/package/rl-secret-rotation`, then **Package settings**. GitHub links the package to `russetleaf-gitops` through the image's `org.opencontainers.image.source` label, and "repositories that publish packages using a workflow ... are automatically granted `admin` permission"; a package a workflow creates with `GITHUB_TOKEN` "inherits the visibility and permissions model of the repository where the workflow is run", so from the public repository it is public. Check, changing nothing:
+1. After the first build, open the package's page, `https://github.com/orgs/russetleaf/packages/container/package/rl-secret-rotation`, then **Package settings**. GitHub links the package to `russetleaf-gitops` through the image's `org.opencontainers.image.source` label, and "repositories that publish packages using a workflow ... are automatically granted `admin` permission". GitHub's pages differ on the package's visibility: one says a package a workflow creates "inherits the visibility and permissions model of the repository where the workflow is run", another that a connected package "automatically inherits the access permissions (but not the visibility)" and that "when you first publish a package, the default visibility is private". So check, changing nothing:
     - under **Manage Actions access**, `russetleaf-gitops` is listed with the **Admin** role, and no other repository is;
-    - the package page shows **Public**.
+    - the package page shows **Public** or **Private**.
 
-    Expected: both as listed. If the package shows **Private**, under **Danger Zone** select **Change visibility**, then **Public**, and confirm as the screen asks, so the cluster pulls it without credentials (the Phase 1 design's GHCR rule). GitHub warns that "once you make your package public, you cannot make your package private again", which is intended for this image: it holds no secret.
+    Expected: the **Admin** role for `russetleaf-gitops` only, and either visibility. If the package shows **Private**, under **Danger Zone** select **Change visibility**, then **Public**, and confirm as the screen asks, so the cluster pulls it without credentials (the Phase 1 design's GHCR rule). GitHub warns that "once you make your package public, you cannot make your package private again", which is intended for this image: it holds no secret. Expected after the change: the package page shows **Public**.
 2. On a branch, replace the digest of zeros with the printed digest:
 
     ```bash
@@ -37,15 +37,18 @@ The job never edits the users' or Valkey's Secrets itself: External Secrets woul
     ```
 
     Expected: one line, with the digest from the workflow's summary. The change reaches `main` by a pull request.
-3. Check the signature from the workstation (cosign from `.mise.toml`):
+3. Once that pull request is merged, check the signature of the digest the CronJob names, from this repository's clone on `main`, with cosign from `.mise.toml`:
 
     ```bash
-    mise exec aqua:sigstore/cosign@3.1.7 -- cosign verify ghcr.io/russetleaf/rl-secret-rotation@sha256:<digest> \
+    d="$(grep -o 'sha256:[0-9a-f]\{64\}' platform/secret-rotation/base/cronjob.yaml)"
+    echo "digests found: $(printf '%s\n' "${d}" | grep -c sha256)"
+    mise exec aqua:sigstore/cosign@3.1.7 -- cosign verify "ghcr.io/russetleaf/rl-secret-rotation@${d}" \
       --certificate-identity-regexp '^https://github.com/russetleaf/russetleaf-gitops/.github/workflows/secret-rotation-image.yml@refs/heads/main$' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null && echo verified
+    unset d
     ```
 
-    Expected: `verified`.
+    Expected: `digests found: 1`, then `verified`. A count other than 1 means the file holds no digest or several: fix it before going on.
 
 ## After the sync
 

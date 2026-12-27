@@ -50,6 +50,8 @@ function setup() {
   stub_script kubectl '
 echo "kubectl $*" >>"${STATE}/calls"
 args=("$@")
+[[ "${args[0]}" == --request-timeout=30s ]] || { echo "kubectl called without --request-timeout=30s: $*" >&2; exit 1; }
+args=("${args[@]:1}")
 [[ "${args[0]}" == "-n" ]] && args=("${args[@]:2}")
 verb="${args[0]}" kind="${args[1]}" name="${args[2]}"
 case "${verb} ${kind}" in

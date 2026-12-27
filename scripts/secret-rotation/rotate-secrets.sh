@@ -46,6 +46,8 @@ function init_script() {
   readonly POLL_SECONDS=5
   readonly ROOT_CHARSET='A-Za-z0-9'
   readonly ROOT_LENGTH=32
+  # Every API call gives up after 30 seconds instead of hanging the run
+  readonly KUBECTL_TIMEOUT="--request-timeout=30s"
 
   # Exit codes (any other non-zero code is that of a failed command)
   readonly ERR_CHECK=1   # A check failed: a login, a timeout, sessions left
@@ -172,7 +174,7 @@ EOF
 function secret_value() {
   local name="$1" key="$2" encoded
 
-  encoded="$(kubectl -n "${namespace}" get secret "${name}" -o "jsonpath={.data.${key}}")"
+  encoded="$(kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" get secret "${name}" -o "jsonpath={.data.${key}}")"
   if [[ -n "${encoded}" ]]; then
     printf '%s' "${encoded}" | base64 -d
   fi
@@ -195,7 +197,7 @@ function patch_secret() {
     separator=","
   done
   printf '{"stringData":{%s}}' "${patch}" |
-    kubectl -n "${namespace}" patch secret "${name}" --type merge --patch-file /dev/stdin >/dev/null
+    kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" patch secret "${name}" --type merge --patch-file /dev/stdin >/dev/null
 }
 
 ########################################
@@ -208,7 +210,7 @@ function patch_secret() {
 function force_sync() {
   local name="$1"
 
-  kubectl -n "${namespace}" annotate externalsecret "${name}" \
+  kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" annotate externalsecret "${name}" \
     "force-sync=$(date +%s)" --overwrite >/dev/null
 }
 
@@ -293,15 +295,15 @@ function restart_deployment() {
 
   deadline=$((SECONDS + timeout_seconds))
 
-  if [[ -z "$(kubectl -n "${namespace}" get deployment "${name}" --ignore-not-found -o name)" ]]; then
+  if [[ -z "$(kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" get deployment "${name}" --ignore-not-found -o name)" ]]; then
     log_warn "no Deployment ${name} in ${namespace}: nothing to restart"
     return 0
   fi
-  kubectl -n "${namespace}" rollout restart deployment "${name}" >/dev/null
+  kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" rollout restart deployment "${name}" >/dev/null
   while :; do
     sleep "${POLL_SECONDS}"
     waited=$((waited + POLL_SECONDS))
-    state="$(kubectl -n "${namespace}" get deployment "${name}" -o \
+    state="$(kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" get deployment "${name}" -o \
       'jsonpath={.metadata.generation} {.status.observedGeneration} {.status.updatedReplicas} {.status.availableReplicas} {.spec.replicas}')"
     read -r generation observed updated available replicas <<<"${state}"
     if ((${observed:-0} >= ${generation:-1} && ${updated:-0} == ${replicas:-1} && ${available:-0} == ${replicas:-1})); then
@@ -328,7 +330,7 @@ function wait_mariadb_ready() {
 
   deadline=$((SECONDS + timeout_seconds))
 
-  until [[ "$(kubectl -n "${namespace}" get mariadb mariadb -o \
+  until [[ "$(kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" get mariadb mariadb -o \
     'jsonpath={.status.conditions[?(@.type=="Ready")].status}')" == "True" ]]; do
     if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       return 1
