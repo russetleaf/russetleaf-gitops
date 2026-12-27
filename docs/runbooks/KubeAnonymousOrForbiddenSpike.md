@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |~ `"username":"system:anonymous"|"code":40[13]` | json | stage!="RequestReceived" | requestURI!~"/(livez|readyz|healthz).*"
     ```
 
-    `user_username`, `requestURI`, `sourceIPs`, `userAgent` and `responseStatus_code`: a component's own user agent and one path repeated is a broken credential; many paths from one address is a scan.
+    `user_username`, `requestURI`, `sourceIPs` (read from the line itself: `| json` skips arrays), `userAgent` and `responseStatus_code`: a component's own user agent and one path repeated is a broken credential; many paths from one address is a scan.
 
 ## Likely causes
 

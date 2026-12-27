@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |= `"resource":"secrets"` | json | stage!="RequestReceived" | user_username="<the user>"
     ```
 
-    `objectRef_name` (empty for a `list`, which returns every Secret in the namespace), `verb`, `sourceIPs`, `userAgent`.
+    `objectRef_name` (empty for a `list`, which returns every Secret in the namespace), `verb`, `sourceIPs` (read from the line itself: `| json` skips arrays), `userAgent`.
 
 ## Likely causes
 

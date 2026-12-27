@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |~ `"subresource":"(exec|attach)"` | json | stage!="RequestReceived"
     ```
 
-    `user_username`, `objectRef_namespace`, `objectRef_name` (the pod), `requestURI` (it holds the command, URL-encoded, after `command=`), `sourceIPs` and `userAgent`.
+    `user_username`, `objectRef_namespace`, `objectRef_name` (the pod), `requestURI` (it holds the command, URL-encoded, after `command=`), `sourceIPs` (read from the line itself: `| json` skips arrays) and `userAgent`.
 2. **What else that identity did in the same hour:**
 
     ```logql

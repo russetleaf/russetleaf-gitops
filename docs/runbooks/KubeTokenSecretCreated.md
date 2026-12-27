@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |= `"resource":"secrets"` | json | stage!="RequestReceived" | objectRef_name="<the Secret>" | verb="create"
     ```
 
-    The `user_username` that created it, `sourceIPs`, `userAgent`.
+    The `user_username` that created it, `sourceIPs` (read from the line itself: `| json` skips arrays), `userAgent`.
 2. **The Secret's type and service account,** without its value: `kubectl -n <namespace> get secret <name> -o jsonpath='{.type} {.metadata.annotations.kubernetes\.io/service-account\.name}'`.
 3. **The alert's first check in the cluster** (step 4.6's tests): creating a token Secret in a scratch namespace fires it; that test confirms the controller manager's update is what the alert sees.
 

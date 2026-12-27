@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |~ `"resource":"(validating|mutating)webhookconfigurations"` | json | stage!="RequestReceived" | user_username="<the user>"
     ```
 
-    `verb`, `objectRef_name`, `sourceIPs`, `userAgent`.
+    `verb`, `objectRef_name`, `sourceIPs` (read from the line itself: `| json` skips arrays), `userAgent`.
 2. **The webhook now:** `kubectl get validatingwebhookconfiguration,mutatingwebhookconfiguration <name> -o yaml`: where its `clientConfig` sends requests, and its `rules`.
 
 ## Likely causes

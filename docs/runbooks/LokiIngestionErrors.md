@@ -32,7 +32,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 3. **Alloy's side:**
 
     ```bash
-    kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --tail=100 | grep -iE 'loki.write|error'
+    kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --all-pods=true --tail=100 | grep -iE 'loki.write|error'
     ```
 
 ## Likely causes
@@ -44,7 +44,16 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **Out of memory** (risk low, reversible, Git): apply option A of the decision log's 2026-12-26 row (the trimmed audit policy), or raise `singleBinary.resources.limits.memory` in `platform/logging/overlays/onprem/values.yaml`.
-- **The key refused** (risk low, reversible, command): check the Secret Manager entry `rl/onprem/logging/loki-access-key`, and force External Secrets to read it again: `kubectl -n logging annotate externalsecret logging-loki-s3 force-sync=$(date +%s) --overwrite`.
+- **The key refused** (risk low, reversible, command): if the key was replaced or revoked, follow the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/#lokis-and-the-audit-archives-keys). If the Secrets Manager entry `rl/onprem/logging/loki-access-key` already holds a working key, have External Secrets read it again and restart Loki, which reads its credentials file only when it starts:
+
+    ```bash
+    kubectl -n logging annotate externalsecret logging-loki-s3 force-sync="$(date +%s)" --overwrite
+    kubectl -n logging rollout restart statefulset/logging-loki
+    kubectl -n logging rollout status statefulset/logging-loki --timeout=300s
+    kubectl -n logging logs logging-loki-0 -c loki --since=5m | grep -cE 'AccessDenied|InvalidAccessKeyId'
+    ```
+
+    Expected: `annotated`, `restarted`, `statefulset rolling update complete`, then `0`.
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation

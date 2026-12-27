@@ -212,6 +212,15 @@ alloy:
         stage.tenant {
           value = "security"
         }
+        // The event's own time, not the time Alloy read it (after downtime, these differ).
+        stage.json {
+          expressions = { received = "requestReceivedTimestamp" }
+        }
+        stage.timestamp {
+          source            = "received"
+          format            = "RFC3339Nano"
+          action_on_failure = "skip"
+        }
         stage.static_labels {
           values = { node = sys.env("NODE_NAME") }
         }

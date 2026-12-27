@@ -25,10 +25,10 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 2. **Alloy on each node:** `kubectl -n logging-host get pods -o wide`: one `Running` pod per node; its log names a file error:
 
     ```bash
-    kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --tail=100 | grep -iE 'kube-apiserver.log|permission|error'
+    kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --all-pods=true --tail=100 | grep -iE 'kube-apiserver.log|permission|error'
     ```
 
-3. **The log on a node:** `talosctl -n 10.10.0.11 ls -l /var/log/audit/kube`: `kube-apiserver.log` is growing.
+3. **The log on each node:** `for n in 10.10.0.11 10.10.0.12 10.10.0.13; do talosctl -n "${n}" list -l /var/log/audit/kube | grep 'kube-apiserver.log$'; done`: each node's `kube-apiserver.log` with a modification time within the last minute.
 
 ## Likely causes
 

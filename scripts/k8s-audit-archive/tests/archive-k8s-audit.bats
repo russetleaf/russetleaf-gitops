@@ -18,7 +18,7 @@ setup() {
   local util
 
   make_isolated_bin
-  for util in stat tail head sha256sum date mv rm python3 mkdir cp; do
+  for util in stat tail date mv rm python3 mkdir cp; do
     ln -sf "$(command -v "${util}")" "${BIN}/${util}"
   done
   LOGS="${BATS_TEST_TMPDIR}/logs"
@@ -158,6 +158,23 @@ uploaded() {
   archive
   [ "${status}" -eq 0 ]
   [ "$(grep -c . "${STATE}/ledger")" -eq 1 ]
+}
+
+@test "a failed read is not uploaded and the next run sends the same bytes" {
+  lines "${LOGS}/kube-apiserver.log" 0 5
+  # python3 fails only the compression step, so the read fails and the hash works.
+  real_python="$(command -v python3)"
+  rm "${BIN}/python3"
+  stub_script python3 "case \"\$*\" in *GzipFile*) exit 1 ;; *) exec ${real_python} \"\$@\" ;; esac"
+  archive
+  [ "${status}" -eq 75 ]
+  [[ "${output}" == *"could not be read and compressed"* ]]
+  [ ! -e "${UPLOADED}/1" ]
+  rm "${BIN}/python3"
+  ln -s "${real_python}" "${BIN}/python3"
+  archive
+  [ "${status}" -eq 0 ]
+  [ "$(uploaded 1)" = "$(cat "${LOGS}/kube-apiserver.log")" ]
 }
 
 @test "a file shorter than the hashed head waits for the next run" {

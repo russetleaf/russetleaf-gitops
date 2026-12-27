@@ -24,8 +24,10 @@ set -Eeuo pipefail
 # Concatenating a file's parts in offset order gives the file back. A failed upload
 # leaves that file's ledger entry where it was, so the next run sends the same bytes
 # again, and the script exits 75; the CronJob's failed Job fires K8sAuditArchiveFailed.
-# The key comes from the environment (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, from
-# the Secret logging-k8s-audit-archive) and is never printed.
+# Each file is opened once, and its size, its hash and the part are all read through
+# that one descriptor, so a rotation during the run cannot mix two files. The key is
+# the AWS CLI's shared credentials file (AWS_SHARED_CREDENTIALS_FILE, from the Secret
+# logging-k8s-audit-archive) and is never printed.
 #
 # This program is licensed under the terms of the GNU General Public License v3.0.
 
@@ -151,7 +153,7 @@ EOF
 function check_tools() {
   local tool
 
-  for tool in aws python3 stat tail head sha256sum date mv; do
+  for tool in aws python3 stat date mv; do
     if ! command -v "${tool}" >/dev/null 2>&1; then
       die "${ERR_MISSING_TOOL}" "${tool} is not installed"
     fi
@@ -180,40 +182,74 @@ function read_ledger() {
 }
 
 ########################################
-# A file's ledger key: its inode and a hash of its first bytes
+# A file's ledger key, read through its open descriptor: its inode and a hash of its
+# first bytes
 # Globals:
 #   HEAD_BYTES (read)
 # Arguments:
-#   $1 (required): The file
+#   $1 (required): The open file descriptor
 # Outputs:
 #   Writes the key to stdout
 ########################################
 function file_key() {
-  local file="$1" inode hash
+  local fd="$1" inode hash
 
-  inode="$(stat -c %i "${file}")"
-  hash="$(head -c "${HEAD_BYTES}" "${file}" | sha256sum)"
-  printf '%s-%s\n' "${inode}" "${hash:0:16}"
+  inode="$(stat -L -c %i "/proc/self/fd/${fd}")"
+  hash="$(python3 -c 'import hashlib, os, sys
+print(hashlib.sha256(os.pread(int(sys.argv[1]), int(sys.argv[2]), 0)).hexdigest()[:16])' \
+    "${fd}" "${HEAD_BYTES}")"
+  printf '%s-%s\n' "${inode}" "${hash}"
 }
 
 ########################################
-# Compress and upload bytes [start, end) of a file
+# Write bytes [start, end) of an open file to stdout, compressed with gzip; fail on a
+# short read
+# Arguments:
+#   $1 (required): The open file descriptor
+#   $2 (required): First byte (0-based)
+#   $3 (required): Byte after the last
+# Outputs:
+#   Writes the compressed bytes to stdout
+# Returns:
+#   0 when every byte was read, non-zero otherwise
+########################################
+function read_part() {
+  python3 -c 'import gzip, os, sys
+fd, start, end = (int(a) for a in sys.argv[1:4])
+with gzip.GzipFile(fileobj=sys.stdout.buffer, mode="wb") as out:
+    offset = start
+    while offset < end:
+        chunk = os.pread(fd, min(1 << 20, end - offset), offset)
+        if not chunk:
+            sys.exit(f"short read at byte {offset} of {end}")
+        out.write(chunk)
+        offset += len(chunk)' "$1" "$2" "$3"
+}
+
+########################################
+# Compress and upload bytes [start, end) of an open file. It runs as an if's test, where
+# bash ignores set -e, so every step's status is checked here.
 # Globals:
 #   bucket, node, work_dir, PREFIX (read)
 # Arguments:
-#   $1 (required): The file
-#   $2 (required): First byte (0-based)
-#   $3 (required): Byte after the last
-#   $4 (required): The file's inode, for the object key
+#   $1 (required): The file's name, for messages
+#   $2 (required): The open file descriptor
+#   $3 (required): First byte (0-based)
+#   $4 (required): Byte after the last
+#   $5 (required): The file's inode, for the object key
 # Returns:
 #   0 when the upload succeeded, 1 otherwise
 ########################################
 function upload_part() {
-  local file="$1" start="$2" end="$3" inode="$4" part key
+  local file="$1" fd="$2" start="$3" end="$4" inode="$5" part key
 
   part="${work_dir}/part.log.gz"
   key="${PREFIX}/${node}/$(date -u +%Y/%m/%d)/kube-apiserver-$(date -u +%Y%m%dT%H%M%SZ)-${inode}-${start}.log.gz"
-  tail -c "+$((start + 1))" "${file}" | head -c "$((end - start))" | python3 -m gzip >"${part}"
+  if ! read_part "${fd}" "${start}" "${end}" >"${part}"; then
+    log_error "${file##*/}: bytes ${start}-${end} could not be read and compressed"
+    rm -f "${part}"
+    return 1
+  fi
   if aws s3 cp "${part}" "s3://${bucket}/${key}" --checksum-algorithm SHA256 \
     --only-show-errors --no-progress; then
     log_ok "${file##*/}: bytes ${start}-${end} uploaded as ${key}"
@@ -233,7 +269,7 @@ function upload_part() {
 #   None
 ########################################
 function archive_files() {
-  local file key inode size offset
+  local file fd key inode size offset
   local -a files=()
   local -A seen=()
 
@@ -249,22 +285,25 @@ function archive_files() {
   fi
 
   for file in "${files[@]}"; do
-    size="$(stat -c %s "${file}")"
-    if ((size < HEAD_BYTES)); then
+    # Talos may have deleted it since the list was made.
+    if ! exec {fd}<"${file}"; then
       continue
     fi
-    key="$(file_key "${file}")"
-    inode="${key%%-*}"
-    seen["${key}"]=1
-    offset="${ledger[${key}]:-0}"
-    if ((size <= offset)); then
-      continue
+    size="$(stat -L -c %s "/proc/self/fd/${fd}")"
+    if ((size >= HEAD_BYTES)); then
+      key="$(file_key "${fd}")"
+      inode="${key%%-*}"
+      seen["${key}"]=1
+      offset="${ledger[${key}]:-0}"
+      if ((size > offset)); then
+        if upload_part "${file}" "${fd}" "${offset}" "${size}" "${inode}"; then
+          ledger["${key}"]="${size}"
+        else
+          failures=$((failures + 1))
+        fi
+      fi
     fi
-    if upload_part "${file}" "${offset}" "${size}" "${inode}"; then
-      ledger["${key}"]="${size}"
-    else
-      failures=$((failures + 1))
-    fi
+    exec {fd}<&-
   done
 
   # Forget the files Talos has deleted.

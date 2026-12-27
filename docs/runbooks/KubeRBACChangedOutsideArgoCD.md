@@ -24,7 +24,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 1. **The change, with its body:**
 
     ```logql
-    {job="kube-audit"} |= `"apiGroup":"rbac.authorization.k8s.io"` | json | stage!="RequestReceived" | verb=~"create|update|patch|delete" | user_username="<the user>"
+    {job="kube-audit"} |= `"apiGroup":"rbac.authorization.k8s.io"` | json | stage!="RequestReceived" | verb=~"create|update|patch|delete|deletecollection" | user_username="<the user>"
     ```
 
     The audit policy logs RBAC changes at the Request level, so `requestObject` holds what was written: the rules or the subjects granted.

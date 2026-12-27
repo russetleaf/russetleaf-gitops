@@ -42,6 +42,14 @@ loki:
   limits_config:
     retention_period: 168h
     reject_old_samples_max_age: 168h
+    # Above Loki's defaults (4 MB/s with 6 MB bursts per tenant, 3 MB/s per stream): on
+    # its first start Alloy sends every existing container log and the current audit log
+    # (up to 100 MB in one stream) at once, and pushes refused for their rate are dropped
+    # once Alloy's retries run out.
+    ingestion_rate_mb: 16
+    ingestion_burst_size_mb: 32
+    per_stream_rate_limit: 8MB
+    per_stream_rate_limit_burst: 32MB
   compactor:
     retention_enabled: true
     delete_request_store: s3
@@ -56,7 +64,10 @@ loki:
         directory: /rules
     rule_path: /var/loki/ruler-scratch
     alertmanager_url: http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093
-    enable_alertmanager_v2: true
+    # Alertmanager groups by site, and the Slack title names it.
+    external_labels:
+      site: dev
+      cluster: rl-onprem
     enable_api: true
   # No usage statistics sent to Grafana Labs.
   analytics:

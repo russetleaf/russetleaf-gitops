@@ -27,7 +27,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     {job="kube-audit"} |= `"verb":"create"` | json | stage!="RequestReceived" | user_username="<the user>"
     ```
 
-    `objectRef_resource`, `objectRef_namespace`, `objectRef_name`, `sourceIPs`, `userAgent`.
+    `objectRef_resource`, `objectRef_namespace`, `objectRef_name`, `sourceIPs` (read from the line itself: `| json` skips arrays), `userAgent`.
 2. **The object now:** `kubectl -n <namespace> get <kind> <name> -o yaml`: its image, command, service account and host access.
 
 ## Likely causes
