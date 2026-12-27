@@ -1,0 +1,89 @@
+# The quarterly rotation (step 4.5; ADR 1047; the Phase 1 design's "the rotation job"):
+# at 07:00 UTC on the first day of January, April, July and October, and by hand as the
+# first response to a leak (README). One run at a time, never retried: a failed run
+# stops at its first failed check, and SecretRotationFailed fires (rules/).
+#
+# - The image is ghcr.io/russetleaf/rl-secret-rotation, built by
+#   .github/workflows/secret-rotation-image.yml and deployed by digest. Until its first
+#   build on main the digest below is a placeholder of zeros (README, "Before the first
+#   sync"); nothing pulls it before the first run.
+# - The internal CA's root certificate, which trust-manager writes into this namespace,
+#   verifies MariaDB's server certificate.
+# - The Slack token for the report to #rl-deploys is optional: without the Secret
+#   secret-rotation-slack-token the run posts nothing (README, open question).
+# - Four successful Jobs are kept, so SecretRotationFailed can see the last success.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: secret-rotation
+spec:
+  schedule: "0 7 1 1,4,7,10 *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: secret-rotation
+        spec:
+          serviceAccountName: secret-rotation
+          automountServiceAccountToken: true
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: secret-rotation
+              image: ghcr.io/russetleaf/rl-secret-rotation@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              imagePullPolicy: IfNotPresent
+              args:
+                - --namespace
+                - wordpress
+                - --ca-file
+                - /etc/russetleaf/internal-ca/ca.crt
+                - --slack-token-file
+                - /etc/russetleaf/slack/token
+                - --no-color
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                readOnlyRootFilesystem: true
+                runAsNonRoot: true
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 128Mi
+              volumeMounts:
+                - name: internal-ca
+                  mountPath: /etc/russetleaf/internal-ca
+                  readOnly: true
+                - name: slack
+                  mountPath: /etc/russetleaf/slack
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: internal-ca
+              configMap:
+                name: internal-ca-bundle
+            - name: slack
+              secret:
+                secretName: secret-rotation-slack-token
+                optional: true
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

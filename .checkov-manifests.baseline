@@ -414,6 +414,100 @@
             ]
         },
         {
+            "file": "/rendered/mariadb-operator.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.mariadb-operator-edit",
+                    "check_ids": [
+                        "CKV_K8S_49"
+                    ]
+                },
+                {
+                    "resource": "ClusterRole.default.mariadb-operator-view",
+                    "check_ids": [
+                        "CKV_K8S_49"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.mariadb-operator-env",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Deployment.default.mariadb-operator",
+                    "check_ids": [
+                        "CKV_K8S_21",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.default.mariadb-operator-webhook",
+                    "check_ids": [
+                        "CKV_K8S_21",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.mariadb-operator-webhook.app.kubernetes.io/name-mariadb-operator-webhook.app.kubernetes.io/instance-mariadb-operator",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.mariadb-operator.app.kubernetes.io/name-mariadb-operator.app.kubernetes.io/instance-mariadb-operator",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Role.default.mariadb-operator",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.default.mariadb-operator",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Service.default.mariadb-operator-metrics",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Service.default.mariadb-operator-webhook",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Service.default.mariadb-operator-webhook-metrics",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ServiceAccount.default.mariadb-operator",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ServiceAccount.default.mariadb-operator-webhook",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/monitoring.yaml",
             "findings": [
                 {
@@ -529,6 +623,17 @@
             ]
         },
         {
+            "file": "/rendered/secret-rotation.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.wordpress.secret-rotation",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/smoke.yaml",
             "findings": [
                 {
@@ -576,6 +681,67 @@
                     "resource": "RoleBinding.cert-manager.trust-manager",
                     "check_ids": [
                         "CKV2_K8S_5"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/valkey.yaml",
+            "findings": [
+                {
+                    "resource": "ConfigMap.default.valkey-config",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.valkey-init-scripts",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Deployment.default.valkey",
+                    "check_ids": [
+                        "CKV_K8S_21",
+                        "CKV_K8S_35"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.valkey-test-auth-existing",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_21",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.valkey.app.kubernetes.io/name-valkey.app.kubernetes.io/instance-valkey.app.kubernetes.io/component-valkey",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Service.default.valkey",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Service.default.valkey-metrics",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ServiceAccount.default.valkey",
+                    "check_ids": [
+                        "CKV_K8S_21"
                     ]
                 }
             ]

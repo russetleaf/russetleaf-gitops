@@ -12,6 +12,23 @@ image:
 persistence:
   enabled: false
 
+# Every container as UID 65532 rather than the chart's 1000 (Checkov's high-UID check);
+# the image runs as any user, and the pod's volumes are emptyDirs owned by the group.
+podSecurityContext:
+  fsGroup: 65532
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+
 # No dump on disk either: the emptyDir holds nothing worth keeping, and a cache that
 # starts empty after a restart is expected (the rotation job restarts it every quarter).
 extraConfig: |
@@ -27,6 +44,13 @@ resources:
   limits:
     cpu: 500m
     memory: 256Mi
+initResources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
 
 # ACL users. The passwords are in the Secret valkey-users (platform/valkey/base), one
 # key per user; the chart's init container hashes each into the ACL file at every start,
