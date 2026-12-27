@@ -1,0 +1,41 @@
+# MariaDB Operator (step 4.5, ADR 1043): the controller and its webhook, with its values
+# here. Its CRDs are the Application mariadb-operator-crds (wave -6). After cert-manager
+# and the internal CA, which issue the webhook's certificate, and after the
+# prometheus-operator CRDs, for its ServiceMonitors. The namespace enforces the
+# restricted Pod Security profile, which the values meet.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mariadb-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: ghcr.io/mariadb-operator/charts
+      chart: mariadb-operator
+      targetRevision: 26.10.2
+      helm:
+        releaseName: mariadb-operator
+        valueFiles:
+          - $values/platform/mariadb-operator/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: mariadb-operator
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

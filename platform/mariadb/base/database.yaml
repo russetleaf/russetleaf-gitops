@@ -1,0 +1,116 @@
+# WordPress's database and its two alternating users (step 4.5, ADR 1047). Kubernetes
+# names cannot contain "_", so each User sets the database user's name in spec.name.
+# Each user requires TLS (REQUIRE SSL), a second layer behind the server's
+# require_secure_transport (ADR 1043). The operator applies a password written to a
+# Secret labeled k8s.mariadb.com/watch at once, and runs ALTER USER with the Secret's
+# value at every reconcile of the User (every 10 hours by default), so it re-applies the
+# current password after anything changed it (operator source, v26.10.2).
+#
+# cleanupPolicy Skip, and Argo CD's Prune=false and Delete=false: removing one of these
+# objects from Git never drops the database or a user WordPress logs in with.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: wordpress
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  mariaDbRef:
+    name: mariadb
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_520_ci
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: wordpress-a
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: wordpress_a
+  mariaDbRef:
+    name: mariadb
+  host: "%"
+  passwordSecretKeyRef:
+    name: mariadb-wordpress-a
+    key: password
+  require:
+    ssl: true
+  # Raised from the default of 10: PHP-FPM workers each hold a connection.
+  maxUserConnections: 50
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: wordpress-b
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  name: wordpress_b
+  mariaDbRef:
+    name: mariadb
+  host: "%"
+  passwordSecretKeyRef:
+    name: mariadb-wordpress-b
+    key: password
+  require:
+    ssl: true
+  maxUserConnections: 50
+  cleanupPolicy: Skip
+---
+# Identical grants on the wordpress database only: WordPress's data, and the schema
+# changes its core, plugin and theme updates make. No grant on any other database, and
+# no administrative privilege.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: wordpress-a
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  mariaDbRef:
+    name: mariadb
+  username: wordpress_a
+  host: "%"
+  database: wordpress
+  table: "*"
+  privileges:
+    - SELECT
+    - INSERT
+    - UPDATE
+    - DELETE
+    - CREATE
+    - DROP
+    - ALTER
+    - INDEX
+    - CREATE TEMPORARY TABLES
+    - LOCK TABLES
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: wordpress-b
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  mariaDbRef:
+    name: mariadb
+  username: wordpress_b
+  host: "%"
+  database: wordpress
+  table: "*"
+  privileges:
+    - SELECT
+    - INSERT
+    - UPDATE
+    - DELETE
+    - CREATE
+    - DROP
+    - ALTER
+    - INDEX
+    - CREATE TEMPORARY TABLES
+    - LOCK TABLES
+  cleanupPolicy: Skip
