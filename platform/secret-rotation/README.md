@@ -7,7 +7,7 @@ The job that rotates the passwords the cluster generates for itself (Phase 1 [st
 - `base/cronjob.yaml`: the CronJob, one run at a time, never retried, four successful runs kept.
 - `base/rbac.yaml`: the ServiceAccount and Role `secret-rotation`. It may read the Secrets `mariadb-wordpress-a`, `mariadb-wordpress-b`, `mariadb-root`, `valkey-users` and `wordpress-db-active`, change only `mariadb-root` and `wordpress-db-active`, annotate the `ExternalSecret`s `mariadb-wordpress-a`, `mariadb-wordpress-b` and `valkey-users`, restart the Deployments `valkey` and `wordpress`, and read the `MariaDB` `mariadb`. It can create nothing.
 - `base/secret.yaml`: the Secret `wordpress-db-active` (keys `username` and `password`), created empty and filled by the job's first run; Argo CD ignores its data.
-- `base/rules/secret-rotation.yaml`: `SecretRotationFailed` (to `#rl-security`), for a failed run or none successful for 100 days.
+- `base/rules/secret-rotation.yaml`: `SecretRotationFailed` (to `#rl-security`), for a failed run or none successful for 100 days, and the notice `SecretRotationSucceeded` (to `#rl-deploys`, through the route `team=deploys` in `platform/monitoring/overlays/onprem/values.yaml`), for an hour after each successful run.
 - `image/Dockerfile`: the image `ghcr.io/russetleaf/rl-secret-rotation`, built by `.github/workflows/secret-rotation-image.yml`.
 - The script, `scripts/secret-rotation/rotate-secrets.sh`, and its tests, `scripts/secret-rotation/tests/rotate-secrets.bats`, under the [bash script standard](https://docs.russetleaf.dev/standards/bash/).
 
@@ -16,7 +16,7 @@ The job that rotates the passwords the cluster generates for itself (Phase 1 [st
 1. **The WordPress database users,** alternately. The user `wordpress-db-active` does not name gets a new password: the job sets the `force-sync` annotation on its `ExternalSecret`, External Secrets writes a new generated password into its Secret, and MariaDB Operator applies it. The job checks a login with it, switches `wordpress-db-active` to that user, restarts WordPress once it exists, waits until no session of the old user remains, and then gives the old user a new password too. It stops at the first failed check, before the old user's password changes, so a valid login exists at every moment.
 2. **Root,** which the backup Job also connects as: a new random 32-character value in `mariadb-root`. MariaDB Operator changes root with `ALTER USER`, reverts a failed change, and restarts the members one at a time; the job waits for the MariaDB to be ready and checks a login. If the new value was not applied, it puts the old one back in the Secret and fails.
 3. **Valkey's ACL users:** new passwords through `valkey-users`' `force-sync`, a Valkey restart (its init container loads them), a login as `wordpress`, then a WordPress restart once it exists. Between the two restarts WordPress runs without its cache.
-4. **The report** to `#rl-deploys`, success or failure, when the Secret `secret-rotation-slack-token` exists (key `token`, a Slack bot token). Without it the job posts nothing; `SecretRotationFailed` still reports failures.
+4. **The result** is not posted by the job, which holds no Slack token: from kube-state-metrics' Job metrics, Alertmanager posts a notice of each successful run, `SecretRotationSucceeded`, to `#rl-deploys` once, and `SecretRotationFailed` to `#rl-security` for a failed run or none successful for 100 days.
 
 The job never edits the users' or Valkey's Secrets itself: External Secrets would regenerate a password whose Secret no longer matches what it wrote. A run is safe to repeat: it always starts from the user `wordpress-db-active` names.
 
@@ -47,8 +47,6 @@ The job never edits the users' or Valkey's Secrets itself: External Secrets woul
 
     Expected: `verified`.
 
-**The Slack token** is an open question for the operator (the spec's task notes): until it is decided, the job runs without the report.
-
 ## After the sync
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`, Expected: `Connection successfully activated`) and the operator's kubeconfig. They change nothing:
@@ -72,7 +70,7 @@ kubectl -n wordpress create job --from=cronjob/secret-rotation "${job}"
 kubectl -n wordpress logs -f "job/${job}"
 ```
 
-Expected: `job.batch/secret-rotation-manual-<time> created`, then the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
+Expected: `job.batch/secret-rotation-manual-<time> created`, then the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. Within about 3 minutes of its end, `[FIRING] SecretRotationSucceeded` appears in `#rl-deploys`, naming the Job. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
 
 ## Acceptance test
 

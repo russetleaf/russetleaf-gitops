@@ -16,7 +16,7 @@ FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98a
 # so their versions are not pinned (Trivy scans what each build gets).
 # hadolint ignore=DL3008
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates curl mariadb-client \
+  && apt-get install -y --no-install-recommends ca-certificates mariadb-client \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=valkey /usr/local/bin/valkey-cli /usr/local/bin/valkey-cli

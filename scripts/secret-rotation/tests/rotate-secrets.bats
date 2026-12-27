@@ -7,7 +7,7 @@
 # a small fake cluster in files under the test's temporary folder: Secrets (one file per
 # key, plain values), Deployments, and the database, which, like MariaDB Operator,
 # accepts whatever password a user's Secret holds unless a test refuses it. Nothing
-# reaches a real cluster, database or Slack.
+# reaches a real cluster or database.
 #
 # This program is licensed under the terms of the GNU General Public License v3.0.
 
@@ -97,8 +97,6 @@ echo 1'
   # shellcheck disable=SC2016 # the stub's body expands when the stub runs, not here
   stub_script valkey-cli '
 [[ "${VALKEYCLI_AUTH}" == "$(cat "${STATE}/secret/valkey-users/wordpress")" ]] && echo PONG || echo "WRONGPASS"'
-  # shellcheck disable=SC2016 # the stub's body expands when the stub runs, not here
-  stub_script curl 'echo "curl $*" >>"${STATE}/calls"'
 }
 
 ########################################
@@ -222,21 +220,4 @@ password="$(sed -n "s/^password=//p" "${1#--defaults-extra-file=}")"
   [ "$(cat "${STATE}/secret/valkey-users/wordpress")" = "v-1-new" ]
   [ "$(cat "${STATE}/secret/mariadb-root/password")" = "root-1" ]
   [ ! -f "${STATE}/secret/wordpress-db-active/username" ]
-}
-
-@test "the result goes to Slack when a token file is given, and the token is not on the command line" {
-  printf 'xoxb-test-token' >"${BATS_TEST_TMPDIR}/token"
-  rotate --only valkey --slack-token-file "${BATS_TEST_TMPDIR}/token"
-  [ "${status}" -eq 0 ]
-  grep -q 'curl .*chat.postMessage' "${STATE}/calls"
-  grep -q 'rotated: valkey' "${STATE}/calls"
-  [ "$(grep -c 'xoxb-test-token' "${STATE}/calls")" -eq 0 ]
-}
-
-@test "a failure is also reported to Slack" {
-  printf 'xoxb-test-token' >"${BATS_TEST_TMPDIR}/token"
-  touch "${STATE}/no-sync"
-  rotate --only valkey --slack-token-file "${BATS_TEST_TMPDIR}/token"
-  [ "${status}" -eq 1 ]
-  grep -q 'secret-rotation in wordpress failed' "${STATE}/calls"
 }

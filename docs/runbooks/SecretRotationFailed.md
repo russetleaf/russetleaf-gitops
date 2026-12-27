@@ -11,7 +11,7 @@ A run of the password rotation job failed, or no run has succeeded for 100 days.
 
 ## Symptoms
 
-`SecretRotationFailed` in `#rl-security`, naming the failed Job, or saying no run succeeded for 100 days; a failure report in `#rl-deploys` when the job has its Slack token.
+`SecretRotationFailed` in `#rl-security`, naming the failed Job, or saying no run succeeded for 100 days. The job posts nothing itself; a successful run shows as the notice `SecretRotationSucceeded` in `#rl-deploys`.
 
 ## Impact
 

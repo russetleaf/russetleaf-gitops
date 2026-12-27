@@ -9,8 +9,9 @@
 #   sync"); nothing pulls it before the first run.
 # - The internal CA's root certificate, which trust-manager writes into this namespace,
 #   verifies MariaDB's server certificate.
-# - The Slack token for the report to #rl-deploys is optional: without the Secret
-#   secret-rotation-slack-token the run posts nothing (README, open question).
+# - The job posts nothing itself: from kube-state-metrics' Job metrics, Alertmanager
+#   reports a success to #rl-deploys (SecretRotationSucceeded) and a failure to
+#   #rl-security (SecretRotationFailed), rules/secret-rotation.yaml.
 # - Four successful Jobs are kept, so SecretRotationFailed can see the last success.
 apiVersion: batch/v1
 kind: CronJob
@@ -50,8 +51,6 @@ spec:
                 - wordpress
                 - --ca-file
                 - /etc/russetleaf/internal-ca/ca.crt
-                - --slack-token-file
-                - /etc/russetleaf/slack/token
                 - --no-color
               securityContext:
                 allowPrivilegeEscalation: false
@@ -71,19 +70,12 @@ spec:
                 - name: internal-ca
                   mountPath: /etc/russetleaf/internal-ca
                   readOnly: true
-                - name: slack
-                  mountPath: /etc/russetleaf/slack
-                  readOnly: true
                 - name: tmp
                   mountPath: /tmp
           volumes:
             - name: internal-ca
               configMap:
                 name: internal-ca-bundle
-            - name: slack
-              secret:
-                secretName: secret-rotation-slack-token
-                optional: true
             - name: tmp
               emptyDir:
                 sizeLimit: 16Mi

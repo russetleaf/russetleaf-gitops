@@ -22,8 +22,9 @@ set -Eeuo pipefail
 #   3. Valkey's ACL users: new passwords through External Secrets, a Valkey restart (its
 #      init container hashes the new passwords into the ACL file), a login as
 #      wordpress, then a WordPress restart once it exists.
-#   4. A report to #rl-deploys, when a Slack token file is given. A failed run, or none
-#      successful for 100 days, fires SecretRotationFailed (kube-state-metrics).
+#   It posts nothing itself: Alertmanager reports a successful run to #rl-deploys
+#   (SecretRotationSucceeded) and a failed one, or none successful for 100 days, to
+#   #rl-security (SecretRotationFailed), both from kube-state-metrics' Job metrics.
 #
 # It never prints a password (except in --verbose's trace, which is never used on
 # rl-onprem), and never passes one on a command line: logins read a client option file
@@ -58,8 +59,6 @@ function init_script() {
   mariadb_host="mariadb-primary.wordpress.svc.cluster.local"
   valkey_host="valkey.wordpress.svc.cluster.local"
   ca_file="/etc/russetleaf/internal-ca/ca.crt"
-  slack_token_file=""
-  slack_channel="#rl-deploys"
   timeout_seconds=600
   only=""
   done_parts=()
@@ -69,7 +68,7 @@ function init_script() {
 # Parse script parameters
 # Globals:
 #   no_color, verbose, namespace, mariadb_host, valkey_host, ca_file,
-#   slack_token_file, slack_channel, timeout_seconds, only (set)
+#   timeout_seconds, only (set)
 # Arguments:
 #   $@ (optional): Options passed to the script
 ########################################
@@ -90,8 +89,7 @@ function parse_params() {
       -v | --verbose)
         verbose="true"
         ;;
-      --namespace | --mariadb-host | --valkey-host | --ca-file | --slack-token-file | \
-        --slack-channel | --timeout | --only)
+      --namespace | --mariadb-host | --valkey-host | --ca-file | --timeout | --only)
         if [[ $# -eq 0 || -z "$1" ]]; then
           die "${ERR_USAGE}" "${param} needs a value (see ${SCRIPT_NAME} --help)"
         fi
@@ -100,8 +98,6 @@ function parse_params() {
           --mariadb-host) mariadb_host="$1" ;;
           --valkey-host) valkey_host="$1" ;;
           --ca-file) ca_file="$1" ;;
-          --slack-token-file) slack_token_file="$1" ;;
-          --slack-channel) slack_channel="$1" ;;
           --timeout) timeout_seconds="$1" ;;
           --only) only="$1" ;;
         esac
@@ -134,8 +130,8 @@ function usage() {
 Usage: ${SCRIPT_NAME} [options]
 
 Rotates the MariaDB users wordpress_a and wordpress_b (alternately, with no
-downtime), MariaDB's root and Valkey's ACL users, in that order, and reports the
-result to Slack. Runs inside the cluster as the CronJob secret-rotation.
+downtime), MariaDB's root and Valkey's ACL users, in that order. Runs inside the
+cluster as the CronJob secret-rotation; Alertmanager reports its result.
 
 Available options:
   -h|--help                Display help
@@ -145,8 +141,6 @@ Available options:
   --valkey-host HOST       Valkey's Service (default: valkey.wordpress.svc.cluster.local)
   --ca-file FILE           The internal CA's root certificate, to verify MariaDB's
                            server certificate (default: /etc/russetleaf/internal-ca/ca.crt)
-  --slack-token-file FILE  A Slack bot token, to post the result; no post without it
-  --slack-channel CHANNEL  Where to post (default: #rl-deploys)
   --timeout SECONDS        How long to wait for each change to take effect (default: 600)
   --only PART              Rotate one part only: wordpress-users, root or valkey
   -n|--no-color            Turn off text colors (also off when NO_COLOR is set, or the
@@ -230,7 +224,7 @@ function wait_secret_changed() {
 
   while [[ "$(secret_value "${name}" "${key}")" == "${old}" ]]; do
     if ((waited >= timeout_seconds)); then
-      fail "${ERR_CHECK}" "the Secret ${name} got no new ${key} within ${timeout_seconds} s"
+      die "${ERR_CHECK}" "the Secret ${name} got no new ${key} within ${timeout_seconds} s"
     fi
     sleep "${POLL_SECONDS}"
     waited=$((waited + POLL_SECONDS))
@@ -307,7 +301,7 @@ function restart_deployment() {
       return 0
     fi
     if ((waited >= timeout_seconds)); then
-      fail "${ERR_CHECK}" "Deployment ${name} did not finish restarting within ${timeout_seconds} s"
+      die "${ERR_CHECK}" "Deployment ${name} did not finish restarting within ${timeout_seconds} s"
     fi
   done
 }
@@ -346,13 +340,9 @@ function check_prerequisites() {
 
   log_step "Checking the prerequisites"
   for tool in kubectl mariadb valkey-cli base64 date; do
-    command -v "${tool}" >/dev/null || fail "${ERR_CONFIG}" "${tool} is not installed"
+    command -v "${tool}" >/dev/null || die "${ERR_CONFIG}" "${tool} is not installed"
   done
-  [[ -r "${ca_file}" ]] || fail "${ERR_CONFIG}" "cannot read the CA certificate ${ca_file}"
-  if [[ -n "${slack_token_file}" && ! -r "${slack_token_file}" ]]; then
-    log_warn "cannot read the Slack token ${slack_token_file}: the result is not posted"
-    slack_token_file=""
-  fi
+  [[ -r "${ca_file}" ]] || die "${ERR_CONFIG}" "cannot read the CA certificate ${ca_file}"
   log_ok "Prerequisites found"
 }
 
@@ -367,12 +357,12 @@ function rotate_wordpress_users() {
   local active inactive old_password new_password sessions waited=0
 
   log_step "Rotating the MariaDB users wordpress_a and wordpress_b"
-  wait_mariadb_ready || fail "${ERR_CHECK}" "the MariaDB mariadb is not ready"
+  wait_mariadb_ready || die "${ERR_CHECK}" "the MariaDB mariadb is not ready"
   active="$(secret_value wordpress-db-active username)"
   if [[ -z "${active}" ]]; then
     # First run: wordpress_a becomes the active user, with its current password.
     old_password="$(secret_value mariadb-wordpress-a password)"
-    [[ -n "${old_password}" ]] || fail "${ERR_CONFIG}" "the Secret mariadb-wordpress-a has no password"
+    [[ -n "${old_password}" ]] || die "${ERR_CONFIG}" "the Secret mariadb-wordpress-a has no password"
     patch_secret wordpress-db-active username=wordpress_a "password=${old_password}"
     active="wordpress_a"
     log_ok "First run: wordpress-db-active set to wordpress_a"
@@ -380,7 +370,7 @@ function rotate_wordpress_users() {
   case "${active}" in
     wordpress_a) inactive="wordpress_b" ;;
     wordpress_b) inactive="wordpress_a" ;;
-    *) fail "${ERR_CONFIG}" "wordpress-db-active names an unknown user: ${active}" ;;
+    *) die "${ERR_CONFIG}" "wordpress-db-active names an unknown user: ${active}" ;;
   esac
 
   # 1. The inactive user's new password, applied by the operator.
@@ -389,7 +379,7 @@ function rotate_wordpress_users() {
   wait_secret_changed "mariadb-${inactive/_/-}" password "${old_password}"
   new_password="$(secret_value "mariadb-${inactive/_/-}" password)"
   wait_login "${inactive}" "${new_password}" ||
-    fail "${ERR_CHECK}" "${inactive} cannot log in with its new password; ${active} stays active and unchanged"
+    die "${ERR_CHECK}" "${inactive} cannot log in with its new password; ${active} stays active and unchanged"
   log_ok "${inactive} logs in with its new password"
 
   # 2. WordPress switches to it.
@@ -402,7 +392,7 @@ function rotate_wordpress_users() {
     "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = '${active}'")" &&
     [[ "${sessions}" == "0" ]]; do
     if ((waited >= timeout_seconds)); then
-      fail "${ERR_CHECK}" "sessions of ${active} remain after ${timeout_seconds} s; ${active} keeps its password"
+      die "${ERR_CHECK}" "sessions of ${active} remain after ${timeout_seconds} s; ${active} keeps its password"
     fi
     sleep "${POLL_SECONDS}"
     waited=$((waited + POLL_SECONDS))
@@ -415,7 +405,7 @@ function rotate_wordpress_users() {
   wait_secret_changed "mariadb-${active/_/-}" password "${old_password}"
   new_password="$(secret_value "mariadb-${active/_/-}" password)"
   wait_login "${active}" "${new_password}" ||
-    fail "${ERR_CHECK}" "${active} cannot log in with its new password (not in use; the operator applies it at its next reconcile)"
+    die "${ERR_CHECK}" "${active} cannot log in with its new password (not in use; the operator applies it at its next reconcile)"
   log_ok "${active} logs in with its new password; ${inactive} is now active"
   done_parts+=("wordpress users (${inactive} now active)")
 }
@@ -444,11 +434,11 @@ function rotate_root() {
   local old_password new_password
 
   log_step "Rotating MariaDB's root password"
-  wait_mariadb_ready || fail "${ERR_CHECK}" "the MariaDB mariadb is not ready"
+  wait_mariadb_ready || die "${ERR_CHECK}" "the MariaDB mariadb is not ready"
   old_password="$(secret_value mariadb-root password)"
-  [[ -n "${old_password}" ]] || fail "${ERR_CONFIG}" "the Secret mariadb-root has no password"
+  [[ -n "${old_password}" ]] || die "${ERR_CONFIG}" "the Secret mariadb-root has no password"
   new_password="$(new_root_password)"
-  [[ "${#new_password}" -eq "${ROOT_LENGTH}" ]] || fail "${ERR_CHECK}" "could not generate a root password"
+  [[ "${#new_password}" -eq "${ROOT_LENGTH}" ]] || die "${ERR_CHECK}" "could not generate a root password"
   patch_secret mariadb-root "password=${new_password}"
   # The operator changes root, then updates its data plane, which restarts the members
   # one at a time; a failed change it reverts.
@@ -460,9 +450,9 @@ function rotate_root() {
   fi
   if mariadb_query root "${old_password}" "SELECT 1" >/dev/null; then
     patch_secret mariadb-root "password=${old_password}"
-    fail "${ERR_CHECK}" "the operator did not apply root's new password; the old one is back in mariadb-root"
+    die "${ERR_CHECK}" "the operator did not apply root's new password; the old one is back in mariadb-root"
   fi
-  fail "${ERR_CHECK}" "root logs in with neither password: see the SecretRotationFailed runbook"
+  die "${ERR_CHECK}" "root logs in with neither password: see the SecretRotationFailed runbook"
 }
 
 ########################################
@@ -485,7 +475,7 @@ function rotate_valkey() {
     valkey-cli -h "${valkey_host}" --user wordpress --no-auth-warning ping 2>&1)" &&
     [[ "${reply}" == "PONG" ]]; do
     if ((waited >= timeout_seconds)); then
-      fail "${ERR_CHECK}" "Valkey refuses wordpress's new password"
+      die "${ERR_CHECK}" "Valkey refuses wordpress's new password"
     fi
     sleep "${POLL_SECONDS}"
     waited=$((waited + POLL_SECONDS))
@@ -493,58 +483,6 @@ function rotate_valkey() {
   log_ok "Valkey answers wordpress with its new password"
   restart_deployment wordpress
   done_parts+=("valkey")
-}
-
-########################################
-# Post the result to Slack, if a token file was given; never fails the run
-# Globals:
-#   slack_token_file, slack_channel (read)
-# Arguments:
-#   $1 (required): The message
-########################################
-function report() {
-  local text="$1"
-
-  if [[ -z "${slack_token_file}" ]]; then
-    return 0
-  fi
-  if ! curl -sS --fail --max-time 20 -H @<(printf 'Authorization: Bearer %s\n' "$(cat "${slack_token_file}")") \
-    -H 'Content-type: application/json; charset=utf-8' \
-    --data "{\"channel\":\"${slack_channel}\",\"text\":\"${text}\"}" \
-    https://slack.com/api/chat.postMessage >/dev/null; then
-    log_warn "could not post the result to Slack"
-  fi
-}
-
-########################################
-# Report a failure and exit
-# Globals:
-#   namespace (read)
-# Arguments:
-#   $1 (required): Exit code
-#   $@ (required): Message text, after the exit code
-########################################
-function fail() {
-  local code="$1"
-  shift
-  trap - EXIT
-  report ":x: secret-rotation in ${namespace} failed: $*"
-  die "${code}" "$*"
-}
-
-########################################
-# Report an unexpected exit (a failed command), from the EXIT trap
-# Globals:
-#   namespace (read)
-# Arguments:
-#   $1 (required): Exit code
-########################################
-function on_exit() {
-  local code="$1"
-
-  if ((code != 0)); then
-    report ":x: secret-rotation in ${namespace} failed with exit code ${code} (see the Job's log)"
-  fi
 }
 
 ########################################
@@ -562,7 +500,6 @@ function main() {
   if [[ "${verbose}" == "true" ]]; then
     enable_trace
   fi
-  trap 'on_exit "$?"' EXIT
 
   check_prerequisites
   if [[ -z "${only}" || "${only}" == "wordpress-users" ]]; then
@@ -577,7 +514,6 @@ function main() {
 
   log_step "Done"
   log_ok "Rotated: ${done_parts[*]}"
-  report ":white_check_mark: secret-rotation in ${namespace} rotated: ${done_parts[*]}"
 }
 
 ########################################
