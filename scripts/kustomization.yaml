@@ -1,0 +1,16 @@
+# The scripts that run in the cluster, as ConfigMaps, each with the shared library it
+# sources (step 4.6). The kustomization is here, at the root of scripts/, because
+# Kustomize reads files only inside a kustomization's own folder, and each script
+# sources ../lib/common.sh. The Applications include this folder as a resource; the
+# pods mount each ConfigMap's keys at <dir>/<area>/<script> and <dir>/lib/common.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  # The Kubernetes audit log's archive (platform/logging-host/base/k8s-audit-archive.yaml).
+  - name: logging-k8s-audit-archive-script
+    namespace: logging-host
+    files:
+      - archive-k8s-audit.sh=k8s-audit-archive/archive-k8s-audit.sh
+      - common.sh=lib/common.sh
+generatorOptions:
+  disableNameSuffixHash: true
