@@ -57,6 +57,10 @@ def parse_key(key):
         raise ValueError(f'unexpected inventory key: {key}')
     if group == 'rbac.authorization.k8s.io' and kind in RBAC_KINDS:
         name = name.replace('__', ':')
+    if '_' in name:
+        # cli-utils refuses this too ("too many fields within"): an underscore left after
+        # the RBAC replacement means the key was not written by cli-utils' String().
+        raise ValueError(f'unexpected inventory key: {key}')
     return namespace, name, group, kind
 
 

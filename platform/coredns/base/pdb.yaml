@@ -1,5 +1,8 @@
 # A node drain or a Talos upgrade takes at most one CoreDNS pod at a time, so two of
-# the three keep answering.
+# the three keep answering. AlwaysAllow follows Kubernetes' recommendation: "It is
+# recommended to set `AlwaysAllow` Unhealthy Pod Eviction Policy to your
+# PodDisruptionBudgets to support eviction of misbehaving applications during a node
+# drain." (https://kubernetes.io/docs/tasks/run-application/configure-pdb/)
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -9,6 +12,7 @@ metadata:
     k8s-app: kube-dns
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       k8s-app: kube-dns

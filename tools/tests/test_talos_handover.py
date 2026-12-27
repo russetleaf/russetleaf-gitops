@@ -57,6 +57,13 @@ class Plan(unittest.TestCase):
         self.assertEqual(th.parse_key('kube-system_kube-dns__Service'),
                          ('kube-system', 'kube-dns', '', 'Service'))
 
+    def test_rejects_leftover_underscore(self):
+        for key in ('_a_b_rbac.authorization.k8s.io_ClusterRole',
+                    '_a___b_rbac.authorization.k8s.io_ClusterRole',
+                    'kube-system_a_b_apps_Deployment'):
+            with self.assertRaises(ValueError):
+                th.parse_key(key)
+
     def test_rejects_unexpected_keys(self):
         with self.assertRaises(ValueError):
             th.parse_key('not-a-key')

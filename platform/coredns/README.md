@@ -7,14 +7,16 @@ CoreDNS answers every pod's DNS queries at `10.96.0.10`, the Service `kube-syste
 - `base/deployment.yaml`: the Deployment `coredns`, Talos 1.14's own with every field kept, and these changes:
     - three replicas, never two on one node: required pod anti-affinity on `kubernetes.io/hostname` (the operator's decision "coredns separation: B", 2026-12-27). While a node is down, its replica stays `Pending` and two serve; when the node returns, the replica starts there by itself, so nothing needs rebalancing;
     - tolerations of `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` for 30 seconds instead of the default 300;
-    - a rolling update that replaces one pod at a time (`maxSurge: 0`, `maxUnavailable: 1`, the upstream add-on's strategy), since a fourth pod has no node to go to;
+    - a rolling update that replaces one pod at a time (`maxUnavailable: 1` as in the upstream add-on and Talos, plus `maxSurge: 0`, the project's own), since a fourth pod has no node to go to;
     - the restricted Pod Security profile, with `NET_BIND_SERVICE` for port 53;
     - no CPU limit, as [ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/) sets ("CPU limits are not required by default") and as the upstream add-on does, so DNS is never throttled; Checkov's CKV_K8S_11 is in the baseline for it.
 - `base/configmap.yaml`: the ConfigMap `coredns`, with Talos's CoreDNS configuration unchanged.
 - `base/service.yaml`: the Service `kube-dns` at `10.96.0.10`.
 - `base/rbac.yaml`: the ServiceAccount `coredns`, the ClusterRole and ClusterRoleBinding `system:coredns`.
-- `base/pdb.yaml`: the PodDisruptionBudget `coredns`, `maxUnavailable: 1`.
+- `base/pdb.yaml`: the PodDisruptionBudget `coredns`, `maxUnavailable: 1`, with `unhealthyPodEvictionPolicy: AlwaysAllow` so a failing pod never blocks a drain.
 - `base/kustomization.yaml`: the image `registry.k8s.io/coredns/coredns`, by tag and digest, at the version Talos pins.
+
+**Drain nodes one at a time.** With one CoreDNS pod per node and the budget at one, a drained node's replica stays `Pending` until that node accepts pods again (`kubectl uncordon`). Drain or upgrade the next node only after the previous one accepts pods again and its CoreDNS replica is `Ready` (`kubectl -n kube-system get pdb coredns` shows `ALLOWED DISRUPTIONS` `1`); a second drain before that waits until the first node returns.
 
 The Application `coredns` (wave -5) syncs only by hand, like Cilium's: a broken DNS change would stop Argo CD's repo server from reaching GitHub to fetch the revert. It has no resources finalizer, so deleting the Application leaves CoreDNS running.
 
@@ -34,4 +36,4 @@ Every field Talos sets is also set here, so no field is left that only Talos's s
 
 ## Rolling back
 
-If new pods do not become ready, the rolling update stops with the old pods still serving, since `maxUnavailable` is 0. Undo it from the operator's terminal, without Argo CD or DNS: `kubectl -n kube-system rollout undo deployment/coredns`, then revert the change in Git and sync `coredns` once Argo CD can fetch again.
+If new pods do not become ready, the rolling update stops with the old pods still serving, since `maxUnavailable` is 1 of 3, so at least two pods keep serving. Undo it from the operator's terminal, without Argo CD or DNS: `kubectl -n kube-system rollout undo deployment/coredns`, then revert the change in Git and sync `coredns` once Argo CD can fetch again.

@@ -10,9 +10,9 @@
 #     since Talos's field manager co-owns it until the hand-over;
 #   - a pod on a node that stops answering is evicted after 30 seconds rather than the
 #     default 300, so its replacement starts on a healthy node;
-#   - a rolling update replaces one pod at a time (maxSurge 0, maxUnavailable 1, the
-#     upstream add-on's strategy): with one pod per node on three nodes, a fourth pod
-#     has nowhere to go;
+#   - a rolling update replaces one pod at a time: maxUnavailable 1 as in the upstream
+#     add-on and Talos, plus maxSurge 0 (the project's own): with one pod per node on
+#     three nodes, a fourth pod has nowhere to go;
 #   - no CPU limit (ADR 1026: "CPU limits are not required by default"; the upstream
 #     add-on sets only a CPU request and a memory limit), so DNS is never throttled;
 #   - the restricted Pod Security profile: non-root (the image's own user, 65532),
