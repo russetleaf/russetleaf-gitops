@@ -1,0 +1,44 @@
+# The russetleaf.dev database (step 4.5; ADR 1043, ADR 1047): WordPress's namespace,
+# the replicated MariaDB, its database and users, their generated passwords, the backup
+# and the alerts (platform/mariadb/README.md). Wave 2: its ExternalSecret
+# mariadb-backup-s3 uses the ClusterSecretStore external-secrets-aws (wave 1), and the
+# operator (wave 0) must be serving its webhook.
+#
+# Argo CD ignores the force-sync annotation on the users' ExternalSecrets, which the
+# rotation job sets to regenerate a password, so a sync never undoes a rotation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mariadb
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/mariadb/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress
+  ignoreDifferences:
+    - group: external-secrets.io
+      kind: ExternalSecret
+      jsonPointers:
+        - /metadata/annotations/force-sync
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
