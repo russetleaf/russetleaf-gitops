@@ -1,0 +1,84 @@
+# The template MariaDB Operator copies when it rebuilds a replica (step 4.5; operator's
+# replication.md, "Replica recovery" and "Scaling out"). It never runs on its own
+# (schedule.suspend): when a replica reports error 1236, or any other replication error
+# for longer than errorDurationThreshold (mariadb.yaml), the operator creates the
+# PhysicalBackup mariadb-pb-recovery from this spec, takes a mariadb-backup of a member,
+# restores it into the failed replica's volume, and points the replica at the primary
+# from the GTID stored in the backup; then it deletes mariadb-pb-recovery (operator
+# source, v26.10.2, mariadb_controller_replica_recovery.go).
+#
+# - target PreferReplica and mariaDbRef.waitForIt false: with two members the failed one
+#   is the only replica, so no ready replica exists and the backup is taken from the
+#   primary. "If there are no ready replicas available at the time of the replica
+#   recovery operation, the operator will take the backup from the primary instead"
+#   (replication.md). The operator sets waitForIt false on the copy whatever this says
+#   (physicalbackup_builder.go); it is written out so the template reads as it runs.
+# - podAffinity: the Job mounts the source member's local-path volume, so it runs on
+#   that member's node: "the operator schedules backup Jobs on the same node as MariaDB
+#   by default" (physical_backup.md).
+# - Storage: the backup bucket, under mariadb/physical/, with the key of the IAM user
+#   rl-onprem-cluster/rl-onprem-db-physical-backup, which may list, write and read that
+#   prefix only and not delete (russetleaf-infra/envs/onprem/iam.tf). The bucket encrypts
+#   with its own KMS key and refuses requests without TLS, as for the Backup
+#   wordpress-6h; Amazon S3's certificate is publicly trusted, so no CA is given. The
+#   objects stay after a recovery and the bucket's 30-day lifecycle rule removes them.
+# - maxRetention 60 days, longer than the lifecycle rule keeps an object, so the Job's
+#   own cleanup ("the operator will automatically delete backups files in the specified
+#   storage older than the retention period", physical_backup.md) never finds one to
+#   delete, and the key needs no delete permission; the default is 30 days.
+# - The physical backup holds the whole data directory, the mysql schema with every
+#   user's password hash included, unlike the logical dump.
+# - The Job connects as root over TLS (as the logical backup does) and its pods meet the
+#   restricted Pod Security profile through the contexts below; the restore Job takes
+#   the MariaDB's (batch_builder.go).
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: PhysicalBackup
+metadata:
+  name: mariadb-replica-bootstrap
+spec:
+  mariaDbRef:
+    name: mariadb
+    waitForIt: false
+  schedule:
+    suspend: true
+  target: PreferReplica
+  compression: gzip
+  maxRetention: 1440h
+  timeout: 1h
+  podAffinity: true
+  storage:
+    s3:
+      bucket: rl-onprem-db-backups-9qod2kqx
+      prefix: mariadb/physical
+      endpoint: s3.us-east-1.amazonaws.com
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: mariadb-physical-backup-s3
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: mariadb-physical-backup-s3
+        key: secret-access-key
+      tls:
+        enabled: true
+  backoffLimit: 2
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
