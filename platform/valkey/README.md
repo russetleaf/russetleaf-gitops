@@ -1,4 +1,4 @@
-# platform/valkey: WordPress's object cache
+# `platform/valkey`: WordPress's object cache
 
 Valkey, the object cache WordPress uses from step 5.2 (Phase 1 [step 4.5](https://docs.russetleaf.dev/specs/phase-1/4.5-database-and-cache/), decision 2; [ADR 1047](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1047-in-cluster-credentials-and-rotation/)): one instance from the Valkey project's chart `valkey` 1.1.1 (`https://valkey.io/valkey-helm/`), with no persistence, ACL users whose passwords are generated in the cluster, and `redis_exporter` as a sidecar. The Application `valkey` (wave 3) renders the chart with `overlays/onprem/values.yaml` and adds this folder's own objects, in the namespace `wordpress`.
 
@@ -52,7 +52,7 @@ kubectl -n wordpress wait pod/valkey-client-test --for=condition=Ready --timeout
 
 Expected: `created`, then `condition met`.
 
-**The wordpress user works, and is refused administrative commands:**
+**The `wordpress` user works, and is refused administrative commands:**
 
 ```bash
 kubectl -n wordpress exec valkey-client-test -- sh -c \
@@ -87,7 +87,7 @@ Expected: `0` errors in the exporter's log; then a value ending in `"1"`. The Va
 kubectl delete -f platform/valkey/tests/client-test.yaml
 ```
 
-Expected: `pod "valkey-client-test" deleted`.
+Expected: the pod `valkey-client-test` deleted.
 
 ## References
 
