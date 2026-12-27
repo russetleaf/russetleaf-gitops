@@ -2,7 +2,7 @@
 
 - **Alert:** `MariaDBBackupTooOld`
 - **Severity:** critical
-- **Components:** MariaDB Operator, the `Backup` `wordpress-6h` and its CronJob, the backup bucket `rl-onprem-db-backups-<suffix>`, the IAM user `rl-onprem-db-backup`
+- **Components:** MariaDB Operator, the `Backup` `wordpress-6h` and its CronJob, the backup bucket `rl-onprem-db-backups-9qod2kqx`, the IAM user `rl-onprem-db-backup`
 - **Related decisions:** [ADR 1043](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1043-database-encryption/), [ADR 1010](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1010-local-storage-no-ceph/)
 
 ## Summary
@@ -22,7 +22,7 @@ No data is lost while it lasts, but the next disaster would lose more than the o
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
 
 1. **The Backup and its Jobs:** `kubectl -n wordpress get backup wordpress-6h` (`COMPLETE` and `STATUS`), then `kubectl -n wordpress get cronjob wordpress-6h` and `kubectl -n wordpress get jobs --sort-by=.metadata.creationTimestamp | grep wordpress-6h`.
-2. **The newest Job's log:** `kubectl -n wordpress logs job/<newest wordpress-6h job> --all-containers`. The first container runs `mariadb-dump`; the second uploads to S3. An `error removing old backup` line alone is expected (the backup key may not delete; the bucket's lifecycle rule does) and does not fail the Job.
+2. **The newest Job's log:** `kubectl -n wordpress logs job/<newest wordpress-6h job> --all-containers`. The first container runs `mariadb-dump`; the second uploads to S3. The bucket's 30-day lifecycle rule deletes old dumps, and the `Backup`'s `maxRetention` (60 days) is longer, so the Job never deletes anything; an `error removing old backup` line means a dump older than 60 days is still listed, so check the bucket's lifecycle rule (it does not fail the Job).
 3. **The key's Secret:** `kubectl -n wordpress get externalsecret mariadb-backup-s3` (`SecretSynced`, `READY` `True`).
 4. **The database:** `kubectl -n wordpress get mariadb mariadb` (`READY` `True`); the Backup waits for a ready MariaDB.
 

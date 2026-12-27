@@ -10,7 +10,6 @@
 #   source's root.
 # - Standalone (one member), with TLS required like the source, and the same security
 #   contexts, which the restore Job inherits (operator source, restore_builder.go).
-# - The bucket's name is filled in from the AWS account, as in base/backup.yaml.
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
@@ -62,7 +61,7 @@ spec:
       name: internal-ca
   bootstrapFrom:
     s3:
-      bucket: rl-onprem-db-backups-SUFFIX
+      bucket: rl-onprem-db-backups-9qod2kqx
       prefix: mariadb
       endpoint: s3.us-east-1.amazonaws.com
       region: us-east-1

@@ -17,7 +17,7 @@ The database WordPress runs on (Phase 1 [step 4.5](https://docs.russetleaf.dev/s
     - mysqld-exporter as its own Deployment, `mariadb-metrics`, with a ServiceMonitor.
 - `base/database.yaml`: the `Database` `wordpress` (`utf8mb4`), the `User`s `wordpress-a` and `wordpress-b` (database users `wordpress_a` and `wordpress_b`, `REQUIRE SSL`, 50 connections each) and their identical `Grant`s on `wordpress`. None is ever dropped by removing it from Git (`cleanupPolicy: Skip`, Argo CD's `Prune=false,Delete=false`).
 - `base/externalsecrets.yaml`: the users' passwords from External Secrets' `Password` generator `mariadb-users` (32 characters of letters, digits and `-_.`), into the Secrets `mariadb-wordpress-a` and `mariadb-wordpress-b` (keys `username` and `password`, label `k8s.mariadb.com/watch`), and the backup key's `ExternalSecret` `mariadb-backup-s3`, from the Secrets Manager entry `rl/onprem/wordpress/db-backup-access-key`.
-- `base/backup.yaml`: the `Backup` `wordpress-6h`: a gzip-compressed logical dump of the `wordpress` database every 6 hours (`0 */6 * * *` UTC) to `s3://rl-onprem-db-backups-<suffix>/mariadb/`.
+- `base/backup.yaml`: the `Backup` `wordpress-6h`: a gzip-compressed logical dump of the `wordpress` database every 6 hours (`0 */6 * * *` UTC) to `s3://rl-onprem-db-backups-9qod2kqx/mariadb/`.
 - `base/rules/mariadb.yaml`: the alerts `MariaDBBackupTooOld` (critical), `MariaDBDown` (critical), `MariaDBReplicationBroken`, `MariaDBConnectionsNearLimit` and `MariaDBSlowQueriesRising`, each with its runbook in `docs/runbooks/`.
 - `tests/`: the acceptance tests' manifests, applied by hand: `client-test.yaml`, a MariaDB client pod, and `restore-test.yaml`, a scratch `MariaDB` `mariadb-restore-test` bootstrapped from the bucket with the restore key.
 
@@ -39,35 +39,7 @@ A change in Git to the labels, annotations or spec of `mariadb-wordpress-a` or `
 
 ## Before the first sync
 
-The bucket's name ends with the 8-character suffix OpenTofu generated in `russetleaf-infra/envs/onprem`, which is not a secret but is not in this repository yet: `base/backup.yaml` and `tests/restore-test.yaml` hold `rl-onprem-db-backups-SUFFIX` until it is filled in. It is read from the AWS account, from the operator's terminal with the AWS CLI.
-
-**Step 1: Sign in to AWS.** If `aws sts get-caller-identity --profile rl-onprem-readonly` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button. The profile `rl-onprem-readonly` is the account `russetleaf-onprem` with the permission set `read-only`.
-
-```bash
-aws sso login --sso-session russetleaf
-```
-
-Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`.
-
-**Step 2: Read the bucket's name.** This changes nothing:
-
-```bash
-aws s3api list-buckets --profile rl-onprem-readonly \
-  --query "Buckets[?starts_with(Name, 'rl-onprem-db-backups-')].Name" --output text
-```
-
-Expected: one name, `rl-onprem-db-backups-` followed by 8 lowercase letters and digits. Nothing, or more than one name: stop, since `envs/onprem` has not been applied, or the account is not `russetleaf-onprem`.
-
-**Step 3: Fill it in,** on a branch of this repository, replacing `SUFFIX` in both files with the 8 characters:
-
-```bash
-vim platform/mariadb/base/backup.yaml platform/mariadb/tests/restore-test.yaml
-grep -rn 'rl-onprem-db-backups-' platform/mariadb
-```
-
-Expected: two lines, both with the name from Step 2 and no `SUFFIX`. The change reaches `main` by a pull request.
-
-**Step 4: Check the store.** External Secrets' AWS store must be valid before `mariadb` syncs, since its backup key comes from it:
+External Secrets' AWS store must be valid before `mariadb` syncs, since its backup key comes from it:
 
 ```bash
 kubectl get clustersecretstore external-secrets-aws
@@ -100,6 +72,16 @@ Argo CD shows `mariadb-operator-crds`, `mariadb-operator` and `mariadb` `Synced`
 ## Acceptance tests
 
 The tests of step 4.5's acceptance criteria, also run after a rebuild. Each starts with read-only checks. Commands run from the workstation with the WireGuard tunnel up and the operator's kubeconfig; none prints a password.
+
+### Signing in to AWS
+
+The tests that read Secrets Manager or the backup bucket use the AWS CLI. If `aws sts get-caller-identity --profile rl-onprem-readonly` fails, sign in: the command below opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button. The profile `rl-onprem-readonly` is the account `russetleaf-onprem` with the permission set `read-only`, and `rl-onprem-admin` the same account with the permission set `admin`; one sign-in serves both.
+
+```bash
+aws sso login --sso-session russetleaf
+```
+
+Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`.
 
 ### The client pod
 
@@ -234,34 +216,41 @@ kubectl -n wordpress exec mariadb-client-test -- sh -c \
 job="wordpress-6h-manual-$(date -u +%Y%m%d%H%M)"
 kubectl -n wordpress create job --from=cronjob/wordpress-6h "${job}"
 kubectl -n wordpress wait "job/${job}" --for=condition=Complete --timeout=600s
-aws s3 ls --profile rl-onprem-readonly "s3://<bucket>/mariadb/" | tail -3
+aws s3 ls --profile rl-onprem-readonly "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" | tail -3
 ```
 
 Expected: `3`; the Job created and `condition met`; the newest object named `backup.<UTC time>.sql.gz`, a few kilobytes.
 
-**Reading a backup fails for a principal outside the key policy,** the operator's `admin` session included. Sign in as in Step 1 if needed, with the profile `rl-onprem-admin` (the account `russetleaf-onprem` with the permission set `admin`):
+**Reading a backup fails for a principal outside the key policy,** the operator's `admin` session included, with the profile `rl-onprem-admin` (signed in as in "Signing in to AWS"):
 
 ```bash
-key="$(aws s3 ls --profile rl-onprem-admin "s3://<bucket>/mariadb/" | sort | tail -1 | awk '{print $4}')"
-aws s3 cp --profile rl-onprem-admin "s3://<bucket>/mariadb/${key}" - >/dev/null
+key="$(aws s3 ls --profile rl-onprem-admin "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" | sort | tail -1 | awk '{print $4}')"
+aws s3 cp --profile rl-onprem-admin "s3://rl-onprem-db-backups-9qod2kqx/mariadb/${key}" - >/dev/null
 ```
 
 Expected: `An error occurred (AccessDenied) when calling the GetObject operation` (KMS refuses the decryption), and nothing written.
 
-**Restore into a scratch instance:**
+**Restore into a scratch instance,** and compare the row count of every table in the `wordpress` database. The scratch instance has its own generated root password: the dump holds only `wordpress`, not the `mysql` schema, so nothing in it depends on the source's root. Its password goes from its Secret straight into the client's environment; the counts are not secret, and are kept in memory only for the comparison:
 
 ```bash
 kubectl -n wordpress get mariadb mariadb-restore-test
 kubectl apply -f platform/mariadb/tests/restore-test.yaml
 kubectl -n wordpress wait mariadb/mariadb-restore-test --for=condition=Ready --timeout=900s
-kubectl -n wordpress exec mariadb-client-test -- sh -c \
-  'MYSQL_PWD="$(cat /etc/russetleaf/root/password)" mariadb -h mariadb-primary.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt -N -e "SELECT COUNT(*) FROM wordpress.rl_restore_check"'
+src='MYSQL_PWD="$(cat /etc/russetleaf/root/password)" mariadb -h mariadb-primary.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt -N'
+tables="$(kubectl -n wordpress exec mariadb-client-test -- sh -c "${src} -e \"SELECT table_name FROM information_schema.tables WHERE table_schema = 'wordpress' ORDER BY table_name\"")"
+sql="$(for t in ${tables}; do printf "SELECT '%s', COUNT(*) FROM wordpress.%s UNION ALL " "${t}" "${t}"; done | sed 's/ UNION ALL $//')"
+kubectl -n wordpress exec mariadb-client-test -- sh -c "${src} -e \"${sql}\"" > /dev/shm/rl-restore-source.txt
 kubectl -n wordpress get secret mariadb-restore-test-root -o jsonpath='{.data.password}' | base64 -d \
   | kubectl -n wordpress exec -i mariadb-client-test -- sh -c \
-  'MYSQL_PWD="$(cat)" mariadb -h mariadb-restore-test.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt -N -e "SELECT COUNT(*) FROM wordpress.rl_restore_check"'
+    "MYSQL_PWD=\"\$(cat)\" mariadb -h mariadb-restore-test.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt -N -e \"${sql}\"" \
+  > /dev/shm/rl-restore-copy.txt
+cat /dev/shm/rl-restore-source.txt
+diff /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt && echo "Row counts match" || echo "Row counts DIFFER"
+rm -f /dev/shm/rl-restore-source.txt /dev/shm/rl-restore-copy.txt
+unset src tables sql
 ```
 
-Expected: first `Error from server (NotFound)` (no earlier test left over); the `ExternalSecret` and the `MariaDB` `created`; `condition met`; then `3` from the source and `3` from the scratch instance. The scratch instance's root password goes from its Secret straight into the client's environment.
+Expected: first `Error from server (NotFound)` (no earlier test left over); the `ExternalSecret` and the `MariaDB` `created`; `condition met`; then one line per table of the source with its row count, `rl_restore_check 3` among them (WordPress's own tables too, once it is deployed); and `Row counts match`.
 
 **Clean up:**
 

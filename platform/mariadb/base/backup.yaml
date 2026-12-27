@@ -8,14 +8,13 @@
 #   MariaDBBackupTooOld watches (rules/mariadb.yaml).
 # - The Job connects as root over TLS and always dumps from the primary with
 #   --single-transaction: a logical Backup cannot target the replica.
-# - Retention is the bucket's 30-day lifecycle rule (decision 6), since the backup key
-#   may not delete. maxRetention is left out as decided; its default is 30 days, so the
-#   Job also tries to delete dumps older than that which the lifecycle rule has not yet
-#   expired, and logs "error removing old backup" for each without failing (operator
-#   source, cmd/backup/main.go). The bucket's policy refuses requests without TLS, so
-#   s3.tls is on.
-# - The bucket's name carries the suffix OpenTofu generated in envs/onprem; it is filled
-#   in from the AWS account before the first sync (README, "Before the first sync").
+# - Retention is the bucket's 30-day lifecycle rule (decision 6, amended 2026-12-26):
+#   the lifecycle rule deletes, the backup key cannot. maxRetention is 60 days, longer
+#   than the lifecycle rule keeps any dump, so the operator's own cleanup never finds a
+#   dump to delete; left out, its default of 30 days made every Job try to delete dumps
+#   the rule had not yet expired and log "error removing old backup" for each
+#   (operator source, cmd/backup/main.go). The bucket's policy refuses requests without
+#   TLS, so s3.tls is on.
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Backup
 metadata:
@@ -27,11 +26,12 @@ spec:
     cron: "0 */6 * * *"
   timeZone: Etc/UTC
   compression: gzip
+  maxRetention: 1440h
   databases:
     - wordpress
   storage:
     s3:
-      bucket: rl-onprem-db-backups-SUFFIX
+      bucket: rl-onprem-db-backups-9qod2kqx
       prefix: mariadb
       endpoint: s3.us-east-1.amazonaws.com
       region: us-east-1
