@@ -1,0 +1,51 @@
+# Runbook: KubeAuditLogMissing
+
+- **Alert:** `KubeAuditLogMissing`
+- **Severity:** warning
+- **Components:** the API server's audit log, Alloy (`logging-host`), Loki
+- **Related decisions:** [ADR 1033](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1033-identity-and-access/); [ADR 1005](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1005-loki-alloy-for-logs/); the [step 4.6 spec](https://docs.russetleaf.dev/specs/phase-1/4.6-logging/)
+
+## Summary
+
+No audit event has reached Loki's tenant `security` for 15 minutes. The API server logs requests every second, so the pipeline is broken somewhere, and every other audit alert is blind meanwhile.
+
+## Symptoms
+
+`KubeAuditLogMissing` in `#rl-security`; often `LokiIngestionErrors` in `#rl-onprem-alerts` at the same time.
+
+## Impact
+
+No audit alerts until it is fixed; the events are still written on the nodes, and the archive still copies them, so nothing is lost while Talos keeps the files (under a day). **SEV3**.
+
+## Checks
+
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in as the admin account: **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
+
+1. **Loki:** `kubectl -n logging get pods`: `logging-loki-0` `2/2` `Running`. If not, follow [`LokiIngestionErrors.md`](LokiIngestionErrors.md).
+2. **Alloy on each node:** `kubectl -n logging-host get pods -o wide`: one `Running` pod per node; its log names a file error:
+
+    ```bash
+    kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --tail=100 | grep -iE 'kube-apiserver.log|permission|error'
+    ```
+
+3. **The log on a node:** `talosctl -n 10.10.0.11 ls -l /var/log/audit/kube`: `kube-apiserver.log` is growing.
+
+## Likely causes
+
+- Loki down (`LokiIngestionErrors` too).
+- Alloy unable to read the file: a changed security context, or SELinux turned to enforcing on the nodes (it is permissive today).
+- The audit policy removed from Talos's configuration.
+
+## Fixes
+
+- **Loki or Alloy:** fix the component, and the backlog flows once it is back (Alloy resumes from its saved positions).
+- **Alloy cannot read the file** (risk low, reversible, Git): restore `DAC_READ_SEARCH` and root in `platform/logging-host/overlays/onprem/values.yaml`.
+- **No audit log on the nodes:** restore the `KubeAuditPolicyConfig` patch in `envs/onprem` (russetleaf-infra).
+
+## Escalation
+
+Missing for over an hour with no known cause: treat it as possible tampering, and declare a security incident ([`incident-response.md`](incident-response.md)).
+
+## Related
+
+[`LokiIngestionErrors.md`](LokiIngestionErrors.md); [`K8sAuditArchiveFailed.md`](K8sAuditArchiveFailed.md).
