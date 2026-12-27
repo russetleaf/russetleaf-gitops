@@ -127,8 +127,23 @@ spec:
       kind: ClusterIssuer
       name: internal-ca
 
+  # log_slave_updates: "If set to 0, the default, updates on a replica received from a
+  # primary during replication are not logged in the replica's binary log. If set to 1,
+  # they are. The replica's binary log needs to be enabled for this to have an effect"
+  # (MariaDB, "Replication and Binary Log System Variables"); the operator enables the
+  # binary log on every member. Without it a promoted replica's binary log holds only
+  # what it wrote after its promotion, so the former primary, rejoining from its own
+  # last GTID, is refused with error 1236 ("not in the master's binlog"; operator
+  # source, v26.10.2, switchover.go, which renders it ON only for multi-cluster
+  # topologies, mariadb_controller.go). With it, a member that held the primary's
+  # transactions can serve them to the former primary. A former primary holding a
+  # transaction no replica received is still refused, and replica recovery rebuilds it
+  # (replica.recovery above). It relies on semiSyncBootAsReplica: a replica booting
+  # with primary-side semi-sync on would wait for an acknowledgement for each
+  # transaction it applies (semi_sync.go).
   myCnf: |
     [mariadb]
+    log_slave_updates=1
     bind-address=*
     default_storage_engine=InnoDB
     binlog_format=row
