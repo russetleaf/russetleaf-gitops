@@ -22,15 +22,15 @@ The Application `coredns` (wave -5) syncs only by hand, like Cilium's: a broken 
 
 Talos applies its CoreDNS objects at bootstrap and never changes them again on its own: its manifest controller creates only the objects that are missing. `talosctl upgrade-k8s` is what re-applies them, by server-side apply with Talos's field manager `talos` and forced ownership, and prunes those it no longer renders. Sidero Labs' [Kubernetes upgrade guide](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes) says that from Talos 1.13 every manifest is applied by server-side apply, that Talos "forces ownership of all fields it applies, even if they have a different field manager", and that when a service is deleted or disabled, "the resources associated with them" are pruned.
 
-So the hand-over follows the same procedure as Cilium's and Argo CD's (`russetleaf-infra`, `envs/onprem` README, "Handing Cilium and Argo CD over to Argo CD"):
+So the hand-over follows the same procedure as Cilium's and Argo CD's (`russetleaf-infra`, `envs/onprem` README, "Handing Cilium, Argo CD and CoreDNS over to Argo CD"), in this order, which never leaves the cluster without DNS:
 
-1. `envs/onprem` turns Talos's CoreDNS off (`KubeCoreDNSConfig`, `enabled: false`) whenever `bootstrap_inline_manifests` is `false`. The running objects stay as they are.
-2. A `talosctl upgrade-k8s --dry-run` lists the six CoreDNS objects as `< Pruned`, and `tools/talos_handover.py` removes them from Talos's inventory and removes their `config.k8s.io/owning-inventory` annotation.
-3. A sync of the Application `coredns` applies this folder server-side; Argo CD runs it with `--force-conflicts`, so Argo CD's field manager takes every field whose value changes.
+1. A sync of the Application `coredns` applies this folder server-side; Argo CD runs it with `--force-conflicts`, so Argo CD's field manager takes every field whose value changes, and the Deployment rolls to three pods one new pod at a time.
+2. `envs/onprem` turns Talos's CoreDNS off (`KubeCoreDNSConfig`, `enabled: false`) whenever `bootstrap_inline_manifests` is `false`. The running objects stay as they are.
+3. A `talosctl upgrade-k8s --dry-run` lists the six CoreDNS objects as `< Pruned`, and `tools/talos_handover.py` removes them from Talos's inventory and removes their `config.k8s.io/owning-inventory` annotation, so that no `upgrade-k8s` prunes them. A second dry run prunes nothing.
+
+No `talosctl upgrade-k8s` runs between steps 1 and 3: until step 3, it would apply Talos's two-replica Deployment again over Argo CD's. A fresh bootstrap takes the same three steps with the hand-over of Cilium and Argo CD, while Talos's CoreDNS serves DNS for Argo CD's first syncs.
 
 Every field Talos sets is also set here, so no field is left that only Talos's stale field manager claims: under server-side apply, a field another manager still owns is not removed when an applier drops it. To drop one of Talos's fields later, first remove the `talos` entry from the object's `managedFields`.
-
-At a fresh bootstrap the order is the other way round: Talos's CoreDNS serves DNS while Argo CD starts, the sync of `coredns` adopts it, and the hand-over of Cilium and Argo CD turns Talos's off.
 
 ## Rolling back
 
