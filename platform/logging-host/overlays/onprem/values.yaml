@@ -7,7 +7,14 @@
 # - the Talos services' logs, which Talos sends as JSON lines to the host port 5170
 #   (machine.logging in envs/onprem), to apps as job=talos.
 # The labels are site, env, cluster, namespace, app and container, with job for the
-# three special streams; the pod and the node go into structured metadata. It reads
+# three special streams; the pod goes into structured metadata. The node is a label
+# only on job=kube-audit and job=talos (three values each), a stated exception to
+# ADR 1005's label set: each node's file and listener has its own clock and its own
+# backlog after downtime, and Loki rejects an entry older than half of max_chunk_age
+# behind its stream's newest entry ("Logs older than half of `max_chunk_age` from the
+# newest entry are rejected", Loki's "Troubleshoot log ingestion", out_of_order /
+# too_far_behind, not retryable), so three nodes sharing one stream would lose the
+# lagging node's lines. KubeAuditLogMissing also needs it to see one silent node. It reads
 # host paths and listens on a host port, so it runs in the privileged namespace
 # logging-host (spec 4.6, decision 1), as root with only DAC_READ_SEARCH: the audit
 # log's directory belongs to nobody (65534) with mode 0700, and /var/log/audit to root.
@@ -43,7 +50,10 @@ alloy:
         fieldRef:
           fieldPath: spec.nodeName
   # Talos's JSON lines (envs/onprem sends them to tcp://127.0.0.1:5170/). 5170 is below
-  # the NodePort range, as Cilium's host-port support requires.
+  # the NodePort range, as Cilium's host-port support requires. No hostIP: Cilium does
+  # not support one on the loopback address, and the chart (1.17.0) renders none; the
+  # network policy logging-host-alloy (base/networkpolicy.yaml) lets only the node
+  # itself reach the port.
   extraPorts:
     - name: talos-logs
       port: 5170
@@ -221,11 +231,9 @@ alloy:
           format            = "RFC3339Nano"
           action_on_failure = "skip"
         }
+        // The node as a label (three values): see the exception at the top.
         stage.static_labels {
           values = { node = sys.env("NODE_NAME") }
-        }
-        stage.structured_metadata {
-          values = { node = "" }
         }
         stage.label_drop {
           values = ["filename"]
@@ -253,19 +261,28 @@ alloy:
             time    = "\"talos-time\"",
           }
         }
+        // app: the Talos service, from an allow-list of Talos 1.14's service IDs (each
+        // service's ID() in internal/app/machined/pkg/system/services/, v1.14.8), and
+        // talos-other for anything else (system extensions, which log as ext-<name>,
+        // and any line a host-network pod sends to the listener), so a sender cannot
+        // create unbounded streams. A missing talos-service also becomes talos-other.
         stage.labels {
           values = { app = "service" }
+        }
+        stage.match {
+          selector = "{app!~\"apid|auditd|containerd|cri|dashboard|etcd|kubelet|machined|registryd|sandboxd|syslogd|trustd|udevd\"}"
+          stage.static_labels {
+            values = { app = "talos-other" }
+          }
         }
         stage.timestamp {
           source            = "time"
           format            = "RFC3339Nano"
           action_on_failure = "skip"
         }
+        // The node as a label (three values): see the exception at the top.
         stage.static_labels {
           values = { node = sys.env("NODE_NAME") }
-        }
-        stage.structured_metadata {
-          values = { node = "" }
         }
         forward_to = [loki.write.loki.receiver]
       }

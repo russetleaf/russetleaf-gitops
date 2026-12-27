@@ -1,0 +1,41 @@
+# Who may reach Alloy (step 4.6; spec 4.6, decision 7; ADR 1035): Prometheus from
+# monitoring, for its metrics (12345), and the node itself (the host entity), which is
+# Talos sending its services' logs to the host port 5170 and the kubelet's probes.
+# Nothing else reaches the Talos listener: not the LAN or the other nodes through the
+# host port, which Cilium otherwise exposes on every address of the node, and not other
+# pods through the pod's address or the chart's Service, which also lists the port.
+#
+# The listener is closed by this policy rather than by a hostIP of 127.0.0.1 on the
+# port, for two reasons: Cilium's kube-proxy replacement does not support it ("explicitly
+# binding the hostIP to the loopback address in the host namespace is currently not
+# supported", Cilium 1.20 "Kubernetes Without kube-proxy", Limitations), and the Alloy
+# chart's extraPorts template (1.17.0) renders no hostIP. A hostIP would also leave the
+# pod's own address open to other pods. The host entity includes "all containers running
+# in host networking mode on the local host" (Cilium's "Layer 3 Examples", Entities
+# Based), so a host-network pod on the same node can still send to the listener; its
+# lines get job=talos and an app from the allow-list in the overlay's values, so it
+# cannot create unbounded streams.
+#
+# Ingress only: Alloy's egress (Loki, the API server, DNS) stays open until step 6.3's
+# default-deny policies, which add its egress rules.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: logging-host-alloy
+  namespace: logging-host
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: alloy
+      app.kubernetes.io/instance: logging-host
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "12345"
+              protocol: TCP
+    - fromEntities:
+        - host

@@ -104,12 +104,19 @@ alertmanager:
         # Staging never reaches #rl-critical.
         - receiver: onprem-staging
           matchers: ['env = "staging"']
+        # A team's alerts go to its channel, and continue to the severity routes, so
+        # a team's critical alert also reaches #rl-critical and a warning
+        # #rl-onprem-alerts (the design's channels; Alertmanager: "If continue is set
+        # to false, it stops after the first matching child").
         - receiver: security
           matchers: ['team = "security"']
+          continue: true
         - receiver: mlops
           matchers: ['team = "mlops"']
+          continue: true
         - receiver: costs
           matchers: ['team = "cost"']
+          continue: true
         # Notices of completed work, such as the rotation job's successful runs (step
         # 4.5), posted once: no repeat while they fire, no "resolved".
         - receiver: deploys
@@ -121,9 +128,10 @@ alertmanager:
         - receiver: onprem-alerts
           matchers: ['severity = "warning"']
     inhibit_rules:
-      # A site that is down silences its own downstream warnings.
+      # A site that is down silences its own downstream warnings, except security's:
+      # an attack can be what took the site down, and its signals must still arrive.
       - source_matchers: ['alertname = "SiteDown"']
-        target_matchers: ['severity = "warning"']
+        target_matchers: ['severity = "warning"', 'team != "security"']
         equal: [site]
       # A critical alert silences the warning of the same alert.
       - source_matchers: ['severity = "critical"']
