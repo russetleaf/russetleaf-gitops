@@ -16,9 +16,12 @@
 # - podAffinity: the Job mounts the source member's local-path volume, so it runs on
 #   that member's node: "the operator schedules backup Jobs on the same node as MariaDB
 #   by default" (physical_backup.md).
-# - Storage: the backup bucket, under mariadb/physical/, with the key of the IAM user
+# - Storage: the backup bucket, under mariadb-physical/, with the key of the IAM user
 #   rl-onprem-cluster/rl-onprem-db-physical-backup, which may list, write and read that
-#   prefix only and not delete (russetleaf-infra/envs/onprem/iam.tf). The bucket encrypts
+#   prefix only and not delete (russetleaf-infra/envs/onprem/iam.tf). The prefix is a
+#   sibling of the logical backups' mariadb/, not inside it: a physical backup holds every
+#   user's password hash, and the backup, restore and staging keys, scoped to mariadb/*,
+#   do not reach it (operator's decision, 2026-12-27). The bucket encrypts
 #   with its own KMS key and refuses requests without TLS, as for the Backup
 #   wordpress-6h; Amazon S3's certificate is publicly trusted, so no CA is given. The
 #   objects stay after a recovery and the bucket's 30-day lifecycle rule removes them.
@@ -49,7 +52,7 @@ spec:
   storage:
     s3:
       bucket: rl-onprem-db-backups-9qod2kqx
-      prefix: mariadb/physical
+      prefix: mariadb-physical
       endpoint: s3.us-east-1.amazonaws.com
       region: us-east-1
       accessKeyIdSecretKeyRef:
