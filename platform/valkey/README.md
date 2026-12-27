@@ -65,10 +65,10 @@ kubectl -n wordpress exec valkey-client-test -- sh -c \
   'export VALKEYCLI_AUTH="$(cat /etc/russetleaf/valkey-wordpress/password)"; h="-h valkey.wordpress.svc.cluster.local --user wordpress --no-auth-warning"
    valkey-cli $h ping; valkey-cli $h set rl-test 1; valkey-cli $h get rl-test; valkey-cli $h del rl-test
    valkey-cli $h info server | grep -c "^valkey_version:"
-   valkey-cli $h config get "*"; valkey-cli $h acl list; valkey-cli $h debug sleep 0'
+   valkey-cli $h config get "*"; valkey-cli $h acl list; valkey-cli $h client list'
 ```
 
-Expected: `PONG`, `OK`, `1`, `1`, `1` (`INFO` is allowed), then three refusals, each `NOPERM` naming the user and the command (`config|get`, `acl|list`, `debug`).
+Expected: `PONG`, `OK`, `1`, `1`, `1` (`INFO` is allowed), then three refusals, each `NOPERM` naming the user and the command (`config|get`, `acl|list`, `client|list`; DEBUG is not used here because Valkey refuses it as a protected command, `enable-debug-command no`, before the ACL is consulted).
 
 **A connection without a password is refused:**
 
