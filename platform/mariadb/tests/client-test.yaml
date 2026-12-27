@@ -1,0 +1,72 @@
+# A MariaDB client for the acceptance tests (step 4.5; README, "Acceptance tests"):
+# the TLS checks, the failover and rotation connection loops, and the restore
+# comparison. Applied by hand and deleted at the end of the tests; Argo CD does not sync
+# this folder. It meets the restricted Pod Security profile like everything in
+# wordpress.
+#
+# The passwords reach it as files from their Secrets, never as command-line values; the
+# README's commands read them inside the pod. The internal CA's root certificate
+# verifies the server.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mariadb-client-test
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: mariadb-client-test
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: client
+      image: docker.io/library/mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+      command: ["sleep", "infinity"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+      volumeMounts:
+        - name: internal-ca
+          mountPath: /etc/russetleaf/internal-ca
+          readOnly: true
+        - name: wordpress-active
+          mountPath: /etc/russetleaf/wordpress-active
+          readOnly: true
+        - name: wordpress-a
+          mountPath: /etc/russetleaf/wordpress-a
+          readOnly: true
+        - name: root
+          mountPath: /etc/russetleaf/root
+          readOnly: true
+  volumes:
+    - name: internal-ca
+      configMap:
+        name: internal-ca-bundle
+    # Mounted as a volume, so the kubelet updates the files when the rotation job
+    # switches users; the connection loop rereads them every second.
+    - name: wordpress-active
+      secret:
+        secretName: wordpress-db-active
+        optional: true
+    - name: wordpress-a
+      secret:
+        secretName: mariadb-wordpress-a
+    - name: root
+      secret:
+        secretName: mariadb-root

@@ -1,7 +1,7 @@
 # The russetleaf.dev database (step 4.5): WordPress's namespace, the MariaDB with its
 # database, users and generated passwords, the backup and its AWS key, and the alerts
-# (their promtool tests are in rules/tests/). restore-test/ is applied by hand in the
-# restore test and is not part of this build (README).
+# (their promtool tests are in rules/tests/). ../tests/ holds the acceptance tests'
+# manifests, applied by hand and not part of this build (README).
 #
 # A change to the labels below changes the ExternalSecrets' labels too, which makes
 # External Secrets generate new passwords (refreshPolicy OnChange): run the rotation job
