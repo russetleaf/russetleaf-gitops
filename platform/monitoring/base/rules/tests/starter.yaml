@@ -47,3 +47,23 @@ tests:
               summary: The API server rejects requests at priority level workload-low
               description: API Priority and Fairness has been rejecting requests for 10 minutes; a client is flooding the API server, or a level is too small (ADR 1034).
               runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAPIRequestsRejected.md
+  - interval: 1m
+    input_series:
+      - series: 'cloudflared_tunnel_ha_connections{namespace="cloudflared", pod="cloudflared-a"}'
+        values: '4x5 0x20'
+      - series: 'cloudflared_tunnel_ha_connections{namespace="cloudflared", pod="cloudflared-b"}'
+        values: '4x5 2x20'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: CloudflaredConnectionsLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: CloudflaredConnectionsLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The Cloudflare Tunnel has fewer than four connections
+              description: cloudflared has held fewer than four connections to Cloudflare in all for 10 minutes, or its metrics are not scraped; the site still answers through what is left.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TunnelDown.md
+

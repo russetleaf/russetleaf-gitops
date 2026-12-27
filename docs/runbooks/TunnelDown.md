@@ -1,6 +1,6 @@
 # Runbook: TunnelDown
 
-- **Alert:** `TunnelDown`
+- **Alert:** `TunnelDown` (critical); `CloudflaredConnectionsLow` (warning, below)
 - **Severity:** critical
 - **Components:** cloudflared, the Cloudflare Tunnel `rl-onprem`
 - **Related decisions:** [ADR 1044](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1044-cilium-gateway-api/)
@@ -71,6 +71,20 @@ kubectl config current-context
 ## Escalation
 
 Declare a SEV1. An outage at Cloudflare (its status page) is waited out and recorded.
+
+## CloudflaredConnectionsLow
+
+The warning `CloudflaredConnectionsLow` fires when cloudflared has held fewer than four connections to Cloudflare in all for 10 minutes, or when its metrics are not scraped. The site still answers through the connections left. Each connector normally holds four.
+
+1. **The connections per pod**, from Prometheus through the API server's service proxy:
+
+    ```bash
+    kubectl get --raw '/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:http-web/proxy/api/v1/query?query=cloudflared_tunnel_ha_connections' | jq -r '.data.result[] | "\(.metric.pod) \(.value[1])"'
+    ```
+
+    No line at all means the ServiceMonitor `cloudflared` is not scraping: check `kubectl -n cloudflared get endpoints cloudflared-metrics`.
+2. **The logs** of a pod with fewer than four: `kubectl -n cloudflared logs <pod> --tail=50`. Repeated `failed to dial to edge` lines on both pods at the same time point to the house's upstream network; compare the router's WAN log for that time.
+3. **No fix in the cluster** for an upstream drop: cloudflared reconnects by itself, and its liveness probe restarts it only after a minute without any connection. If one pod alone stays low, restart it: `kubectl -n cloudflared rollout restart deployment/cloudflared`.
 
 ## Related
 
