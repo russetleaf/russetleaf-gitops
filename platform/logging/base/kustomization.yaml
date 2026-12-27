@@ -1,9 +1,9 @@
 # platform/logging's own objects (step 4.6), beside Loki's chart in the same
 # Application: Loki's S3 key, its network policy, its alerts (the PrometheusRule for
 # Prometheus, with promtool tests in rules/tests/; the audit rules as a ConfigMap for
-# Loki's ruler, tested against a local Loki), and Grafana's two Loki data sources
-# (the main organization's by ConfigMap, the organization Security's by CronJob), which
-# live in monitoring.
+# Loki's ruler, tested against a local Loki), and the main organization's Loki data
+# source, a ConfigMap in monitoring. The organization Security's data source is created
+# by hand with the organization (Grafana keeps both on its volume; spec 4.6, decision 2).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -12,11 +12,3 @@ resources:
   - rules/loki.yaml
   - rules/kube-audit.yaml
   - grafana-datasource.yaml
-  - grafana-security-org.yaml
-configMapGenerator:
-  - name: monitoring-grafana-security-org-script
-    namespace: monitoring
-    files:
-      - grafana-security-org/grafana_security_org.py
-generatorOptions:
-  disableNameSuffixHash: true

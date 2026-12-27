@@ -1,7 +1,9 @@
 # Loki as a data source in Grafana's main organization, for the tenant apps only (ADR
 # 1035): Grafana's sidecar loads ConfigMaps labeled grafana_datasource from monitoring.
-# The tenant security has its own data source in the organization Security
-# (grafana-security-org.yaml), which only the admin account belongs to until step 4.7.
+# The tenant security has its own data source, Loki (header X-Scope-OrgID
+# security, http://logging-loki.logging.svc:3100), in the organization
+# Security, both created once by hand and kept on Grafana's volume: a provisioned data
+# source in an organization that does not exist yet stops Grafana from starting.
 apiVersion: v1
 kind: ConfigMap
 metadata:

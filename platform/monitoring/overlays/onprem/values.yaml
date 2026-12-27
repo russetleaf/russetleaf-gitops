@@ -186,16 +186,32 @@ alertmanager:
             send_resolved: false
 
 grafana:
-  # The admin account behind Cloudflare Access until Dex (step 4.7); the Secret
-  # monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
+  # The admin account behind Cloudflare Access until Dex (step 4.7), which turns it off;
+  # the Secret monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
   admin:
     existingSecret: monitoring-grafana-admin
     userKey: admin-user
     passwordKey: admin-password
   image:
     sha: c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c
+  # Grafana's own database (SQLite) on a volume, so the organization Security and its
+  # Loki data source, created once by hand (step 4.6's hand-off; spec 4.6, decision 2 as
+  # changed on 2026-12-27), survive restarts: Grafana cannot provision organizations,
+  # and a provisioned data source in a missing organization stops Grafana from starting.
+  # local-path on rl-onprem-cp03 (role=main), beside Prometheus and Loki; Recreate,
+  # since the volume is ReadWriteOnce. Users come back at their next sign-in, and the
+  # main organization's dashboards and data sources come from Git.
   persistence:
-    enabled: false
+    enabled: true
+    type: pvc
+    storageClassName: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+  deploymentStrategy:
+    type: Recreate
+  nodeSelector:
+    role: main
   # No test pod (the chart's helm test).
   testFramework:
     enabled: false
