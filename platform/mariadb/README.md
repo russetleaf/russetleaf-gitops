@@ -202,16 +202,17 @@ echo "primary ${primary} on ${primary_node} (${primary_ip}); client on ${client_
   && echo "Ready to test" || echo "NOT ready"
 ```
 
-Expected: `READY` `True`; one line naming the primary (`mariadb-0` or `mariadb-1`), its node and an address, and the client's node; then `Ready to test`. The variables stay set in this terminal for the shutdown below. If the MariaDB is not ready, stop. If it prints `NOT ready` because the client runs on the primary's node, recreate the client on the replica's node, then run the check block again:
+Expected: `READY` `True`; one line naming the primary (`mariadb-0` or `mariadb-1`), its node and an address, and the client's node; then `Ready to test`. If the MariaDB is not ready, stop. If it prints `NOT ready` because the client runs on the primary's node, recreate the client on the replica's node, then run the check block again:
 
 ```bash
+primary="$(kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}')"
 replica="$([ "${primary}" = mariadb-0 ] && echo mariadb-1 || echo mariadb-0)"
 replica_node="$(kubectl -n wordpress get pod "${replica}" -o jsonpath='{.spec.nodeName}')"
 kubectl -n wordpress delete pod mariadb-client-test
 sed "s/^  automountServiceAccountToken: false$/  nodeName: ${replica_node}\n  automountServiceAccountToken: false/" \
   platform/mariadb/tests/client-test.yaml | kubectl apply -f -
 kubectl -n wordpress wait pod/mariadb-client-test --for=condition=Ready --timeout=120s
-unset replica replica_node
+unset primary replica replica_node
 ```
 
 Expected: `pod "mariadb-client-test" deleted`, `pod/mariadb-client-test created`, then `condition met`.
