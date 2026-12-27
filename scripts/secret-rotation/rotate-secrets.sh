@@ -59,6 +59,8 @@ function init_script() {
   mariadb_host="mariadb-primary.wordpress.svc.cluster.local"
   valkey_host="valkey.wordpress.svc.cluster.local"
   ca_file="/etc/russetleaf/internal-ca/ca.crt"
+  # Each wait ends after this many seconds of the clock, or as many polls; the CronJob
+  # gives 300, and a run's 14 waits then fit its activeDeadlineSeconds.
   timeout_seconds=600
   only=""
   done_parts=()
@@ -220,10 +222,12 @@ function force_sync() {
 #   $3 (required): The old value
 ########################################
 function wait_secret_changed() {
-  local name="$1" key="$2" old="$3" waited=0
+  local name="$1" key="$2" old="$3" waited=0 deadline
+
+  deadline=$((SECONDS + timeout_seconds))
 
   while [[ "$(secret_value "${name}" "${key}")" == "${old}" ]]; do
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       die "${ERR_CHECK}" "the Secret ${name} got no new ${key} within ${timeout_seconds} s"
     fi
     sleep "${POLL_SECONDS}"
@@ -264,10 +268,12 @@ function mariadb_query() {
 #   0 once the login works, 1 after the timeout
 ########################################
 function wait_login() {
-  local user="$1" password="$2" waited=0
+  local user="$1" password="$2" waited=0 deadline
+
+  deadline=$((SECONDS + timeout_seconds))
 
   until mariadb_query "${user}" "${password}" "SELECT 1" >/dev/null; do
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       return 1
     fi
     sleep "${POLL_SECONDS}"
@@ -283,7 +289,9 @@ function wait_login() {
 #   $1 (required): Deployment name
 ########################################
 function restart_deployment() {
-  local name="$1" waited=0 state generation observed updated available replicas
+  local name="$1" waited=0 deadline state generation observed updated available replicas
+
+  deadline=$((SECONDS + timeout_seconds))
 
   if [[ -z "$(kubectl -n "${namespace}" get deployment "${name}" --ignore-not-found -o name)" ]]; then
     log_warn "no Deployment ${name} in ${namespace}: nothing to restart"
@@ -300,7 +308,7 @@ function restart_deployment() {
       log_ok "Deployment ${name} restarted"
       return 0
     fi
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       die "${ERR_CHECK}" "Deployment ${name} did not finish restarting within ${timeout_seconds} s"
     fi
   done
@@ -316,11 +324,13 @@ function restart_deployment() {
 #   0 once ready, 1 after the timeout
 ########################################
 function wait_mariadb_ready() {
-  local waited=0
+  local waited=0 deadline
+
+  deadline=$((SECONDS + timeout_seconds))
 
   until [[ "$(kubectl -n "${namespace}" get mariadb mariadb -o \
     'jsonpath={.status.conditions[?(@.type=="Ready")].status}')" == "True" ]]; do
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       return 1
     fi
     sleep "${POLL_SECONDS}"
@@ -354,7 +364,7 @@ function check_prerequisites() {
 #   None
 ########################################
 function rotate_wordpress_users() {
-  local active inactive old_password new_password sessions waited=0
+  local active inactive old_password new_password sessions waited=0 deadline
 
   log_step "Rotating the MariaDB users wordpress_a and wordpress_b"
   wait_mariadb_ready || die "${ERR_CHECK}" "the MariaDB mariadb is not ready"
@@ -388,10 +398,11 @@ function rotate_wordpress_users() {
   restart_deployment wordpress
 
   # 3. No session of the old user remains.
+  deadline=$((SECONDS + timeout_seconds))
   until sessions="$(mariadb_query root "$(secret_value mariadb-root password)" \
     "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE USER = '${active}'")" &&
     [[ "${sessions}" == "0" ]]; do
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       die "${ERR_CHECK}" "sessions of ${active} remain after ${timeout_seconds} s; ${active} keeps its password"
     fi
     sleep "${POLL_SECONDS}"
@@ -463,7 +474,7 @@ function rotate_root() {
 #   None
 ########################################
 function rotate_valkey() {
-  local old_password new_password reply waited=0
+  local old_password new_password reply waited=0 deadline
 
   log_step "Rotating Valkey's ACL users"
   old_password="$(secret_value valkey-users wordpress)"
@@ -471,10 +482,11 @@ function rotate_valkey() {
   wait_secret_changed valkey-users wordpress "${old_password}"
   restart_deployment valkey
   new_password="$(secret_value valkey-users wordpress)"
+  deadline=$((SECONDS + timeout_seconds))
   until reply="$(VALKEYCLI_AUTH="${new_password}" REDISCLI_AUTH="${new_password}" \
     valkey-cli -h "${valkey_host}" --user wordpress --no-auth-warning ping 2>&1)" &&
     [[ "${reply}" == "PONG" ]]; do
-    if ((waited >= timeout_seconds)); then
+    if ((waited >= timeout_seconds || SECONDS >= deadline)); then
       die "${ERR_CHECK}" "Valkey refuses wordpress's new password"
     fi
     sleep "${POLL_SECONDS}"

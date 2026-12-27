@@ -27,7 +27,9 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      activeDeadlineSeconds: 3600
+      # The script's 14 waits, each at most --timeout 300 seconds, fit in 90 minutes; a
+      # normal run takes a few minutes.
+      activeDeadlineSeconds: 5400
       template:
         metadata:
           labels:
@@ -51,6 +53,8 @@ spec:
                 - wordpress
                 - --ca-file
                 - /etc/russetleaf/internal-ca/ca.crt
+                - --timeout
+                - "300"
                 - --no-color
               securityContext:
                 allowPrivilegeEscalation: false

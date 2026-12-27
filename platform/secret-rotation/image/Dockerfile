@@ -24,5 +24,10 @@ COPY --from=kubectl /bin/kubectl /usr/local/bin/kubectl
 COPY scripts/lib/common.sh /opt/russetleaf/scripts/lib/common.sh
 COPY --chmod=0755 scripts/secret-rotation/rotate-secrets.sh /opt/russetleaf/scripts/secret-rotation/rotate-secrets.sh
 
+# Links the package to its repository on GHCR.
+LABEL org.opencontainers.image.source=https://github.com/russetleaf/russetleaf-gitops
+# The user has no home directory, and the root filesystem is read-only: tools that
+# write to HOME use the pod's /tmp.
+ENV HOME=/tmp
 USER 65532:65532
 ENTRYPOINT ["/opt/russetleaf/scripts/secret-rotation/rotate-secrets.sh"]

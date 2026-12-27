@@ -35,7 +35,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **Fix the cause, then run the job by hand** (risk low, command): `kubectl -n wordpress create job --from=cronjob/secret-rotation secret-rotation-manual-$(date -u +%Y%m%d%H%M)` and `kubectl -n wordpress logs -f job/<name>`. A run is safe to repeat: it always starts from the user `wordpress-db-active` names. Then delete the failed Job, which keeps the alert firing while it exists: `kubectl -n wordpress delete job <failed job>`.
+- **Fix the cause, then run the job by hand** (risk low, command): `kubectl -n wordpress create job --from=cronjob/secret-rotation secret-rotation-manual-$(date -u +%Y%m%d%H%M)`, then `kubectl -n wordpress wait --for=condition=Ready pod -l job-name=<name> --timeout=120s` and `kubectl -n wordpress logs -f job/<name>`. A run is safe to repeat: it always starts from the user `wordpress-db-active` names. Then delete the failed Job, which keeps the alert firing while it exists: `kubectl -n wordpress delete job <failed job>`.
 - **Root logs in with neither password** (risk high): stop and treat it as SEV2. The members' agents hold the value the operator last applied; follow MariaDB Operator's root password documentation with the old and new values, and take a backup as soon as root works.
 
 ## Escalation

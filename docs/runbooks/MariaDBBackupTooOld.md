@@ -35,7 +35,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **Run a backup now** (risk low, reversible, command): `kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)`, then follow it with `kubectl -n wordpress logs -f job/<name> --all-containers`; the alert clears once the CronJob records a success at the next scheduled run, or at once if the manual Job is counted (kube-state-metrics reads the CronJob's own last success).
+- **Run a backup now** (risk low, reversible, command): `kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)`, then wait for its pod with `kubectl -n wordpress wait --for=condition=Ready pod -l job-name=<name> --timeout=120s` and follow it with `kubectl -n wordpress logs -f job/<name> --all-containers`; the alert clears once the CronJob records a success at the next scheduled run, or at once if the manual Job is counted (kube-state-metrics reads the CronJob's own last success).
 - **A replaced or revoked key** (risk low, Git or command): check the Secrets Manager entry `rl/onprem/wordpress/db-backup-access-key`, then force a refresh with `kubectl -n wordpress annotate externalsecret mariadb-backup-s3 force-sync=$(date +%s) --overwrite`.
 - **A suspended schedule** (risk low, Git): set `schedule.suspend: false` in `platform/mariadb/base/backup.yaml`.
 

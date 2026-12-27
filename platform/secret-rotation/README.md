@@ -24,11 +24,11 @@ The job never edits the users' or Valkey's Secrets itself: External Secrets woul
 
 **The image.** The workflow `secret-rotation-image` builds the image when a pull request touching `platform/secret-rotation/image/`, `scripts/secret-rotation/` or `scripts/lib/common.sh` merges to `main`, and prints `Pushed ghcr.io/russetleaf/rl-secret-rotation:sha-<7 characters>@sha256:<digest>` in its run's summary. Until then, `base/cronjob.yaml` names a digest of zeros, and a run cannot start.
 
-1. After the first build, open the package's page, `https://github.com/orgs/russetleaf/packages/container/package/rl-secret-rotation`, and in **Package settings**:
-    - under **Manage Actions access**, check that `russetleaf-gitops` is listed with the **Write** role and that no other repository has access;
-    - under **Danger Zone**, select **Change visibility**, then **Public**, and type the package's name to confirm, as for the project's other packages (the Phase 1 design's GHCR rule), so the cluster pulls it without credentials.
+1. After the first build, open the package's page, `https://github.com/orgs/russetleaf/packages/container/package/rl-secret-rotation`, then **Package settings**. GitHub links the package to `russetleaf-gitops` through the image's `org.opencontainers.image.source` label, and "repositories that publish packages using a workflow ... are automatically granted `admin` permission"; a package a workflow creates with `GITHUB_TOKEN` "inherits the visibility and permissions model of the repository where the workflow is run", so from the public repository it is public. Check, changing nothing:
+    - under **Manage Actions access**, `russetleaf-gitops` is listed with the **Admin** role, and no other repository is;
+    - the package page shows **Public**.
 
-    Expected: the package page shows **Public** and the repository `russetleaf-gitops` linked.
+    Expected: both as listed. If the package shows **Private**, under **Danger Zone** select **Change visibility**, then **Public**, and confirm as the screen asks, so the cluster pulls it without credentials (the Phase 1 design's GHCR rule). GitHub warns that "once you make your package public, you cannot make your package private again", which is intended for this image: it holds no secret.
 2. On a branch, replace the digest of zeros with the printed digest:
 
     ```bash
@@ -41,7 +41,7 @@ The job never edits the users' or Valkey's Secrets itself: External Secrets woul
 
     ```bash
     mise exec aqua:sigstore/cosign@3.1.7 -- cosign verify ghcr.io/russetleaf/rl-secret-rotation@sha256:<digest> \
-      --certificate-identity-regexp '^https://github.com/russetleaf/russetleaf-gitops/.github/workflows/secret-rotation-image.yml@' \
+      --certificate-identity-regexp '^https://github.com/russetleaf/russetleaf-gitops/.github/workflows/secret-rotation-image.yml@refs/heads/main$' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null && echo verified
     ```
 
@@ -67,10 +67,11 @@ The first response to a leak of any of these passwords, and the acceptance test:
 ```bash
 job="secret-rotation-manual-$(date -u +%Y%m%d%H%M)"
 kubectl -n wordpress create job --from=cronjob/secret-rotation "${job}"
+kubectl -n wordpress wait --for=condition=Ready pod -l "job-name=${job}" --timeout=120s
 kubectl -n wordpress logs -f "job/${job}"
 ```
 
-Expected: `job.batch/secret-rotation-manual-<time> created`, then the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. Within about 3 minutes of its end, `[FIRING] SecretRotationSucceeded` appears in `#rl-deploys`, naming the Job. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
+Expected: `job.batch/secret-rotation-manual-<time> created`, `pod/secret-rotation-manual-<time>-<suffix> condition met`, then the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. Within about 3 minutes of its end, `[FIRING] SecretRotationSucceeded` appears in `#rl-deploys`, naming the Job. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
 
 ## Acceptance test
 
@@ -138,12 +139,12 @@ Expected: `created`, then `condition met`.
 ```bash
 kubectl -n wordpress create job --from=cronjob/secret-rotation secret-rotation-fail-test --dry-run=client -o json \
   | jq '.spec.template.spec.containers[0].args += ["--ca-file", "/nonexistent/ca.crt"]' \
-  | kubectl create -f -
+  | kubectl -n wordpress create -f -
 kubectl -n wordpress wait job/secret-rotation-fail-test --for=condition=Failed --timeout=120s
 kubectl -n wordpress logs job/secret-rotation-fail-test | tail -1
 ```
 
-Expected: `job.batch/secret-rotation-fail-test created`, `condition met`, and `error: cannot read the CA certificate /nonexistent/ca.crt`; within about 3 minutes `[FIRING] SecretRotationFailed` in `#rl-security`. Then:
+Expected: `job.batch/secret-rotation-fail-test created`, `condition met`, and `error: cannot read the CA certificate /nonexistent/ca.crt`; within about 7 minutes `[FIRING] SecretRotationFailed` in `#rl-security` (the rule's 5 minutes, its evaluation and Alertmanager's group wait). Then:
 
 ```bash
 kubectl -n wordpress delete job secret-rotation-fail-test
