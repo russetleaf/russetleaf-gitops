@@ -20,7 +20,7 @@ Valkey, the object cache WordPress uses from step 5.2 (Phase 1 [step 4.5](https:
 | User | Permissions | Used by |
 |---|---|---|
 | `default` | Off, no password, no commands | Nobody: a connection without a password can run nothing |
-| `wordpress` | All keys, every command except the `dangerous` category, plus `FLUSHDB` (for `wp cache flush`); no Pub/Sub channels | WordPress's object-cache plugin (step 5.2) |
+| `wordpress` | All keys, every command except the `dangerous` category, plus `FLUSHDB` (for `wp cache flush`) and `INFO` (read only; Redis Object Cache reads the server's version with it, step 5.1 decision 6A); no Pub/Sub channels | WordPress's object-cache plugin (step 5.2) |
 | `exporter` | `redis_exporter`'s own ACL, with `CLIENT` narrowed to `CLIENT SETNAME` and `COMMANDLOG LEN` added; no keys | The `metrics` sidecar |
 | `admin` | Everything | Recovery and forensics only |
 
@@ -64,10 +64,11 @@ Expected: `created`, then `condition met`.
 kubectl -n wordpress exec valkey-client-test -- sh -c \
   'export VALKEYCLI_AUTH="$(cat /etc/russetleaf/valkey-wordpress/password)"; h="-h valkey.wordpress.svc.cluster.local --user wordpress --no-auth-warning"
    valkey-cli $h ping; valkey-cli $h set rl-test 1; valkey-cli $h get rl-test; valkey-cli $h del rl-test
+   valkey-cli $h info server | grep -c "^valkey_version:"
    valkey-cli $h config get "*"; valkey-cli $h acl list; valkey-cli $h debug sleep 0'
 ```
 
-Expected: `PONG`, `OK`, `1`, `1`, then three refusals, each `NOPERM` naming the user and the command (`config|get`, `acl|list`, `debug`).
+Expected: `PONG`, `OK`, `1`, `1`, `1` (`INFO` is allowed), then three refusals, each `NOPERM` naming the user and the command (`config|get`, `acl|list`, `debug`).
 
 **A connection without a password is refused:**
 

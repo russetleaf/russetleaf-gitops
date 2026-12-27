@@ -69,9 +69,11 @@ auth:
       permissions: "off resetpass resetkeys resetchannels -@all"
     # The object-cache plugin's data commands and FLUSHDB (wp cache flush); none of the
     # dangerous category (CONFIG, DEBUG, MODULE, ACL, replication and the like; ACL CAT
-    # dangerous lists them), and no Pub/Sub channels.
+    # dangerous lists them), and no Pub/Sub channels. INFO is allowed again after the
+    # dangerous category (rules apply left to right): Redis Object Cache calls it for the
+    # server's version and its flush logic, and INFO only reads (step 5.1 decision 6A).
     wordpress:
-      permissions: "~* resetchannels +@all -@dangerous +flushdb"
+      permissions: "~* resetchannels +@all -@dangerous +flushdb +info"
     # redis_exporter's README's ACL, with +client narrowed to CLIENT SETNAME (the only
     # CLIENT subcommand it sends without --export-client-list; exporter source, v1.88.0),
     # +commandlog|len for Valkey 8.1 and later, and +arcount left out, which is not a
