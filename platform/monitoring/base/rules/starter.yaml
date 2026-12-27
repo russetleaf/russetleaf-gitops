@@ -29,6 +29,19 @@ spec:
             summary: No cloudflared replica is ready
             description: The Cloudflare Tunnel has no connector, so russetleaf.dev answers with Cloudflare's error 530.
             runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TunnelDown.md
+        # The tunnel's connections, from cloudflared's own metrics (decision log,
+        # 2026-12-27). Each connector opens four connections to Cloudflare; fewer than
+        # four in all for 10 minutes means the tunnel runs on less than one connector's
+        # worth. TunnelDown (above) still pages when no replica is ready.
+        - alert: CloudflaredConnectionsLow
+          expr: (sum(cloudflared_tunnel_ha_connections{namespace="cloudflared"}) or on() vector(0)) < 4
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: The Cloudflare Tunnel has fewer than four connections
+            description: cloudflared has held fewer than four connections to Cloudflare in all for 10 minutes, or its metrics are not scraped; the site still answers through what is left.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TunnelDown.md
     - name: kubernetes-api
       rules:
         - alert: KubeAPIRequestsRejected
