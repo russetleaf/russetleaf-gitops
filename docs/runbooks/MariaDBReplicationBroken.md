@@ -3,7 +3,7 @@
 - **Alert:** `MariaDBReplicationBroken`
 - **Severity:** warning
 - **Components:** MariaDB Operator, the `MariaDB` `mariadb`'s replica
-- **Related decisions:** [ADR 1043](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1043-database-encryption/)
+- **Related decisions:** [ADR 1043](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1043-database-encryption/), [ADR 1046](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1046-incident-response-and-runbook-index/)
 
 ## Summary
 
@@ -46,26 +46,34 @@ kubectl config current-context
 
     **Expected:** every certificate `READY` `True`. A certificate that is not ready points to the TLS cause below.
 
-## Likely causes
-
-- Error 1236: the primary purged binary logs the replica still needed (after a long outage of the replica), or the replica asks for history the primary's binary log does not hold.
-- A TLS failure: an expired or reissued certificate the replica does not trust yet.
-- A conflicting write applied on the replica, which stops the SQL thread.
-
-## Fixes
-
-- **Error 1236, or another replication error that lasts** (risk low, automatic once enabled; needs the operator's production change first): MariaDB Operator's documented [replica recovery](https://github.com/mariadb-operator/mariadb-operator/blob/main/docs/replication.md#replica-recovery): "The operator has the ability to automatically recover replicas that become unavailable and report a specific error code in the replication status", and "To perform the recovery, the operator will take a physical backup from a ready replica, restore it to the failed replica PVC, and reconfigure the replica to connect to the primary from the GTID position stored in the backup." It needs a `PhysicalBackup` template referenced in `spec.replication.replica.bootstrapFrom.physicalBackupTemplateRef` and `spec.replication.replica.recovery.enabled: true`, since recovery "is disabled by default"; `errorDurationThreshold` (default `5m`) is "the duration after which, a replica reporting an unknown error code will be considered for recovery".
-
-    **Not yet in force:** `platform/mariadb/base/mariadb.yaml` on `main` sets neither field. The recovery, with its template `mariadb-replica-bootstrap`, is built in [pull request #65](https://github.com/russetleaf/russetleaf-gitops/pull/65) and takes effect only once the operator applies that production change. Until then, do not delete the replica's claim or pod to rebuild it: the operator's documentation deletes a replica's PVC only in a demonstration marked "Do not perform the following steps in a production environment", and a replica set up empty cannot start from a primary whose binary log lacks the earlier history. Take a manual backup and escalate (below).
-
-    **Once it is in force,** watch the recovery with Check 1 and:
+4. **A recovery in progress:**
 
     ```bash
     kubectl -n wordpress get physicalbackups
     kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.conditions[?(@.type=="ReplicaRecovered")]}'; echo
     ```
 
-    **Expected:** `STATUS` `Recovering replicas`, then `Running` with `READY` `True` and the same `PRIMARY` as before; the recovery's copy of the template, `mariadb-pb-recovery`, listed; the condition with `"reason":"ReplicaRecovered"`; and in Check 1, `.status.replication.replicas.<replica>` with `slaveIORunning` and `slaveSQLRunning` `true` and `lastIOErrno` and `lastSQLErrno` `0`. The documentation's way to cancel a recovery is "setting `spec.replication.replica.recovery.enabled=false`", done through a pull request so Argo CD does not put it back.
+    **Expected:** while the operator rebuilds a replica, Check 1 shows `STATUS` `Recovering replicas`, and the list holds the recovery's copy of the template, `mariadb-pb-recovery`, beside `mariadb-replica-bootstrap` (`Suspended`); the condition gains `"reason":"ReplicaRecovered"` when it has finished.
+
+## Likely causes
+
+- Error 1236: the replica asks for a GTID the primary's binary log does not hold. Either the primary purged binary logs the replica still needed (after a long outage of the replica), or the replica is a former primary after a failover: before `log_slave_updates=1`, a replica did not write the transactions it applied to its own binary log, so the promoted primary's log starts at its promotion (failover test, 2026-12-27).
+- A TLS failure: an expired or reissued certificate the replica does not trust yet.
+- A conflicting write applied on the replica, which stops the SQL thread.
+
+## Fixes
+
+- **Error 1236, or any other replication error lasting 5 minutes** (risk low, automatic): the operator recovers the replica itself. MariaDB Operator v26.10.2's [replication documentation](https://github.com/mariadb-operator/mariadb-operator/blob/v26.10.2/docs/replication.md): "The operator has the ability to automatically recover replicas that become unavailable and report a specific error code in the replication status", and "To perform the recovery, the operator will take a physical backup from a ready replica, restore it to the failed replica PVC, and reconfigure the replica to connect to the primary from the GTID position stored in the backup." It uses the `PhysicalBackup` template `mariadb-replica-bootstrap` (`spec.replication.replica.bootstrapFrom.physicalBackupTemplateRef`), which writes to `s3://rl-onprem-db-backups-9qod2kqx/mariadb-physical/`; with two members there is no other ready replica, so the backup is taken from the primary. `spec.replication.replica.recovery.enabled` is `true`, and `errorDurationThreshold: 5m` is "the duration after which, a replica reporting an unknown error code will be considered for recovery". Watch it with Checks 1, 2 and 4.
+
+    **Expected:** `STATUS` `Recovering replicas`, then `Running` with `READY` `True` and the same `PRIMARY` as before; the condition `ReplicaRecovered` appears; in Check 1, `.status.replication.replicas.<replica>` shows `slaveIORunning` and `slaveSQLRunning` `true` and `lastIOErrno` and `lastSQLErrno` `0`, and the alert resolves.
+
+- **Cancel a recovery** (risk low, change in Git): "You have the ability to cancel the recovery operation by setting `spec.replication.replica.recovery.enabled=false`." Set it in `platform/mariadb/base/mariadb.yaml` through a pull request, so Argo CD does not put it back.
+
+    **Expected:** once Argo CD has applied it, Check 1 no longer shows `Recovering replicas`, and `kubectl -n wordpress get mariadb mariadb -o jsonpath='{.spec.replication.replica.recovery.enabled}'; echo` prints `false`.
+
+- **The recovery fails** (risk medium): read the recovery's backup Job and the replica's restore init container: `kubectl -n wordpress get pods | grep -E 'pb-recovery|pb-init'` then `kubectl -n wordpress logs <pod>`. An `AccessDenied` points to the key `rl/onprem/wordpress/db-physical-backup-access-key` (the `ExternalSecret` `mariadb-physical-backup-s3` must be `SecretSynced`) or its IAM policy. Do not delete the replica's claim by hand: the operator's documentation deletes a replica's PVC only in a demonstration marked "Do not perform the following steps in a production environment", and a replica set up empty cannot start from the promoted primary's binary log, which lacks the history before its promotion. Then escalate (below).
+
+    **Expected:** the pods' logs name the failing step; `kubectl -n wordpress get externalsecret mariadb-physical-backup-s3` shows `STATUS` `SecretSynced` and `READY` `True` once the key is fixed, and the next recovery attempt follows the first fix's Expected.
 
 - **A certificate problem** (risk low): follow [`CertificateNotReady.md`](CertificateNotReady.md); the operator restarts the members when their certificates change.
 
@@ -73,7 +81,7 @@ kubectl config current-context
 
 ## Escalation
 
-If the replica cannot be recovered, or the recovery is not yet in force, treat it as SEV2 under [`incident-response.md`](incident-response.md), and take a manual backup first:
+If the automatic recovery fails or the replica stays broken past a working day, treat it as SEV2 under the [incident response runbook](incident-response.md), and take a manual backup first:
 
 ```bash
 kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)
