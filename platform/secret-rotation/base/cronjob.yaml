@@ -46,7 +46,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: secret-rotation
-              image: ghcr.io/russetleaf/rl-secret-rotation@sha256:0000000000000000000000000000000000000000000000000000000000000000
+              image: ghcr.io/russetleaf/rl-secret-rotation@sha256:6a7cdd27f96f93a7aa47ee78b468f081c1fcb42e86326de71a4bf4caadc407a8
               imagePullPolicy: IfNotPresent
               args:
                 - --namespace
