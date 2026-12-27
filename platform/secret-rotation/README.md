@@ -67,11 +67,10 @@ The first response to a leak of any of these passwords, and the acceptance test:
 ```bash
 job="secret-rotation-manual-$(date -u +%Y%m%d%H%M)"
 kubectl -n wordpress create job --from=cronjob/secret-rotation "${job}"
-kubectl -n wordpress wait --for=condition=Ready pod -l "job-name=${job}" --timeout=120s
-kubectl -n wordpress logs -f "job/${job}"
+kubectl -n wordpress logs -f --pod-running-timeout=2m "job/${job}"
 ```
 
-Expected: `job.batch/secret-rotation-manual-<time> created`, `pod/secret-rotation-manual-<time>-<suffix> condition met`, then the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. Within about 3 minutes of its end, `[FIRING] SecretRotationSucceeded` appears in `#rl-deploys`, naming the Job. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
+Expected: `job.batch/secret-rotation-manual-<time> created`, then, once its pod runs (`--pod-running-timeout` waits up to 2 minutes for it), the log's headings `Checking the prerequisites`, `Rotating the MariaDB users wordpress_a and wordpress_b`, `Rotating MariaDB's root password`, `Rotating Valkey's ACL users` and `Done`, ending with `Rotated: wordpress users (wordpress_<a or b> now active) root valkey`. Within about 3 minutes of its end, `[FIRING] SecretRotationSucceeded` appears in `#rl-deploys`, naming the Job. The job takes a few minutes, most of it the MariaDB members' restart after root's change. If it fails, follow [`SecretRotationFailed.md`](../../docs/runbooks/SecretRotationFailed.md).
 
 ## Acceptance test
 
