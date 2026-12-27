@@ -44,6 +44,9 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # Loki (Grafana's community charts) and Alloy (Grafana's charts) (step 4.6).
+    - https://grafana-community.github.io/helm-charts
+    - https://grafana.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +79,11 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Loki, and Alloy's privileged namespace for host access (step 4.6).
+    - server: https://kubernetes.default.svc
+      namespace: logging
+    - server: https://kubernetes.default.svc
+      namespace: logging-host
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

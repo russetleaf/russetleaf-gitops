@@ -11,7 +11,20 @@
 # host paths and listens on a host port, so it runs in the privileged namespace
 # logging-host (spec 4.6, decision 1), as root with only DAC_READ_SEARCH: the audit
 # log's directory belongs to nobody (65534) with mode 0700, and /var/log/audit to root.
+global:
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+
 alloy:
+  # Liveness on /-/ready, which answers while the process serves; /-/healthy fails when
+  # any component is unhealthy, and a restart would not fix that.
+  livenessProbe:
+    httpGet:
+      path: /-/ready
+      port: 12345
+    periodSeconds: 30
+    failureThreshold: 3
   # loki.source.syslog's raw format is experimental (spec 4.6, decision 7); every other
   # component used here is generally available. Renovate's pull requests for Alloy are
   # checked for changes to it.
@@ -281,6 +294,15 @@ controller:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists
       effect: NoSchedule
+
+configReloader:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 50Mi
+    limits:
+      cpu: 100m
+      memory: 100Mi
 
 image:
   tag: v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74

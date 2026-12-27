@@ -63,9 +63,10 @@ spec:
                   value: us-east-1
                 - name: HOME
                   value: /tmp
-              envFrom:
-                - secretRef:
-                    name: logging-k8s-audit-archive
+                - name: AWS_SHARED_CREDENTIALS_FILE
+                  value: /etc/aws/credentials
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
               securityContext:
                 runAsUser: 0
                 runAsNonRoot: false
@@ -92,6 +93,9 @@ spec:
                   mountPath: /var/lib/k8s-audit-archive
                 - name: tmp
                   mountPath: /tmp
+                - name: aws-credentials
+                  mountPath: /etc/aws
+                  readOnly: true
           volumes:
             - name: script
               configMap:
@@ -113,6 +117,9 @@ spec:
             - name: tmp
               emptyDir:
                 sizeLimit: 512Mi
+            - name: aws-credentials
+              secret:
+                secretName: logging-k8s-audit-archive
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -162,9 +169,10 @@ spec:
                   value: us-east-1
                 - name: HOME
                   value: /tmp
-              envFrom:
-                - secretRef:
-                    name: logging-k8s-audit-archive
+                - name: AWS_SHARED_CREDENTIALS_FILE
+                  value: /etc/aws/credentials
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
               securityContext:
                 runAsUser: 0
                 runAsNonRoot: false
@@ -191,6 +199,9 @@ spec:
                   mountPath: /var/lib/k8s-audit-archive
                 - name: tmp
                   mountPath: /tmp
+                - name: aws-credentials
+                  mountPath: /etc/aws
+                  readOnly: true
           volumes:
             - name: script
               configMap:
@@ -212,6 +223,9 @@ spec:
             - name: tmp
               emptyDir:
                 sizeLimit: 512Mi
+            - name: aws-credentials
+              secret:
+                secretName: logging-k8s-audit-archive
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -261,9 +275,10 @@ spec:
                   value: us-east-1
                 - name: HOME
                   value: /tmp
-              envFrom:
-                - secretRef:
-                    name: logging-k8s-audit-archive
+                - name: AWS_SHARED_CREDENTIALS_FILE
+                  value: /etc/aws/credentials
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
               securityContext:
                 runAsUser: 0
                 runAsNonRoot: false
@@ -290,6 +305,9 @@ spec:
                   mountPath: /var/lib/k8s-audit-archive
                 - name: tmp
                   mountPath: /tmp
+                - name: aws-credentials
+                  mountPath: /etc/aws
+                  readOnly: true
           volumes:
             - name: script
               configMap:
@@ -311,3 +329,6 @@ spec:
             - name: tmp
               emptyDir:
                 sizeLimit: 512Mi
+            - name: aws-credentials
+              secret:
+                secretName: logging-k8s-audit-archive

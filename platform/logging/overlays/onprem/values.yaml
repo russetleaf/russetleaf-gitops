@@ -18,9 +18,9 @@ loki:
     replication_factor: 1
   # The bucket rl-onprem-logs-<suffix> (step 2.3, envs/onprem in russetleaf-infra), with
   # the key of the IAM user rl-onprem-loki, which may use only this bucket. The key is
-  # not in this file: the Secret logging-loki-s3 sets AWS_ACCESS_KEY_ID and
-  # AWS_SECRET_ACCESS_KEY (singleBinary.extraEnvFrom), which Loki's S3 client reads when
-  # the file names no key.
+  # not in this file: with no key here, Loki's S3 client loads the AWS SDK's default
+  # configuration, which reads the shared credentials file from the Secret
+  # logging-loki-s3 (singleBinary.extraVolumes).
   storage:
     type: s3
     bucketNames:
@@ -64,21 +64,38 @@ loki:
 
 singleBinary:
   replicas: 1
-  extraEnvFrom:
-    - secretRef:
-        name: logging-loki-s3
+  extraEnv:
+    - name: AWS_SHARED_CREDENTIALS_FILE
+      value: /etc/aws/credentials
+    # No instance metadata on rl-onprem: the SDK does not look for it.
+    - name: AWS_EC2_METADATA_DISABLED
+      value: "true"
+  extraVolumes:
+    - name: aws-credentials
+      secret:
+        secretName: logging-loki-s3
+  extraVolumeMounts:
+    - name: aws-credentials
+      mountPath: /etc/aws
+      readOnly: true
   # The write-ahead log, the index's local cache and the compactor's working files.
   persistence:
     enabled: true
     storageClass: local-path
     size: 10Gi
+  # On rl-onprem-cp03 (role=main), the node with the memory to spare, beside Prometheus.
+  # The limit allows for the audit log as step 2.2's policy writes it, about 2.2 GB a
+  # day (spec 4.6, decision 10); the week of measurements checks it (I1-39).
+  nodeSelector:
+    kubernetes.io/os: linux
+    role: main
   resources:
     requests:
-      cpu: 100m
-      memory: 512Mi
+      cpu: 200m
+      memory: 1Gi
     limits:
-      cpu: "1"
-      memory: 1536Mi
+      cpu: "2"
+      memory: 3Gi
 
 # Only the single binary: no scalable targets.
 read:

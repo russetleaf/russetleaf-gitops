@@ -1,0 +1,44 @@
+# Who may reach Loki (spec 4.6, decision 3; ADR 1035): Grafana and Prometheus from
+# monitoring, Alloy from logging-host, Loki itself (its ring and its ruler's queries), and
+# the node, for the kubelet's probes. Ingress only: Loki's egress (S3, Alertmanager for
+# the ruler, the API server for the rules sidecar, DNS) stays open until step 6.3's
+# default-deny policies, which add its egress rules.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: logging-loki
+  namespace: logging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: loki
+      app.kubernetes.io/instance: logging
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: logging-host
+            app.kubernetes.io/name: alloy
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/instance: logging
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+            - port: "9095"
+              protocol: TCP
+            - port: "7946"
+              protocol: TCP
+    - fromEntities:
+        - host
