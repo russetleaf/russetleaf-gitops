@@ -1,0 +1,59 @@
+# Unit tests for rules/valkey.yaml (tools/test_alert_rules.py).
+rule_files:
+  - valkey.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'redis_up{namespace="wordpress", instance="10.0.0.5:9121"}'
+        values: '1x3 0x20'
+      - series: 'redis_memory_used_bytes{namespace="wordpress", instance="10.0.0.5:9121"}'
+        values: '190000000x30'
+      - series: 'redis_memory_max_bytes{namespace="wordpress", instance="10.0.0.5:9121"}'
+        values: '201326592x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ValkeyDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ValkeyDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+            exp_annotations:
+              summary: Valkey in wordpress is down
+              description: redis_exporter cannot query Valkey as exporter, or is not reporting, for 5 minutes; WordPress runs without its object cache, slower but up.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ValkeyDown.md
+      - eval_time: 10m
+        alertname: ValkeyMemoryNearLimit
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ValkeyMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+            exp_annotations:
+              summary: Valkey in wordpress is above 90% of its maxmemory
+              description: Valkey has used more than 90% of maxmemory for 15 minutes; it is evicting keys, and the cache's hit ratio falls.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ValkeyMemoryNearLimit.md
+  # No exporter at all.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="other"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ValkeyDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+            exp_annotations:
+              summary: Valkey in wordpress is down
+              description: redis_exporter cannot query Valkey as exporter, or is not reporting, for 5 minutes; WordPress runs without its object cache, slower but up.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ValkeyDown.md
+      - eval_time: 10m
+        alertname: ValkeyMemoryNearLimit
+        exp_alerts: []
