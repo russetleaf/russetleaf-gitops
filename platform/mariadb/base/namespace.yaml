@@ -1,0 +1,25 @@
+# WordPress's namespace (step 4.5, decision 3): MariaDB and Valkey run in it, since
+# WordPress must read their Secrets and Secrets cannot be read across namespaces (the
+# naming standard's rule for a backing service). WordPress itself joins it in step 5.2.
+# Created here, with the first Application that uses it, and never pruned or deleted by
+# Argo CD, since deleting it would delete the database's claims with it.
+#
+# - The restricted Pod Security profile: every pod here meets it (MariaDB, its exporter
+#   and its Jobs through the MariaDB's and the Backup's security contexts, Valkey through
+#   its chart's defaults, the rotation CronJob through its own).
+# - russetleaf.dev/external-secrets: the ClusterSecretStore external-secrets-aws serves
+#   ExternalSecrets here (the backup key).
+# - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
+#   here as the ConfigMap internal-ca-bundle, which clients verify MariaDB's server
+#   certificate with.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wordpress
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/external-secrets: "true"
+    russetleaf.dev/internal-ca: "true"
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

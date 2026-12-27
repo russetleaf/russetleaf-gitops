@@ -41,6 +41,9 @@ spec:
     - https://charts.external-secrets.io
     # kube-prometheus-stack, its CRDs and the blackbox exporter (step 4.4).
     - https://prometheus-community.github.io/helm-charts
+    # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
+    - ghcr.io/mariadb-operator/charts
+    - https://valkey.io/valkey-helm/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -67,6 +70,12 @@ spec:
       namespace: monitoring
     - server: https://kubernetes.default.svc
       namespace: monitoring-host
+    # MariaDB Operator, and the database, the cache and the rotation job, which run in
+    # WordPress's namespace (step 4.5, decision 3).
+    - server: https://kubernetes.default.svc
+      namespace: mariadb-operator
+    - server: https://kubernetes.default.svc
+      namespace: wordpress
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

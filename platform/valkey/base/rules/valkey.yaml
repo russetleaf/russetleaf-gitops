@@ -1,0 +1,35 @@
+# The cache's alerts (step 4.5), from redis_exporter, which signs in as the ACL user
+# exporter. Unit tests in tests/valkey.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: valkey
+spec:
+  groups:
+    - name: valkey
+      rules:
+        - alert: ValkeyDown
+          expr: |
+            max by (namespace) (redis_up{namespace="wordpress"}) == 0
+            or
+            absent(redis_up{namespace="wordpress"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Valkey in wordpress is down
+            description: redis_exporter cannot query Valkey as exporter, or is not reporting, for 5 minutes; WordPress runs without its object cache, slower but up.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ValkeyDown.md
+        - alert: ValkeyMemoryNearLimit
+          expr: |
+            max by (namespace) (
+              redis_memory_used_bytes{namespace="wordpress"}
+              / (redis_memory_max_bytes{namespace="wordpress"} > 0)
+            ) > 0.9
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Valkey in wordpress is above 90% of its maxmemory
+            description: Valkey has used more than 90% of maxmemory for 15 minutes; it is evicting keys, and the cache's hit ratio falls.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ValkeyMemoryNearLimit.md

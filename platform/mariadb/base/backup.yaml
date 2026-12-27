@@ -1,0 +1,67 @@
+# The database's scheduled backup (step 4.5; design, "russetleaf.dev database backups"):
+# a logical dump of the wordpress database every 6 hours to the backup bucket, which
+# encrypts it with its own KMS key (ADR 1043). Only that database, so the dump imports
+# into RDS in Phase 3 and holds no user accounts: restoring it never brings back an old
+# password.
+#
+# - The operator schedules it as a Kubernetes CronJob, wordpress-6h, whose last success
+#   MariaDBBackupTooOld watches (rules/mariadb.yaml).
+# - The Job connects as root over TLS and always dumps from the primary with
+#   --single-transaction: a logical Backup cannot target the replica.
+# - Retention is the bucket's 30-day lifecycle rule (decision 6, amended 2026-12-26):
+#   the lifecycle rule deletes, the backup key cannot. maxRetention is 60 days, longer
+#   than the lifecycle rule keeps any dump, so the operator's own cleanup never finds a
+#   dump to delete; left out, its default of 30 days made every Job try to delete dumps
+#   the rule had not yet expired and log "error removing old backup" for each
+#   (operator source, cmd/backup/main.go). The bucket's policy refuses requests without
+#   TLS, so s3.tls is on.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  name: wordpress-6h
+spec:
+  mariaDbRef:
+    name: mariadb
+  schedule:
+    cron: "0 */6 * * *"
+  timeZone: Etc/UTC
+  compression: gzip
+  maxRetention: 1440h
+  databases:
+    - wordpress
+  storage:
+    s3:
+      bucket: rl-onprem-db-backups-9qod2kqx
+      prefix: mariadb
+      endpoint: s3.us-east-1.amazonaws.com
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: mariadb-backup-s3
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: mariadb-backup-s3
+        key: secret-access-key
+      tls:
+        enabled: true
+  backoffLimit: 2
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true

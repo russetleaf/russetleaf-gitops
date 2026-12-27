@@ -1,0 +1,94 @@
+# The restore test (step 4.5; the monthly restore drill from step 7.8): a scratch
+# MariaDB, mariadb-restore-test, bootstrapped from the newest dump in the backup bucket,
+# and the restore key it reads the bucket with. Applied by hand and deleted at the end
+# of the test (README, "Restore test"); Argo CD does not sync this folder.
+#
+# - The key is the IAM user rl-onprem-cluster/rl-onprem-db-restore's, which may list
+#   and read the bucket, and nothing else (russetleaf-infra/envs/onprem/iam.tf).
+# - The dump holds only the wordpress database, not the mysql schema, so the scratch
+#   instance keeps its own generated root password: nothing in the dump depends on the
+#   source's root.
+# - Standalone (one member), with TLS required like the source, and the same security
+#   contexts, which the restore Job inherits (operator source, restore_builder.go).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mariadb-restore-s3
+  namespace: wordpress
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  target:
+    name: mariadb-restore-s3
+    creationPolicy: Owner
+  data:
+    - secretKey: access-key-id
+      remoteRef:
+        key: rl/onprem/wordpress/db-restore-access-key
+        property: access_key_id
+    - secretKey: secret-access-key
+      remoteRef:
+        key: rl/onprem/wordpress/db-restore-access-key
+        property: secret_access_key
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: mariadb-restore-test
+  namespace: wordpress
+spec:
+  image: docker.io/library/mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+  rootPasswordSecretKeyRef:
+    name: mariadb-restore-test-root
+    key: password
+    generate: true
+  replicas: 1
+  storage:
+    size: 2Gi
+    storageClassName: local-path
+  tls:
+    enabled: true
+    required: true
+    serverCertIssuerRef:
+      group: cert-manager.io
+      kind: ClusterIssuer
+      name: internal-ca
+    clientCertIssuerRef:
+      group: cert-manager.io
+      kind: ClusterIssuer
+      name: internal-ca
+  bootstrapFrom:
+    s3:
+      bucket: rl-onprem-db-backups-9qod2kqx
+      prefix: mariadb
+      endpoint: s3.us-east-1.amazonaws.com
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: mariadb-restore-s3
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: mariadb-restore-s3
+        key: secret-access-key
+      tls:
+        enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true

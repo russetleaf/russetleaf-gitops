@@ -110,6 +110,11 @@ alertmanager:
           matchers: ['team = "mlops"']
         - receiver: costs
           matchers: ['team = "cost"']
+        # Notices of completed work, such as the rotation job's successful runs (step
+        # 4.5), posted once: no repeat while they fire, no "resolved".
+        - receiver: deploys
+          matchers: ['team = "deploys"']
+          repeat_interval: 24h
         - receiver: critical
           matchers: ['severity = "critical"']
           repeat_interval: 1h
@@ -174,6 +179,11 @@ alertmanager:
         slack_configs:
           - <<: *slack
             channel: "#rl-costs"
+      - name: deploys
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-deploys"
+            send_resolved: false
 
 grafana:
   # The admin account behind Cloudflare Access until Dex (step 4.7); the Secret

@@ -1,0 +1,65 @@
+# The rotation job's identity (step 4.5, ADR 1047): it may read and change only the
+# named Secrets, annotate only the named ExternalSecrets, restart only the named
+# Deployments and read only the MariaDB's status. It cannot create anything: no Secret
+# (so no ServiceAccount token either), no workload. The Secret wordpress-db-active is
+# therefore created empty by Argo CD (secret.yaml) and filled by the job's first run.
+# Its reads of these Secrets are expected by the audit alert KubeUnexpectedSecretRead
+# (step 4.6).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: secret-rotation
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: secret-rotation
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - mariadb-wordpress-a
+      - mariadb-wordpress-b
+      - mariadb-root
+      - valkey-users
+      - wordpress-db-active
+    verbs: [get]
+  # Written only through these two: the users' and Valkey's Secrets get new values from
+  # External Secrets, never from the job.
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - mariadb-root
+      - wordpress-db-active
+    verbs: [patch]
+  - apiGroups: [external-secrets.io]
+    resources: [externalsecrets]
+    resourceNames:
+      - mariadb-wordpress-a
+      - mariadb-wordpress-b
+      - valkey-users
+    verbs: [get, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames:
+      - valkey
+      - wordpress
+    verbs: [get, patch]
+  - apiGroups: [k8s.mariadb.com]
+    resources: [mariadbs]
+    resourceNames:
+      - mariadb
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: secret-rotation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: secret-rotation
+subjects:
+  - kind: ServiceAccount
+    name: secret-rotation

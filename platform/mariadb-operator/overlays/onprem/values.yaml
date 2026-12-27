@@ -1,0 +1,101 @@
+# MariaDB Operator's values on rl-onprem (step 4.5, ADR 1043). Its CRDs are the
+# Application mariadb-operator-crds (the chart's crds.enabled stays false, as the chart
+# advises). The chart leaves every security context empty; those below meet the
+# restricted Pod Security profile, which the namespace enforces. The images carry their
+# digest (the chart's image.digest replaces the tag); Renovate moves them with the
+# chart's version.
+image:
+  repository: ghcr.io/mariadb-operator/mariadb-operator
+  digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076 # 26.10.2
+
+# Two replicas with leader election, so that the node holding the database primary
+# cannot also take the only operator down and stall the failover (spec, Approach).
+ha:
+  enabled: true
+  replicas: 2
+pdb:
+  enabled: true
+  maxUnavailable: 1
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: mariadb-operator
+            app.kubernetes.io/instance: mariadb-operator
+        topologyKey: kubernetes.io/hostname
+
+# The operator's own metrics, and the ServiceMonitors of its controller and webhook.
+metrics:
+  enabled: true
+
+podSecurityContext: &podSecurityContext
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext: &securityContext
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# The webhook's serving certificate from the internal CA (ADR 1028), with cert-manager's
+# CA injector filling the ValidatingWebhookConfiguration's CA bundle. With
+# cert-manager, the chart deploys no cert-controller.
+webhook:
+  image:
+    repository: ghcr.io/mariadb-operator/mariadb-operator
+    digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076 # 26.10.2
+  cert:
+    certManager:
+      enabled: true
+      issuerRef:
+        group: cert-manager.io
+        kind: ClusterIssuer
+        name: internal-ca
+  ha:
+    enabled: true
+    replicas: 2
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+  podSecurityContext: *podSecurityContext
+  securityContext: *securityContext
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+# The defaults the operator uses where a MariaDB leaves an image out. platform/mariadb's
+# MariaDB names every image itself; these keep a default from being a floating tag.
+config:
+  mariadbDefaultVersion: "11.4"
+  mariadbImage:
+    repository: docker.io/library/mariadb
+    digest: sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0 # 11.4.14
+  exporterImage:
+    repository: quay.io/prometheus/mysqld-exporter
+    digest: sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318 # v0.21.0
+
+# Not deployed while webhook.cert.certManager.enabled is true; set for completeness, so
+# that turning cert-manager off cannot start a pod outside the restricted profile.
+certController:
+  image:
+    repository: ghcr.io/mariadb-operator/mariadb-operator
+    digest: sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076 # 26.10.2
+  podSecurityContext: *podSecurityContext
+  securityContext: *securityContext

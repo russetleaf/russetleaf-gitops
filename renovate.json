@@ -85,6 +85,33 @@
       "prBodyNotes": [
         "Render Cilium's dashboards again into `platform/monitoring/base/dashboards/` at this version (see `platform/monitoring/base/kustomization.yaml`)."
       ]
+    },
+    {
+      "description": "MariaDB Operator's two charts and its image (in the chart's values and in the MariaDB's agent and init containers) in one pull request, so the CRDs, the operator and its data plane move together (step 4.5). Read the release notes first: a release may be marked to skip.",
+      "matchPackageNames": [
+        "ghcr.io/mariadb-operator/charts/mariadb-operator",
+        "ghcr.io/mariadb-operator/charts/mariadb-operator-crds",
+        "mariadb-operator",
+        "mariadb-operator-crds",
+        "ghcr.io/mariadb-operator/mariadb-operator"
+      ],
+      "groupName": "mariadb-operator"
+    },
+    {
+      "description": "MariaDB stays on 11.4 LTS, the major version RDS offers too (step 4.5, decision 1); a new major version is a decision, not an update.",
+      "matchPackageNames": [
+        "docker.io/library/mariadb"
+      ],
+      "allowedVersions": "/^11\\.4\\./"
+    },
+    {
+      "description": "The Valkey chart and the images its values pin, in one pull request (step 4.5).",
+      "matchPackageNames": [
+        "valkey",
+        "docker.io/valkey/valkey",
+        "ghcr.io/oliver006/redis_exporter"
+      ],
+      "groupName": "valkey"
     }
   ]
 }

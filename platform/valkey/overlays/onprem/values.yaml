@@ -1,0 +1,140 @@
+# Valkey's values on rl-onprem (step 4.5, decision 2; ADR 1047; design, "russetleaf.dev:
+# Valkey ACL users"): the Valkey project's chart, one instance with no persistence (an
+# object cache WordPress can rebuild), ACL users with generated passwords, and
+# redis_exporter as a sidecar. The chart's default security contexts meet the restricted
+# Pod Security profile. Images carry their digest in the tag, which the chart prints after
+# the repository; Renovate moves them with the chart's version.
+image:
+  registry: docker.io
+  repository: valkey/valkey
+  tag: "9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d"
+
+persistence:
+  enabled: false
+
+# Every container as UID 65532 rather than the chart's 1000 (Checkov's high-UID check);
+# the image runs as any user, and the pod's volumes are emptyDirs owned by the group.
+podSecurityContext:
+  fsGroup: 65532
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+
+# No dump on disk either: the emptyDir holds nothing worth keeping, and a cache that
+# starts empty after a restart is expected (the rotation job restarts it every quarter).
+extraConfig: |
+  save ""
+  appendonly no
+  maxmemory 192mb
+  maxmemory-policy allkeys-lru
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+initResources:
+  requests:
+    cpu: 10m
+    memory: 16Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+
+# ACL users. The passwords are in the Secret valkey-users (platform/valkey/base), one
+# key per user; the chart's init container hashes each into the ACL file at every start,
+# so a new password takes effect when the pod restarts, which the rotation job does.
+#
+# The chart requires the default user in auth.aclUsers once any user is there, and writes
+# each user as "user <name> on #<hash> <permissions>"; the default user's permissions
+# therefore start with "off resetpass", which turns it off again and removes its hash, so
+# a connection without a password can run nothing (Valkey applies ACL rules left to
+# right). Its key in valkey-users is generated like the others and unused.
+auth:
+  enabled: true
+  usersExistingSecret: valkey-users
+  aclUsers:
+    default:
+      permissions: "off resetpass resetkeys resetchannels -@all"
+    # The object-cache plugin's data commands and FLUSHDB (wp cache flush); none of the
+    # dangerous category (CONFIG, DEBUG, MODULE, ACL, replication and the like; ACL CAT
+    # dangerous lists them), and no Pub/Sub channels. INFO is allowed again after the
+    # dangerous category (rules apply left to right): Redis Object Cache calls it for the
+    # server's version and its flush logic, and INFO only reads (step 5.1 decision 6A).
+    wordpress:
+      permissions: "~* resetchannels +@all -@dangerous +flushdb +info"
+    # redis_exporter's README's ACL, with +client narrowed to CLIENT SETNAME (the only
+    # CLIENT subcommand it sends without --export-client-list; exporter source, v1.88.0),
+    # +commandlog|len for Valkey 8.1 and later, and +arcount left out, which is not a
+    # Valkey command. No key patterns, so it reads no cached data.
+    exporter:
+      permissions: "-@all +@connection +memory -readonly +strlen +config|get +xinfo +pfcount -quit +zcard +type +xlen -readwrite -command +client|setname -wait +scard +llen +hlen +get +eval +slowlog +cluster|info +cluster|slots +cluster|nodes -hello -echo +info +latency +scan -reset -auth -asking +commandlog|len"
+    # Recovery and forensics only (ADR 1045's cache dump).
+    admin:
+      permissions: "~* &* +@all"
+
+# With the default user off, the chart's probe cannot authenticate; these are the chart's
+# own unauthenticated probe (a PING answered PONG or NOAUTH), written out because the
+# chart only uses it when the default user is missing from auth.aclUsers. A NOAUTH reply
+# shows the server is up and enforcing authentication; the exporter's redis_up, and
+# ValkeyDown, show it serving the exporter's authenticated session.
+startupProbe:
+  customProbe:
+    exec:
+      command: ["sh", "-c", "r=$(valkey-cli -p 6379 ping 2>&1); case \"$r\" in PONG|LOADING*|NOAUTH*) exit 0;; esac; echo \"$r\"; exit 1"]
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 3
+livenessProbe:
+  customProbe:
+    exec:
+      command: ["sh", "-c", "r=$(valkey-cli -p 6379 ping 2>&1); case \"$r\" in PONG|LOADING*|NOAUTH*) exit 0;; esac; echo \"$r\"; exit 1"]
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 3
+readinessProbe:
+  customProbe:
+    exec:
+      command: ["sh", "-c", "r=$(valkey-cli -p 6379 ping 2>&1); case \"$r\" in PONG|NOAUTH*) exit 0;; esac; echo \"$r\"; exit 1"]
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 3
+    successThreshold: 1
+
+metrics:
+  enabled: true
+  exporter:
+    image:
+      registry: ghcr.io
+      repository: oliver006/redis_exporter
+      tag: "v1.88.0@sha256:2c8c55c63ce4d915389f03d337b8acef56aaaca9fab8728291287e612d4d6398"
+    # The exporter signs in as exporter, with only its own password.
+    extraEnv:
+      - name: REDIS_USER
+        value: exporter
+      - name: REDIS_PASSWORD
+        valueFrom:
+          secretKeyRef:
+            name: valkey-users
+            key: exporter
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        cpu: 200m
+        memory: 64Mi
+  serviceMonitor:
+    enabled: true
+    interval: 30s

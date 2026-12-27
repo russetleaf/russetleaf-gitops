@@ -1,0 +1,138 @@
+# Unit tests for rules/mariadb.yaml (tools/test_alert_rules.py). The test's clock starts
+# at 0, so a timestamp of 0 is a success at the start of the test.
+rule_files:
+  - mariadb.rules.yaml
+evaluation_interval: 1m
+tests:
+  # The last success was at time 0: no alert at 6 hours, an alert at 8 hours.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wordpress", cronjob="wordpress-6h"}'
+        values: '0x500'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="wordpress", cronjob="wordpress-6h"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: MariaDBBackupTooOld
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: MariaDBBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: wordpress
+              cronjob: wordpress-6h
+            exp_annotations:
+              summary: No successful MariaDB backup for over 7 hours
+              description: The Backup wordpress-6h has not completed successfully for more than 7 hours, so the recovery point is past its 6-hour objective.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBBackupTooOld.md
+  # Created at time 0 and never successful.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wordpress", cronjob="wordpress-6h"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: MariaDBBackupTooOld
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: MariaDBBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: wordpress
+              cronjob: wordpress-6h
+            exp_annotations:
+              summary: No successful MariaDB backup for over 7 hours
+              description: The Backup wordpress-6h has not completed successfully for more than 7 hours, so the recovery point is past its 6-hour objective.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBBackupTooOld.md
+  - interval: 1m
+    input_series:
+      - series: 'mysql_up{namespace="wordpress", instance="mariadb-0"}'
+        values: '1x20'
+      - series: 'mysql_up{namespace="wordpress", instance="mariadb-1"}'
+        values: '0x20'
+      - series: 'mysql_slave_status_slave_io_running{namespace="wordpress", instance="mariadb-1"}'
+        values: '0x20'
+      - series: 'mysql_slave_status_slave_sql_running{namespace="wordpress", instance="mariadb-1"}'
+        values: '1x20'
+      - series: 'mysql_global_status_threads_connected{namespace="wordpress", instance="mariadb-0"}'
+        values: '170x20'
+      - series: 'mysql_global_variables_max_connections{namespace="wordpress", instance="mariadb-0"}'
+        values: '200x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: MariaDBDown
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MariaDBDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: wordpress
+              instance: mariadb-1
+            exp_annotations:
+              summary: MariaDB is down on mariadb-1
+              description: mysqld-exporter cannot query this MariaDB member, or reports no member at all, for 5 minutes.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBDown.md
+      - eval_time: 12m
+        alertname: MariaDBReplicationBroken
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+              instance: mariadb-1
+            exp_annotations:
+              summary: Replication on MariaDB member mariadb-1 has stopped
+              description: The replica's I/O or SQL thread has not been running for 5 minutes, so it no longer follows the primary and cannot take over in a failover.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBReplicationBroken.md
+      - eval_time: 5m
+        alertname: MariaDBConnectionsNearLimit
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: MariaDBConnectionsNearLimit
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+              instance: mariadb-0
+            exp_annotations:
+              summary: MariaDB member mariadb-0 is above 80% of max_connections
+              description: Open connections have been above 80% of max_connections for 10 minutes; new connections will soon be refused.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBConnectionsNearLimit.md
+  # No member reported at all.
+  - interval: 1m
+    input_series:
+      - series: 'up{job="other"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MariaDBDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: wordpress
+            exp_annotations:
+              summary: MariaDB is down
+              description: mysqld-exporter cannot query this MariaDB member, or reports no member at all, for 5 minutes.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBDown.md
+  # Five slow statements a minute.
+  - interval: 1m
+    input_series:
+      - series: 'mysql_global_status_slow_queries{namespace="wordpress", instance="mariadb-0"}'
+        values: '0+5x60'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: MariaDBSlowQueriesRising
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: MariaDBSlowQueriesRising
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+              instance: mariadb-0
+            exp_annotations:
+              summary: MariaDB member mariadb-0 runs more than one slow query a minute
+              description: More than one statement a minute has taken longer than 2 seconds for 15 minutes.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBSlowQueriesRising.md

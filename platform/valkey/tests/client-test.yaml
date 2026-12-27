@@ -1,0 +1,49 @@
+# A Valkey client for the acceptance tests (step 4.5; README, "Acceptance tests"),
+# applied by hand and deleted at the end; Argo CD does not sync this folder. It holds
+# only the wordpress user's password, as a file, and meets the restricted Pod Security
+# profile.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: valkey-client-test
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: valkey-client-test
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: client
+      image: docker.io/valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+      command: ["sleep", "infinity"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      volumeMounts:
+        - name: wordpress
+          mountPath: /etc/russetleaf/valkey-wordpress
+          readOnly: true
+  volumes:
+    - name: wordpress
+      secret:
+        secretName: valkey-users
+        items:
+          - key: wordpress
+            path: password

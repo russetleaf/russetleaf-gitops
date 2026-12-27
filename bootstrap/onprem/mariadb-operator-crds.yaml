@@ -1,0 +1,31 @@
+# MariaDB Operator's CRDs (step 4.5), from their own chart, before the operator and
+# before anything that creates a MariaDB, a User or a Backup. Its own Application, apart
+# from the operator's, and with neither pruning nor the resources finalizer: deleting a
+# CRD deletes every object of its kind, and so the database itself (the chart's own
+# warning). Removing the operator therefore leaves the CRDs and the database in place.
+# The CRDs exceed client-side apply's annotation limit, so the sync is server-side.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mariadb-operator-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-6"
+spec:
+  project: platform
+  source:
+    repoURL: ghcr.io/mariadb-operator/charts
+    chart: mariadb-operator-crds
+    targetRevision: 26.10.2
+    helm:
+      releaseName: mariadb-operator-crds
+  destination:
+    server: https://kubernetes.default.svc
+    # The CRDs are cluster-wide and ignore it; the platform project needs one.
+    namespace: mariadb-operator
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
