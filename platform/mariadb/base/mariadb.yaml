@@ -3,7 +3,8 @@
 # and automatic failover, MariaDB Operator's replication mode.
 #
 # - TLS on every connection, from the internal CA: the operator renders
-#   require_secure_transport and tls_version = TLSv1.3 when tls.required is set, uses
+#   tls_version = TLSv1.3 whenever tls.enabled is set, and require_secure_transport =
+#   true with tls.required (mariadb_controller_tls.go), uses
 #   TLS for replication (MASTER_SSL with the server certificate verified) and for its
 #   own connections, and its backup and restore Jobs connect with --ssl
 #   --ssl-verify-server-cert (operator source, v26.10.2). require_secure_transport is

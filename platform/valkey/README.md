@@ -26,7 +26,7 @@ Valkey, the object cache WordPress uses from step 5.2 (Phase 1 [step 4.5](https:
 
 The chart requires the `default` user among `auth.aclUsers` once any user is there, and writes each user as `user <name> on #<hash> <permissions>`. The `default` user's permissions therefore begin with `off resetpass`, which turns it off again and removes its hash; its key in `valkey-users` is generated and unused. The chart's init container hashes the passwords into the ACL file at every start, so new passwords take effect when the pod restarts. `ACL CAT dangerous` on the server lists what `wordpress` may not run; the acceptance tests check the commands that matter.
 
-A change in Git to `valkey-users`'s labels, annotations or spec (the common labels in `base/kustomization.yaml` included) regenerates the passwords at the next sync, while Valkey and WordPress keep the old ones until they restart. Merge such a change together with a run of the rotation job straight after the sync ([`platform/secret-rotation/README.md`](../secret-rotation/README.md)); until then WordPress runs without its cache, slower but up.
+A change in Git to `valkey-users`'s labels, annotations or spec (the common labels in `base/kustomization.yaml` included) regenerates the passwords at the next sync, while Valkey and WordPress keep the old ones until they restart. Merge such a change together with a run of the rotation job straight after the sync ([`platform/secret-rotation/README.md`](../secret-rotation/README.md)); until then WordPress runs without its cache, slower but up. An Argo CD or External Secrets upgrade that changes the labels or annotations on `valkey-users` regenerates them the same way, so every pull request that upgrades either is followed by a run of the rotation job once it is synced.
 
 ## After the sync
 
@@ -43,7 +43,13 @@ Expected: `SecretSynced`; `admin default exporter wordpress`; one pod `Running` 
 
 ## Acceptance tests
 
-**Check first:** `kubectl -n wordpress get pod valkey-client-test`. Expected: `Error from server (NotFound)`; if it exists, delete it as at the end.
+**Check first,** changing nothing:
+
+```bash
+kubectl -n wordpress get pod valkey-client-test
+```
+
+Expected: `Error from server (NotFound)`. If it exists, delete it as at the end.
 
 ```bash
 kubectl apply -f platform/valkey/tests/client-test.yaml
