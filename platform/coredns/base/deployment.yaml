@@ -2,12 +2,19 @@
 # Deployment (CoreDNSDeployment in its k8stemplates/coredns.go) with every field it
 # sets kept, so no field Talos's field manager still co-owns is left unmanaged after
 # the hand-over, and these changes for availability:
-#   - three replicas, one per node where possible (topologySpreadConstraints,
-#     ScheduleAnyway, so a node down for maintenance never blocks a new pod), where
-#     Talos runs two and may put both on the node that fails;
+#   - three replicas, never two on one node (required pod anti-affinity on
+#     kubernetes.io/hostname; the operator's decision "coredns separation: B",
+#     2026-12-27), where Talos runs two and may put both on the node that fails. While
+#     a node is down its replica stays Pending, and it starts there by itself when the
+#     node returns, so the pods never need rebalancing. Talos's preferred term is kept,
+#     since Talos's field manager co-owns it until the hand-over;
 #   - a pod on a node that stops answering is evicted after 30 seconds rather than the
 #     default 300, so its replacement starts on a healthy node;
-#   - a rolling update starts the new pod before stopping an old one;
+#   - a rolling update replaces one pod at a time (maxSurge 0, maxUnavailable 1, the
+#     upstream add-on's strategy): with one pod per node on three nodes, a fourth pod
+#     has nowhere to go;
+#   - no CPU limit (ADR 1026: "CPU limits are not required by default"; the upstream
+#     add-on sets only a CPU request and a memory limit), so DNS is never throttled;
 #   - the restricted Pod Security profile: non-root (the image's own user, 65532),
 #     the runtime's seccomp profile, and NET_BIND_SERVICE, the one capability the
 #     profile allows, for port 53.
@@ -27,8 +34,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 1
+      maxSurge: 0
   template:
     metadata:
       labels:
@@ -66,17 +73,11 @@ spec:
                       values:
                         - kube-dns
                 topologyKey: kubernetes.io/hostname
-      topologySpreadConstraints:
-        - maxSkew: 1
-          topologyKey: kubernetes.io/hostname
-          whenUnsatisfiable: ScheduleAnyway
-          labelSelector:
-            matchLabels:
-              k8s-app: kube-dns
-          # Only the pods of the same revision count, so a rolling update spreads the
-          # new pods too.
-          matchLabelKeys:
-            - pod-template-hash
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+              topologyKey: kubernetes.io/hostname
       tolerations:
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
@@ -132,7 +133,6 @@ spec:
               cpu: 100m
               memory: 70Mi
             limits:
-              cpu: 500m
               memory: 170Mi
           securityContext:
             allowPrivilegeEscalation: false

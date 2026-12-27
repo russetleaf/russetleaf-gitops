@@ -1,15 +1,15 @@
 # `platform/coredns`: the cluster's DNS
 
-CoreDNS answers every pod's DNS queries at `10.96.0.10`, the Service `kube-system/kube-dns`. Talos deploys it by default with two replicas and no PodDisruptionBudget, and both replicas can run on one node, so losing that node stops name resolution across the cluster. This folder runs it from Argo CD instead, with three replicas spread over the three nodes, a PodDisruptionBudget, and faster eviction from a node that stops answering (Phase 1 [step 4.5](https://docs.russetleaf.dev/specs/phase-1/4.5-database-and-cache/), the failover test's finding and the operator's decision "dns: A", 2026-12-27).
+CoreDNS answers every pod's DNS queries at `10.96.0.10`, the Service `kube-system/kube-dns`. Talos deploys it by default with two replicas and no PodDisruptionBudget, and both replicas can run on one node, so losing that node stops name resolution across the cluster. This folder runs it from Argo CD instead, with three replicas, one on each node, a PodDisruptionBudget, and faster eviction from a node that stops answering (Phase 1 [step 4.5](https://docs.russetleaf.dev/specs/phase-1/4.5-database-and-cache/), the failover test's finding and the operator's decision "dns: A", 2026-12-27).
 
 ## What is here
 
 - `base/deployment.yaml`: the Deployment `coredns`, Talos 1.14's own with every field kept, and these changes:
-    - three replicas, spread by `topologySpreadConstraints` on `kubernetes.io/hostname` (`maxSkew: 1`, `ScheduleAnyway`);
+    - three replicas, never two on one node: required pod anti-affinity on `kubernetes.io/hostname` (the operator's decision "coredns separation: B", 2026-12-27). While a node is down, its replica stays `Pending` and two serve; when the node returns, the replica starts there by itself, so nothing needs rebalancing;
     - tolerations of `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` for 30 seconds instead of the default 300;
-    - a rolling update that starts a new pod before it stops an old one;
+    - a rolling update that replaces one pod at a time (`maxSurge: 0`, `maxUnavailable: 1`, the upstream add-on's strategy), since a fourth pod has no node to go to;
     - the restricted Pod Security profile, with `NET_BIND_SERVICE` for port 53;
-    - a CPU limit.
+    - no CPU limit, as [ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/) sets ("CPU limits are not required by default") and as the upstream add-on does, so DNS is never throttled; Checkov's CKV_K8S_11 is in the baseline for it.
 - `base/configmap.yaml`: the ConfigMap `coredns`, with Talos's CoreDNS configuration unchanged.
 - `base/service.yaml`: the Service `kube-dns` at `10.96.0.10`.
 - `base/rbac.yaml`: the ServiceAccount `coredns`, the ClusterRole and ClusterRoleBinding `system:coredns`.
@@ -24,7 +24,7 @@ Talos applies its CoreDNS objects at bootstrap and never changes them again on i
 
 So the hand-over follows the same procedure as Cilium's and Argo CD's (`russetleaf-infra`, `envs/onprem` README, "Handing Cilium, Argo CD and CoreDNS over to Argo CD"), in this order, which never leaves the cluster without DNS:
 
-1. A sync of the Application `coredns` applies this folder server-side; Argo CD runs it with `--force-conflicts`, so Argo CD's field manager takes every field whose value changes, and the Deployment rolls to three pods one new pod at a time.
+1. A sync of the Application `coredns` applies this folder server-side; Argo CD runs it with `--force-conflicts`, so Argo CD's field manager takes every field whose value changes, and the Deployment grows to three pods, one per node, replacing the old ones one at a time.
 2. `envs/onprem` turns Talos's CoreDNS off (`KubeCoreDNSConfig`, `enabled: false`) whenever `bootstrap_inline_manifests` is `false`. The running objects stay as they are.
 3. A `talosctl upgrade-k8s --dry-run` lists the six CoreDNS objects as `< Pruned`, and `tools/talos_handover.py` removes them from Talos's inventory and removes their `config.k8s.io/owning-inventory` annotation, so that no `upgrade-k8s` prunes them. A second dry run prunes nothing.
 

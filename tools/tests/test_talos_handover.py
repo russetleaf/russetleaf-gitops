@@ -43,6 +43,20 @@ class Plan(unittest.TestCase):
         self.assertEqual(th.resource('', 'Namespace', 'argocd'), 'Namespace/argocd')
         self.assertEqual(th.resource('apps', 'Deployment', 'x'), 'Deployment.apps/x')
 
+    def test_rbac_colon_key(self):
+        self.assertEqual(
+            th.parse_key('_system__coredns_rbac.authorization.k8s.io_ClusterRole'),
+            ('', 'system:coredns', 'rbac.authorization.k8s.io', 'ClusterRole'))
+        self.assertEqual(
+            th.parse_key('_system__coredns_rbac.authorization.k8s.io_ClusterRoleBinding'),
+            ('', 'system:coredns', 'rbac.authorization.k8s.io', 'ClusterRoleBinding'))
+
+    def test_namespaced_key(self):
+        self.assertEqual(th.parse_key('kube-system_coredns_apps_Deployment'),
+                         ('kube-system', 'coredns', 'apps', 'Deployment'))
+        self.assertEqual(th.parse_key('kube-system_kube-dns__Service'),
+                         ('kube-system', 'kube-dns', '', 'Service'))
+
     def test_rejects_unexpected_keys(self):
         with self.assertRaises(ValueError):
             th.parse_key('not-a-key')
