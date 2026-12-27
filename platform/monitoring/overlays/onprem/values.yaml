@@ -210,6 +210,12 @@ grafana:
     size: 1Gi
   deploymentStrategy:
     type: Recreate
+  # The chart's init-chown-data container runs as root with CHOWN and DAC_OVERRIDE,
+  # which the monitoring namespace's restricted Pod Security level refuses; it is not
+  # needed, since local-path creates each volume's directory with mode 0777, so Grafana
+  # (UID 472) can write to it.
+  initChownData:
+    enabled: false
   nodeSelector:
     role: main
   # No test pod (the chart's helm test).

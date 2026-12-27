@@ -11,7 +11,7 @@ Grafana keeps its organizations in its own database (SQLite) on the volume `moni
 
 ## Symptoms
 
-The organization switcher at the top of Grafana's menu shows only **Main Org.**; the audit-log runbooks' queries (Explore, organization **Security**, data source **Loki**) cannot be run.
+**Administration** > **General** > **Organizations** lists only **Main Org.**; the audit-log runbooks' queries (Explore, organization **Security**, data source **Loki**) cannot be run.
 
 ## Impact
 
@@ -28,7 +28,7 @@ The audit log cannot be searched in Grafana; it is still collected in Loki's ten
 
     **Expected:** the claim `Bound`; the pod `Running` on `rl-onprem-cp03`. A claim younger than Grafana's history (its `AGE`) means the volume was replaced.
 
-2. In Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (the admin account until step 4.7, then a member of the platform-admin group through Google): **Administration** > **General** > **Organizations**.
+2. In Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (through Cloudflare Access, with its Google login method or the one-time PIN, then the admin account until step 4.7; from step 4.7 on, a member of the platform-admin group through Google sign-in): **Administration** > **General** > **Organizations**.
 
     **Expected:** the list shows **Security**. If it does, the problem is elsewhere: check the data source in step 3 of the fixes.
 
@@ -41,18 +41,24 @@ The audit log cannot be searched in Grafana; it is still collected in Loki's ten
 
 Each fix is a **command** in Grafana's UI, low risk and reversible (the organization can be deleted again); record it in the incident thread.
 
-1. **Create the organization:** **Administration** > **General** > **Organizations** > **New org**; **Org. name** `Security`; **Create**.
-    **Expected:** Grafana opens the new organization's settings, named **Security**.
-2. **Switch to it:** the organization switcher at the top of the menu > **Security**.
-3. **Create the data source:** **Connections** > **Data sources** > **Add new data source** > **Loki**; then:
+1. **Create the organization:** **Administration** > **General** > **Organizations** > **+ New org**; enter the name `Security`; **Create**.
+
+    **Expected:** Grafana creates the organization and opens its **Default preferences** page; it may already have switched into **Security**.
+
+2. **Switch to it** (if Grafana has not already): the user icon in the top right corner > **Switch organization** > **Switch to** next to **Security**.
+
+    **Expected:** the top of the menu or the profile shows **Security** as the current organization.
+
+3. **Create the data source:** **Connections** > **Add new connection**; type `Loki` in the search bar; select **Loki**; **Add new data source** (upper right); then:
     - **Name** `Loki`;
     - **Connection** > **URL** `http://logging-loki.logging.svc:3100`;
-    - **HTTP headers** > **Add header**: **Header** `X-Scope-OrgID`, **Value** `security`;
+    - **Authentication** > **Custom HTTP headers**: **Header** `X-Scope-OrgID`, **Value** `security`;
     - **Save & test**.
 
-    **Expected:** "Data source successfully connected." Nothing refers to the data source's UID, so the one Grafana assigns is kept.
+    **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept.
 
 4. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last hour.
+
     **Expected:** audit events.
 
 ## Escalation
