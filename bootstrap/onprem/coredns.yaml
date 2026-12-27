@@ -1,0 +1,30 @@
+# CoreDNS, adopted from Talos (step 4.5 finding, decision dns A; platform/coredns/README.md).
+# At a fresh bootstrap Talos deploys CoreDNS, which Argo CD's repo server needs to reach
+# GitHub; this Application then takes the running objects over in place, and Talos's
+# own CoreDNS is turned off with the hand-over of Cilium and Argo CD
+# (russetleaf-infra envs/onprem, bootstrap_inline_manifests = false).
+#   - Manual sync, as for Cilium: a broken DNS change would stop Argo CD from fetching
+#     the commit that reverts it.
+#   - Server-side apply, which Argo CD runs with --force-conflicts, so the sync takes
+#     over the fields Talos's field manager (talos) applied.
+#   - No resources finalizer: deleting this Application leaves the cluster's DNS
+#     running rather than deleting it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: coredns
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/coredns/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

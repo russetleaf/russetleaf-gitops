@@ -1,0 +1,17 @@
+# CoreDNS, the cluster's DNS, managed by Argo CD instead of Talos (step 4.5 finding,
+# decision dns A; README.md). Every object keeps the name, labels and address Talos 1.14
+# gives it, so Argo CD adopts the running objects in place and pods keep resolving
+# through 10.96.0.10 throughout.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rbac.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+# The image by tag and digest; Renovate updates both. v1.14.7 is the version Talos
+# 1.14.8 pins (DefaultCoreDNSVersion in its pkg/machinery/constants).
+images:
+  - name: registry.k8s.io/coredns/coredns
+    newTag: v1.14.7@sha256:7efd3c635b03efd68c4e8398fc45f0d993d0e9ab016f72c1cefb0fd6d01aa286

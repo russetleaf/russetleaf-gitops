@@ -1,0 +1,37 @@
+# `platform/coredns`: the cluster's DNS
+
+CoreDNS answers every pod's DNS queries at `10.96.0.10`, the Service `kube-system/kube-dns`. Talos deploys it by default with two replicas and no PodDisruptionBudget, and both replicas can run on one node, so losing that node stops name resolution across the cluster. This folder runs it from Argo CD instead, with three replicas spread over the three nodes, a PodDisruptionBudget, and faster eviction from a node that stops answering (Phase 1 [step 4.5](https://docs.russetleaf.dev/specs/phase-1/4.5-database-and-cache/), the failover test's finding and the operator's decision "dns: A", 2026-12-27).
+
+## What is here
+
+- `base/deployment.yaml`: the Deployment `coredns`, Talos 1.14's own with every field kept, and these changes:
+    - three replicas, spread by `topologySpreadConstraints` on `kubernetes.io/hostname` (`maxSkew: 1`, `ScheduleAnyway`);
+    - tolerations of `node.kubernetes.io/not-ready` and `node.kubernetes.io/unreachable` for 30 seconds instead of the default 300;
+    - a rolling update that starts a new pod before it stops an old one;
+    - the restricted Pod Security profile, with `NET_BIND_SERVICE` for port 53;
+    - a CPU limit.
+- `base/configmap.yaml`: the ConfigMap `coredns`, with Talos's CoreDNS configuration unchanged.
+- `base/service.yaml`: the Service `kube-dns` at `10.96.0.10`.
+- `base/rbac.yaml`: the ServiceAccount `coredns`, the ClusterRole and ClusterRoleBinding `system:coredns`.
+- `base/pdb.yaml`: the PodDisruptionBudget `coredns`, `maxUnavailable: 1`.
+- `base/kustomization.yaml`: the image `registry.k8s.io/coredns/coredns`, by tag and digest, at the version Talos pins.
+
+The Application `coredns` (wave -5) syncs only by hand, like Cilium's: a broken DNS change would stop Argo CD's repo server from reaching GitHub to fetch the revert. It has no resources finalizer, so deleting the Application leaves CoreDNS running.
+
+## Taking CoreDNS over from Talos
+
+Talos applies its CoreDNS objects at bootstrap and never changes them again on its own: its manifest controller creates only the objects that are missing. `talosctl upgrade-k8s` is what re-applies them, by server-side apply with Talos's field manager `talos` and forced ownership, and prunes those it no longer renders. Sidero Labs' [Kubernetes upgrade guide](https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernetes) says that from Talos 1.13 every manifest is applied by server-side apply, that Talos "forces ownership of all fields it applies, even if they have a different field manager", and that when a service is deleted or disabled, "the resources associated with them" are pruned.
+
+So the hand-over follows the same procedure as Cilium's and Argo CD's (`russetleaf-infra`, `envs/onprem` README, "Handing Cilium and Argo CD over to Argo CD"):
+
+1. `envs/onprem` turns Talos's CoreDNS off (`KubeCoreDNSConfig`, `enabled: false`) whenever `bootstrap_inline_manifests` is `false`. The running objects stay as they are.
+2. A `talosctl upgrade-k8s --dry-run` lists the six CoreDNS objects as `< Pruned`, and `tools/talos_handover.py` removes them from Talos's inventory and removes their `config.k8s.io/owning-inventory` annotation.
+3. A sync of the Application `coredns` applies this folder server-side; Argo CD runs it with `--force-conflicts`, so Argo CD's field manager takes every field whose value changes.
+
+Every field Talos sets is also set here, so no field is left that only Talos's stale field manager claims: under server-side apply, a field another manager still owns is not removed when an applier drops it. To drop one of Talos's fields later, first remove the `talos` entry from the object's `managedFields`.
+
+At a fresh bootstrap the order is the other way round: Talos's CoreDNS serves DNS while Argo CD starts, the sync of `coredns` adopts it, and the hand-over of Cilium and Argo CD turns Talos's off.
+
+## Rolling back
+
+If new pods do not become ready, the rolling update stops with the old pods still serving, since `maxUnavailable` is 0. Undo it from the operator's terminal, without Argo CD or DNS: `kubectl -n kube-system rollout undo deployment/coredns`, then revert the change in Git and sync `coredns` once Argo CD can fetch again.
