@@ -3,9 +3,10 @@
 # pinned to the affected node. The toolkit needs hostPID, a privileged container and a
 # read-only hostPath of /var, which even the baseline Pod Security level forbids, so the
 # namespace enforces privileged; Kyverno admits only the toolkit image, by digest, through
-# its PolicyException (kyverno-exception/forensics-toolkit.yaml, moved into
+# its PolicyException (kyverno-exception/forensics-toolkit-host-access.yaml, moved into
 # platform/kyverno-policies once step 6.1 merges). Creating any pod here raises
-# KubeWorkloadCreatedOutsideArgoCD, which is intended: every use is recorded.
+# KubeWorkloadCreatedOutsideArgoCD (step 4.6), which is intended: every use is recorded.
+# For that reason this namespace is deployed only after both are live (application.yaml).
 apiVersion: v1
 kind: Namespace
 metadata:

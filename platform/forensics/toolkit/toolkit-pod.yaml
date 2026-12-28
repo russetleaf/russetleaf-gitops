@@ -9,9 +9,13 @@
 # into the container's network namespace and the host's mount namespace (runsc for gVisor
 # pods); /var from the host, read-only, for the container's writable layer and its
 # emptyDir volumes; and an emptyDir for the evidence, copied out with kubectl exec and tar
-# before the pod is deleted. No service account token, no host network, and no write to
-# the host. Kyverno admits it only with this image digest (the PolicyException
-# forensics-toolkit), and only platform-admin can create it (base/rbac.yaml).
+# before the pod is deleted. No service account token and no host network. The /var
+# mount is read-only, but the pod is not: a privileged container with hostPID is root on
+# the node, and the gVisor capture writes to the host on purpose (nsenter into the
+# host's mount namespace, a mkdir and runsc checkpoint under /var/lib/kubelet), which is
+# pending decision 7 of spec 7.13 (a departure from ADR 1045's read-only hostPath).
+# Kyverno admits it only with this image digest (the PolicyException
+# forensics-toolkit-host-access), and only platform-admin can create it (base/rbac.yaml).
 #
 # PENDING: the digest of the first rl-forensics release. Where the image is built is
 # decision 1 of spec 7.13; until its first signed release, the digest of zeros below means
@@ -61,8 +65,14 @@ spec:
       hostPath:
         path: /var
         type: Directory
-    # Core files of the WordPress processes are the largest part (one per process); the
-    # drill measures the real size and adjusts the limit.
+    # Core files of the WordPress processes and a gVisor checkpoint are the largest part.
+    # An emptyDir over its sizeLimit gets the pod evicted, and eviction deletes the
+    # emptyDir and the evidence in it ("If a Pod is using more ephemeral storage than you
+    # allow it to, the kubelet sets an eviction signal that triggers Pod eviction",
+    # Kubernetes, Ephemeral storage), so the runbook checks the free space on the node's
+    # /var and the size of what it is about to write before each large capture, and
+    # copies the evidence out after each container. The drill measures the real size and
+    # adjusts the limit.
     - name: evidence
       emptyDir:
         sizeLimit: 20Gi
