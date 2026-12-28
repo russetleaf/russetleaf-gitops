@@ -7,6 +7,15 @@ Two Applications install it, from the charts `gha-runner-scale-set-controller` a
 - `actions-runner-controller` (`bootstrap/onprem/actions-runner-controller.yaml`, wave 0): the controller, with `overlays/onprem/values.yaml`, in the namespace `actions-runner-controller`, and the runners' namespace `actions-runner-controller-runners` (`base/namespace.yaml`), where the chart makes the controller's Roles;
 - `actions-runner-controller-runners` (`bootstrap/onprem/actions-runner-controller-runners.yaml`, wave 5, after the `ClusterSecretStore` and every other Application, so nothing waits for it): the two scale sets, each a release of `gha-runner-scale-set` with `runners/overlays/onprem/values.yaml` and its own file, and `runners/base/`'s quota and `ExternalSecret`.
 
+## Names pending the operator
+
+The naming standard does not yet cover several names used here, and step 5.5's spec brings each rule to the operator in a decision brief before it goes into the standard. Until those answers, these names are provisional and may change:
+
+- the Helm release names `rl-onprem` and `rl-onprem-staging`, which differ from the standard's "**Helm releases:** the Application's name", because two releases share the Application `actions-runner-controller-runners`;
+- the runner group `rl-onprem`;
+- the node label value `role=runners`;
+- the second Application `actions-runner-controller-runners` from a subdirectory (`runners/`), and its namespace of the same name at the same Pod Security level as the first.
+
 ## What is here
 
 - `overlays/onprem/values.yaml`: the controller, named `actions-runner-controller` (its ServiceAccount too), watching only `actions-runner-controller-runners`, so the chart gives it Roles in the two namespaces rather than a ClusterRole; JSON logs; probes; the restricted Pod Security profile; Argo CD's tracking label left off the objects it creates.

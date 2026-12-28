@@ -1,4 +1,4 @@
-name: runner test
+name: runner-test
 
 # Step 5.5's test of the dispatch path (spec, Approach): started by hand from main, it
 # runs the workflow runner-test.yml in the private repository russetleaf-onprem-jobs,
@@ -9,7 +9,8 @@ name: runner test
 # The dispatch App russetleaf-dispatch (Actions: Read and write on
 # russetleaf-onprem-jobs only) signs in with the key in the dispatch environment, which
 # deploys only from main. Each token is minted by actions/create-github-app-token for
-# that repository with Actions write only, and revoked in its post step; an
+# that repository, Actions write for the dispatch and Actions read for the two
+# polling steps (which only read the run), and revoked in its post step; an
 # installation token lasts an hour, so the run is followed with a fresh token in each
 # of two polling steps of up to 50 minutes. workflow_dispatch, not
 # repository_dispatch, which would need Contents write (spec, Approach). The request
@@ -78,7 +79,7 @@ jobs:
           private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
           owner: russetleaf
           repositories: russetleaf-onprem-jobs
-          permission-actions: write
+          permission-actions: read
 
       - name: Follow the run (first 50 minutes)
         # Reads the run every 30 seconds until it completes or 50 minutes pass, and
@@ -120,7 +121,7 @@ jobs:
           private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
           owner: russetleaf
           repositories: russetleaf-onprem-jobs
-          permission-actions: write
+          permission-actions: read
 
       - name: Follow the run (next 50 minutes)
         if: steps.poll-1.outputs.conclusion == ''
