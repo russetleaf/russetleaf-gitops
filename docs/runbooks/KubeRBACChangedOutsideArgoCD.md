@@ -19,7 +19,7 @@ A possible privilege escalation or persistence: **SEV2**.
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in as the admin account: **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in through Dex as a member of `russetleaf-platform-admin@russetleaf.dev`, which alone reaches the organization **Security** (from step 4.7): **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
 
 1. **The change, with its body:**
 
@@ -32,7 +32,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Likely causes
 
-- A hand edit during debugging or a test (step 4.6's acceptance test edits a RoleBinding on purpose).
+- A hand edit during debugging or a test (step 4.6's acceptance test edits a RoleBinding on purpose, and step 4.7's elevation test a ClusterRole, as a member of `russetleaf-platform-admin@russetleaf.dev`).
 - An operator or chart that manages its own RBAC, not yet on the expected list.
 - An attacker granting themselves access.
 

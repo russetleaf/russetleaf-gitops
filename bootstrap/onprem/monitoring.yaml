@@ -44,6 +44,9 @@ spec:
       labels:
         pod-security.kubernetes.io/enforce: restricted
         pod-security.kubernetes.io/enforce-version: v1.36
+        # Grafana's Dex client secret (step 4.7) is an ExternalSecret here, synced by
+        # the dex Application in wave 2, since this Application runs before the store.
+        russetleaf.dev/external-secrets: "true"
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true

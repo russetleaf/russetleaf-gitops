@@ -101,6 +101,26 @@ configs:
   params:
     server.insecure: true
   cm:
+    # Sign-in through the platform's Dex at login.russetleaf.dev (step 4.7; russetleaf-docs
+    # spec 4.7, decisions 5A and 8A): Argo CD's bundled Dex is off (dex.enabled below)
+    # and so is the local admin. The UI is the public client argocd, with PKCE and no
+    # secret; the CLI the public client argocd-cli (loopback redirects only). Every
+    # request asks for the groups scope, which Dex needs to read the Workspace groups.
+    # On a fresh bootstrap, Argo CD syncs before Dex exists (wave 2); nobody can sign
+    # in to it until Dex runs, and its automated syncs need no sign-in.
+    url: https://deploy.russetleaf.dev
+    admin.enabled: "false"
+    oidc.config: |
+      name: Google
+      issuer: https://login.russetleaf.dev
+      clientID: argocd
+      cliClientID: argocd-cli
+      enablePKCEAuthentication: true
+      requestedScopes:
+        - openid
+        - profile
+        - email
+        - groups
     resource.customizations.health.argoproj.io_Application: |
       hs = {}
       hs.status = "Progressing"
@@ -114,6 +134,22 @@ configs:
         end
       end
       return hs
+  # Roles from the token's groups (spec 4.7, decision 5A): platform-admin is Argo CD's
+  # admin, operator reads and syncs, read-only reads. No default policy, so a user in
+  # none of the groups sees nothing (Dex refuses such a user before Argo CD does).
+  rbac:
+    policy.default: ""
+    scopes: "[groups]"
+    policy.csv: |
+      p, role:operator, applications, sync, */*, allow
+      g, role:operator, role:readonly
+      g, russetleaf-platform-admin@russetleaf.dev, role:admin
+      g, russetleaf-operator@russetleaf.dev, role:operator
+      g, russetleaf-read-only@russetleaf.dev, role:readonly
+
+# Argo CD's bundled Dex is not used: sign-in goes to the platform's Dex (step 4.7).
+dex:
+  enabled: false
 
 # Metrics Services for Prometheus (step 4.4), without ServiceMonitors, which live in
 # platform/monitoring: these values also render a fresh bootstrap, where the

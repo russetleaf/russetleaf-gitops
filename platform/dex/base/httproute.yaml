@@ -1,0 +1,21 @@
+# Dex at login.russetleaf.dev, through the tunnel and Cilium's Gateway. Cloudflare
+# Access stands in front for people, with public path overrides for the endpoints
+# the API server, Argo CD and Grafana call without a browser (discovery, keys, token,
+# userinfo), and cloudflared checks the Access token on every other path
+# (russetleaf-infra envs/onprem, cloudflare.tf; spec 4.7, decision 1A). The namespace
+# carries russetleaf.dev/gateway, so the route attaches from here.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: dex
+  namespace: dex
+spec:
+  parentRefs:
+    - name: ingress-public
+      namespace: ingress
+  hostnames:
+    - login.russetleaf.dev
+  rules:
+    - backendRefs:
+        - name: dex
+          port: 5556

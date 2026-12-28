@@ -153,6 +153,29 @@ data:
               description: An admission webhook can see or change every object it matches; only Argo CD and the components that inject their own CA bundles change them.
               runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAdmissionWebhookChanged.md
 
+          # The Talos-generated admin kubeconfig signs in as the user admin in the group
+          # system:masters (kubectl auth whoami, checked 2026-12-26). From step 4.7 it
+          # is kept only in Bitwarden and the break-glass kit, and every use of it is
+          # break-glass (the lost-access runbook in russetleaf-docs). Critical, so it
+          # reaches #rl-critical beside #rl-security (Alertmanager's security-critical
+          # route).
+          - alert: KubeBreakGlassAdminUsed
+            expr: |
+              sum by (user) (
+                count_over_time({job="kube-audit"}
+                  |= `"system:masters"`
+                  | json stage="stage", user="user.username"
+                  | stage != "RequestReceived" and user = "admin"
+                  [5m])
+              ) > 0
+            labels:
+              severity: critical
+              team: security
+            annotations:
+              summary: "The break-glass admin credential (user admin, group system:masters) was used"
+              description: The Talos-generated admin kubeconfig made a request to the API server. Expected only during a declared break-glass, acknowledged in the incident thread; otherwise treat it as a compromise of the credential.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeBreakGlassAdminUsed.md
+
           # The audit policy logs Secrets at the Metadata level, without their type, so
           # this watches the controller manager filling in a token: it updates a
           # Secret only when one of type kubernetes.io/service-account-token was
