@@ -55,9 +55,9 @@ hostUsers: null
 
 exporter:
   image:
-    # PENDING: the digest of quay.io/lusitaniae/apache-exporter:v1.1.3, read from the
-    # registry before the first sync.
-    digest: ""
+    # quay.io/lusitaniae/apache-exporter:v1.1.3, its multi-architecture index digest,
+    # read from the registry on 2026-12-28 (the chart's default is the same).
+    digest: sha256:c263c10192bed7dfaff8dcfc20fd219c8016e85b9dc0e6347a1686aab4174144
 
 httpRoute:
   hostnames:
