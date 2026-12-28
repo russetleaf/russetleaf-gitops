@@ -1,0 +1,409 @@
+name: staging-promotion
+
+# The promotion pipeline (step 5.7): a release the bump job (step 5.3) merged into
+# staging's references is tested on staging, and only a release that passes gets a pull
+# request to production, with the staging results in it.
+#
+# 1. run-staging-test: starts staging-test.yml in the private repository
+#    russetleaf-onprem-jobs (step 5.6), whose jobs alone run on the self-hosted runners
+#    (step 5.5), with the release's version and image digest; follows the run to its end;
+#    and on success keeps its results (the artifact staging-results, holding summary.md)
+#    as this run's artifact. The dispatch App russetleaf-dispatch signs in with the key
+#    in the dispatch environment, which deploys only from main; every token is minted for
+#    russetleaf-onprem-jobs with Actions write only (which includes reading its
+#    artifacts) and revoked in its post step, and a new one is minted before each
+#    polling step and for the download, since an installation token lasts an hour. The
+#    dispatch sets return_run_details, so GitHub returns the run's ID (200); a 204
+#    fails the job.
+# 2. promote-to-prod: on a pass, opens the pull request that moves production
+#    (apps/wordpress/overlays/onprem/values.yaml and bootstrap/onprem/wordpress.yaml) to
+#    the image and chart digests staging tested, through the App russetleaf-promotion,
+#    with the second key in the promotion environment (decision 3A), deploying only from
+#    main. Its commit is made through the GraphQL API with no author, so GitHub signs
+#    it. It labels the pull request schema-change when $wp_db_version differs between
+#    the image production runs and the candidate (read with crane, no Docker), and
+#    closes an older open promotion pull request. It never merges: the operator merges
+#    the first three promotions and every schema-change one (decision 2A).
+#
+# A failure in either job promotes nothing; the run's failure reaches #rl-deploys through
+# the GitHub app for Slack's subscription to this repository's workflow runs, and a
+# failure inside staging-test is posted to #rl-onprem-staging by that run.
+#
+# Triggered only by a push to main that changes staging's references (the dispatch
+# environment's trigger rules, step 5.5, decision 3A); staging-test dispatched by hand
+# in the private repository reports but never promotes. One run at a time, since
+# staging is one environment; a queued run waits rather than cancelling the one in
+# progress. Both jobs run on GitHub-hosted runners, so neither key reaches the
+# self-hosted runners.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/wordpress/overlays/onprem-staging/**
+      - bootstrap/onprem/wordpress-staging.yaml
+
+permissions: {}
+
+concurrency:
+  group: staging-promotion
+  cancel-in-progress: false
+
+env:
+  STAGING_VALUES: apps/wordpress/overlays/onprem-staging/values.yaml
+  STAGING_APPLICATION: bootstrap/onprem/wordpress-staging.yaml
+  PROD_VALUES: apps/wordpress/overlays/onprem/values.yaml
+  PROD_APPLICATION: bootstrap/onprem/wordpress.yaml
+  TARGET_REPO: russetleaf/russetleaf-onprem-jobs
+  TARGET_WORKFLOW: staging-test.yml
+  RESULTS_ARTIFACT: staging-results
+
+jobs:
+  run-staging-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    environment: dispatch
+    permissions: {}
+    outputs:
+      image: ${{ steps.refs.outputs.image }}
+      chart: ${{ steps.refs.outputs.chart }}
+      version: ${{ steps.refs.outputs.version }}
+      run_url: ${{ steps.dispatch.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv aqua:google/go-containerregistry
+          cache: false
+
+      - name: Read staging's references and the release's version
+        # The version is the image's own label (org.opencontainers.image.version, set by
+        # the release workflow), so it always names the digest staging runs.
+        id: refs
+        run: |
+          refs="$(uv run --no-project --with 'pyyaml==6.0.5' python3 tools/wordpress_promotion.py read \
+            --values "${STAGING_VALUES}" --application "${STAGING_APPLICATION}")"
+          image="$(jq -r .image <<<"${refs}")"
+          chart="$(jq -r .chart <<<"${refs}")"
+          version="$(crane config --platform linux/amd64 "${image}" \
+            | jq -r '.config.Labels["org.opencontainers.image.version"] // empty')"
+          if [[ ! "${version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The image ${image} has no release version label (found '${version}')"
+            exit 1
+          fi
+          {
+            echo "image=${image}"
+            echo "chart=${chart}"
+            echo "version=${version}"
+          } >>"${GITHUB_OUTPUT}"
+          echo "Staging runs ${version}: ${image}, chart ${chart}"
+
+      - name: Mint a token for the dispatch
+        id: token-dispatch
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: write
+
+      - name: Dispatch staging-test and record its run ID
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ steps.token-dispatch.outputs.token }}
+          IMAGE: ${{ steps.refs.outputs.image }}
+          VERSION: ${{ steps.refs.outputs.version }}
+        run: |
+          body="$(jq -n --arg version "${VERSION}" --arg digest "${IMAGE#*@}" \
+            '{ref: "main", inputs: {version: $version, digest: $digest}, return_run_details: true}')"
+          status="$(printf 'Authorization: Bearer %s\n' "${GH_TOKEN}" \
+            | curl -sS -o response.json -w '%{http_code}' -X POST \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+              --header @- --data "${body}" \
+              "https://api.github.com/repos/${TARGET_REPO}/actions/workflows/${TARGET_WORKFLOW}/dispatches")"
+          if [[ "${status}" != "200" ]]; then
+            echo "::error::The dispatch returned HTTP ${status}, not 200 with the run's ID"
+            exit 1
+          fi
+          run_id="$(jq -r '.workflow_run_id // empty' response.json)"
+          if [[ ! "${run_id}" =~ ^[0-9]+$ ]]; then
+            echo "::error::The dispatch returned no workflow_run_id"
+            exit 1
+          fi
+          {
+            echo "run_id=${run_id}"
+            echo "run_url=https://github.com/${TARGET_REPO}/actions/runs/${run_id}"
+          } >>"${GITHUB_OUTPUT}"
+          echo "Dispatched staging-test run ${run_id} for ${VERSION}"
+
+      - name: Mint a token for the first polling step
+        id: token-poll-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: write
+
+      - name: Follow the run (first 50 minutes)
+        # Reads the run every 30 seconds until it completes or 50 minutes pass; an
+        # unfinished run leaves the output empty for the second polling step. Any
+        # conclusion but success fails the job, so nothing is promoted.
+        id: poll-1
+        env:
+          GH_TOKEN: ${{ steps.token-poll-1.outputs.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: &follow |
+          deadline=$((SECONDS + 3000))
+          conclusion=""
+          while ((SECONDS < deadline)); do
+            run="$(printf 'Authorization: Bearer %s\n' "${GH_TOKEN}" \
+              | curl -sS --fail -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' --header @- \
+                "https://api.github.com/repos/${TARGET_REPO}/actions/runs/${RUN_ID}")"
+            if [[ "$(jq -r '.status' <<<"${run}")" == "completed" ]]; then
+              conclusion="$(jq -r '.conclusion' <<<"${run}")"
+              break
+            fi
+            sleep 30
+          done
+          echo "conclusion=${conclusion}" >>"${GITHUB_OUTPUT}"
+          if [[ -n "${conclusion}" ]]; then
+            echo "staging-test run ${RUN_ID} finished: ${conclusion}"
+            if [[ "${conclusion}" != "success" ]]; then
+              echo "::error::staging-test failed (${conclusion}): nothing is promoted; #rl-onprem-staging has the failing stage"
+              exit 1
+            fi
+          elif [[ "${FAIL_IF_UNFINISHED:-false}" == "true" ]]; then
+            echo "::error::staging-test run ${RUN_ID} did not finish in time: nothing is promoted"
+            exit 1
+          fi
+
+      - name: Mint a token for the second polling step
+        id: token-poll-2
+        if: steps.poll-1.outputs.conclusion == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: write
+
+      - name: Follow the run (next 50 minutes)
+        if: steps.poll-1.outputs.conclusion == ''
+        env:
+          GH_TOKEN: ${{ steps.token-poll-2.outputs.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+          FAIL_IF_UNFINISHED: "true"
+        run: *follow
+
+      - name: Mint a token for the results
+        id: token-results
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: write
+
+      - name: Download the staging results
+        # The artifact staging-results of the private run, whose page readers of the
+        # public pull request cannot open; only its summary.md is kept, at most 60,000
+        # characters, since a pull request's body is limited to 65,536.
+        env:
+          GH_TOKEN: ${{ steps.token-results.outputs.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: |
+          api() {
+            printf 'Authorization: Bearer %s\n' "${GH_TOKEN}" \
+              | curl -sS --fail -L -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' --header @- "$@"
+          }
+          artifact="$(api "https://api.github.com/repos/${TARGET_REPO}/actions/runs/${RUN_ID}/artifacts?name=${RESULTS_ARTIFACT}" \
+            | jq -r '.artifacts[0].id // empty')"
+          mkdir -p results
+          if [[ -z "${artifact}" ]]; then
+            echo "::warning::staging-test run ${RUN_ID} has no artifact ${RESULTS_ARTIFACT}"
+            echo "_staging-test passed but attached no results._" >results/summary.md
+          else
+            api -o results.zip "https://api.github.com/repos/${TARGET_REPO}/actions/artifacts/${artifact}/zip"
+            unzip -p results.zip summary.md | head -c 60000 >results/summary.md
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-results
+          path: results/summary.md
+          retention-days: 30
+
+  promote-to-prod:
+    needs: run-staging-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: promotion
+    permissions: {}
+    env:
+      IMAGE: ${{ needs.run-staging-test.outputs.image }}
+      CHART: ${{ needs.run-staging-test.outputs.chart }}
+      VERSION: ${{ needs.run-staging-test.outputs.version }}
+      STAGING_RUN: ${{ needs.run-staging-test.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv aqua:google/go-containerregistry
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staging-results
+          path: results
+
+      - name: Start from main as it is now
+        # main may have moved during the staging run; the production files are read and
+        # changed on its newest commit (fetched, never checked out by ref), while the
+        # digests come from what staging tested.
+        id: main
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          git switch --detach FETCH_HEAD
+          echo "sha=$(git rev-parse HEAD)" >>"${GITHUB_OUTPUT}"
+
+      - name: Compare $wp_db_version between production and the candidate
+        # Against the image production runs now, not the previous release, so a release
+        # skipped on the way cannot hide a schema change.
+        id: schema
+        run: |
+          db_version() {
+            crane export --platform linux/amd64 "$1" - \
+              | tar -xOf - --wildcards '*usr/src/wordpress/wp-includes/version.php' \
+              | sed -nE 's/^\$wp_db_version = ([0-9]+);.*/\1/p'
+          }
+          prod="$(uv run --no-project --with 'pyyaml==6.0.5' python3 tools/wordpress_promotion.py read \
+            --values "${PROD_VALUES}" --application "${PROD_APPLICATION}")"
+          prod_image="$(jq -r .image <<<"${prod}")"
+          old="$(db_version "${prod_image}")"
+          new="$(db_version "${IMAGE}")"
+          if [[ ! "${old}" =~ ^[0-9]+$ || ! "${new}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not read \$wp_db_version (production '${old}', candidate '${new}')"
+            exit 1
+          fi
+          {
+            echo "old_image=${prod_image}"
+            echo "old_chart=$(jq -r .chart <<<"${prod}")"
+            echo "old=${old}"
+            echo "new=${new}"
+            echo "changed=$([[ "${old}" != "${new}" ]] && echo true || echo false)"
+          } >>"${GITHUB_OUTPUT}"
+          echo "\$wp_db_version: production ${old}, candidate ${new}"
+
+      - name: Move production's references to the tested digests
+        id: bump
+        run: |
+          result="$(uv run --no-project --with 'pyyaml==6.0.5' python3 tools/wordpress_promotion.py bump \
+            --image "${IMAGE}" --chart "${CHART}" \
+            --to-values "${PROD_VALUES}" --to-application "${PROD_APPLICATION}")"
+          echo "result=${result}" >>"${GITHUB_OUTPUT}"
+          if [[ "${result}" == "unchanged" ]]; then
+            echo "Production already runs ${VERSION}: no pull request"
+          fi
+
+      - name: Write the pull request's body
+        if: steps.bump.outputs.result == 'bumped'
+        env:
+          OLD_IMAGE: ${{ steps.schema.outputs.old_image }}
+          OLD_CHART: ${{ steps.schema.outputs.old_chart }}
+          SCHEMA_CHANGED: ${{ steps.schema.outputs.changed }}
+          OLD_DB: ${{ steps.schema.outputs.old }}
+          NEW_DB: ${{ steps.schema.outputs.new }}
+        run: |
+          schema=()
+          if [[ "${SCHEMA_CHANGED}" == "true" ]]; then
+            schema=(--schema-change "${OLD_DB}" "${NEW_DB}")
+          fi
+          uv run --no-project --with 'pyyaml==6.0.5' python3 tools/wordpress_promotion.py body \
+            --version "${VERSION}" --image "${IMAGE}" --chart "${CHART}" \
+            --old-image "${OLD_IMAGE}" --old-chart "${OLD_CHART}" \
+            --staging-run "${STAGING_RUN}" --results results/summary.md "${schema[@]}" >"${RUNNER_TEMP}/body.md"
+
+      - name: Mint a token for the pull request
+        if: steps.bump.outputs.result == 'bumped'
+        id: token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-gitops
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Commit through the API and open the pull request
+        # The branch follows the naming standard's rule for the promotion bot,
+        # promote/<image>-<version>; staging's bump pull request used the same name and
+        # its branch was deleted when it merged, so an existing branch means a
+        # promotion of this version is already open and the job stops.
+        if: steps.bump.outputs.result == 'bumped'
+        id: pr
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          MAIN_SHA: ${{ steps.main.outputs.sha }}
+          SCHEMA_CHANGED: ${{ steps.schema.outputs.changed }}
+        run: |
+          repo="${GITHUB_REPOSITORY}"
+          branch="promote/wordpress-${VERSION}"
+          if gh api "repos/${repo}/branches/${branch}" --silent 2>/dev/null; then
+            echo "::error::The branch ${branch} already exists: a promotion of ${VERSION} is already open"
+            exit 1
+          fi
+          gh api "repos/${repo}/git/refs" -f ref="refs/heads/${branch}" -f sha="${MAIN_SHA}" --silent
+          jq -n --arg repo "${repo}" --arg branch "${branch}" --arg head "${MAIN_SHA}" \
+            --arg headline "Promote russetleaf-wordpress ${VERSION} to production" \
+            --arg values "${PROD_VALUES}" --arg app "${PROD_APPLICATION}" \
+            --rawfile values_text "${PROD_VALUES}" --rawfile app_text "${PROD_APPLICATION}" '{
+              query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+              variables: {input: {
+                branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+                expectedHeadOid: $head,
+                message: {headline: $headline},
+                fileChanges: {additions: [
+                  {path: $values, contents: ($values_text | @base64)},
+                  {path: $app, contents: ($app_text | @base64)}
+                ]}
+              }}
+            }' >"${RUNNER_TEMP}/commit.json"
+          gh api graphql --input "${RUNNER_TEMP}/commit.json" --jq .data.createCommitOnBranch.commit.oid
+          url="$(gh pr create --repo "${repo}" --base main --head "${branch}" \
+            --title "Promote russetleaf-wordpress ${VERSION} to production" \
+            --body-file "${RUNNER_TEMP}/body.md")"
+          number="${url##*/}"
+          echo "number=${number}" >>"${GITHUB_OUTPUT}"
+          echo "Opened ${url}"
+          if [[ "${SCHEMA_CHANGED}" == "true" ]]; then
+            gh api "repos/${repo}/issues/${number}/labels" -f 'labels[]=schema-change' --silent
+            echo "Labeled ${url} schema-change"
+          fi
+
+      - name: Close older promotion pull requests
+        if: steps.bump.outputs.result == 'bumped'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          gh pr list --repo "${GITHUB_REPOSITORY}" --state open --base main \
+            --author 'app/russetleaf-promotion' --json number,title \
+            --jq '.[] | select(.title | endswith(" to production")) | .number' \
+            | while read -r older; do
+              [[ "${older}" == "${NUMBER}" ]] && continue
+              gh pr close "${older}" --repo "${GITHUB_REPOSITORY}" --delete-branch \
+                --comment "Superseded by #${NUMBER}, which promotes ${VERSION}."
+              echo "Closed #${older}, superseded by #${NUMBER}"
+            done
