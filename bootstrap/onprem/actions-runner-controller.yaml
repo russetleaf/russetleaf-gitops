@@ -1,0 +1,43 @@
+# ARC's controller (step 5.5, ADR 1030): the chart gha-runner-scale-set-controller with
+# its values here, and the runners' namespace, in which the chart makes the controller's
+# Roles. The scale sets are the Application actions-runner-controller-runners (wave 5).
+# The namespace enforces the restricted Pod Security profile, which the controller and
+# the listener pods it creates meet. Server-side sync, since ARC's CRDs are larger than
+# client-side apply allows.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: actions-runner-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: ghcr.io/actions/actions-runner-controller-charts
+      chart: gha-runner-scale-set-controller
+      targetRevision: 0.15.1
+      helm:
+        releaseName: actions-runner-controller
+        valueFiles:
+          - $values/platform/actions-runner-controller/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/actions-runner-controller/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: actions-runner-controller
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

@@ -1,0 +1,13 @@
+# The runners' namespace (step 5.5), apart from the controller's, as GitHub's ARC
+# documentation advises, at the restricted Pod Security level, which the runner pods
+# meet (no container mode, decision 2A). Created with the controller, whose Roles in it
+# the chart makes, before the scale sets' Application syncs. It opts in to the
+# ClusterSecretStore external-secrets-aws for the GitHub App's key.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: actions-runner-controller-runners
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/external-secrets: "true"

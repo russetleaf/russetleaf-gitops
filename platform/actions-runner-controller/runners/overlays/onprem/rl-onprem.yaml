@@ -1,0 +1,4 @@
+# The general scale set (step 5.5, decision 6A): runs-on: rl-onprem. No cluster role
+# and no tokens: its pods keep the chart's ServiceAccount without permissions, and no
+# token is mounted (values.yaml).
+runnerScaleSetName: rl-onprem

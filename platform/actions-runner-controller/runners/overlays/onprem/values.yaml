@@ -1,0 +1,92 @@
+# The values both runner scale sets share (step 5.5, decisions 2A and 6A), from the
+# chart gha-runner-scale-set. Each scale set adds its own file beside this one, with its
+# name, which is the workflows' runs-on value.
+#
+# The scale sets register with the organization, in the runner group rl-onprem, which
+# GitHub limits to the private repository russetleaf-onprem-jobs (GitHub organization
+# guide), so no public repository can send a job to them. They sign in as the GitHub
+# App russetleaf-runners (Self-hosted runners: Read and write at the organization, no
+# Administration), whose ID, installation ID and key are the Secret
+# actions-runner-controller-github-app, synced by External Secrets from Secrets Manager.
+githubConfigUrl: https://github.com/russetleaf
+githubConfigSecret: actions-runner-controller-github-app
+runnerGroup: rl-onprem
+
+# One runner at most per scale set, none idle; the ResourceQuota in the namespace keeps
+# one runner at a time across both, so a second job waits (ADR 1026).
+minRunners: 0
+maxRunners: 1
+
+# Argo CD renders the chart with helm template, which cannot look the controller up in
+# the cluster, so the controller's ServiceAccount is named here.
+controllerServiceAccount:
+  namespace: actions-runner-controller
+  name: actions-runner-controller
+
+# The listener pod, which the controller creates in its own namespace (restricted): the
+# chart's container name "listener" merges these settings into it.
+listenerTemplate:
+  spec:
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: listener
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 128Mi
+
+# The runner pod: no container mode (decision 2A), so jobs run their commands in the
+# runner container itself, unprivileged, at the restricted level; no Docker, no
+# container steps. It runs as the image's user runner (UID 1001), without privilege
+# escalation, so the image's sudo does not work, which no planned job needs. No
+# ServiceAccount token. Pinned to rl-onprem-cp02 by its label role=runners (Talos's
+# KubeNodeConfig, russetleaf-infra envs/onprem). The tools a job needs come from the
+# repository's .mise.toml through jdx/mise-action, not from a custom image.
+#
+# CPU: a limit of 1.5 cores (ADR 1026), so with the quota's one runner at a time the
+# node's other cores stay for etcd, the kubelet and the system. A memory limit of 2 GiB
+# of the node's 8 GB (ADR 1020's memory budget).
+template:
+  spec:
+    automountServiceAccountToken: false
+    nodeSelector:
+      role: runners
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1001
+      runAsGroup: 1001
+      seccompProfile:
+        type: RuntimeDefault
+    containers:
+      - name: runner
+        # renovate: datasource=docker depName=ghcr.io/actions/actions-runner
+        image: ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
+        command: ["/home/runner/run.sh"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+              - ALL
+          runAsNonRoot: true
+          runAsUser: 1001
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: 1500m
+            memory: 2Gi

@@ -1,0 +1,47 @@
+# ARC's controller (gha-runner-scale-set-controller) on rl-onprem (step 5.5). It runs
+# in the namespace actions-runner-controller, which enforces the restricted Pod Security
+# profile, and creates each scale set's listener pod there too. It watches only the
+# runners' namespace, so the chart gives it Roles in the two namespaces instead of a
+# ClusterRole over every namespace. The names are fixed (fullnameOverride), so the
+# scale sets' controllerServiceAccount and the audit alert's expected identities name
+# the ServiceAccount actions-runner-controller. The image carries its digest in the tag;
+# Renovate moves it with the chart's version.
+fullnameOverride: actions-runner-controller
+
+image:
+  repository: ghcr.io/actions/gha-runner-scale-set-controller
+  tag: 0.15.1@sha256:4b51a20db717b194e2f3fa96cfe2ddcb21602811f79053c75fd1a383517b9f90
+
+flags:
+  logLevel: info
+  # JSON, so Alloy's pipeline in Loki can parse the fields (step 4.6)
+  logFormat: json
+  watchSingleNamespace: actions-runner-controller-runners
+  # Argo CD's tracking label is not copied onto the objects the controller creates
+  # (listeners, runner sets, runner pods), so Argo CD does not show them as its own
+  # and prune them (ARC's issue 3533, which the chart's values cite).
+  excludeLabelPropagationPrefixes:
+    - argocd.argoproj.io/instance
+  healthProbeBindAddress: ":8081"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+
+# Requests and a memory limit, and no CPU limit (ADR 1026)
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # ARC's controller and runner scale set charts (OCI, step 5.5).
+    - ghcr.io/actions/actions-runner-controller-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,11 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # ARC's controller and its runners, in a namespace of their own (step 5.5).
+    - server: https://kubernetes.default.svc
+      namespace: actions-runner-controller
+    - server: https://kubernetes.default.svc
+      namespace: actions-runner-controller-runners
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

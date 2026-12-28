@@ -1,0 +1,6 @@
+# The scale sets' objects on rl-onprem. The Helm value files beside this file are read
+# by the Application actions-runner-controller-runners, not by Kustomize.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
