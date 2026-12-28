@@ -6,7 +6,7 @@
 - **Related decisions:** [ADR 1016, rollback strategy](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1016-rollback-strategy/), [ADR 1063, change management](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/)
 
 > [!WARNING]
-> Draft, not yet checked by the verifier and not yet rehearsed. Step 5.7 wrote the WordPress promotion's paths, including the schema-change path; step 7.8 completes the runbook (the summarizer from Phase 2, the other cases) and rehearses it monthly in staging.
+> Draft, not yet rehearsed. The first pass of the verifier (2026-12-28) is applied; the parts it changed (the read-only check, Checks step 3, the revert's click path) need one more check by the verifier before the runbook is handed over. Step 5.7 wrote the WordPress promotion's paths, including the schema-change path; step 7.8 completes the runbook (the summarizer from Phase 2, the other cases) and rehearses it monthly in staging.
 
 ## Summary
 
@@ -23,7 +23,16 @@ The site is down or degraded for every visitor (SEV1 when down, SEV2 when degrad
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, and `gh` signed in.
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, and `gh` signed in. Every block sets what it needs itself, since a logged block runs in a child shell.
+
+First, a read-only check of the cluster and the GitHub sign-in the steps act on:
+
+```bash
+kubectl config current-context
+gh auth status 2>&1 | grep -E 'Logged in to github.com'
+```
+
+Expected: `admin@rl-onprem`, then `✓ Logged in to github.com account …`. Another context means the kubeconfig points elsewhere: stop and switch to `admin@rl-onprem` first.
 
 1. Which digest production runs, and the Application's state:
 
@@ -48,7 +57,12 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n wordpress logs job/wordpress-update-db
     ```
 
-    Expected: "No database upgrade to do" (no schema change applied), or WP-CLI's "WordPress database upgraded successfully from db version <old> to <new>." (applied).
+    Expected: the Job's dry-run report first, `Performing a dry run, with no database modification.`, then one of:
+
+    - `Success: WordPress database already at latest db version <n>.` and `No database upgrade to do`: no schema change applied;
+    - `Success: WordPress database will be upgraded from db version <old> to <new>.`, then WP-CLI's `Success: WordPress database upgraded successfully from db version <old> to <new>.`: applied.
+
+    The wording is WP-CLI's (`Core_Command.php` in `wp-cli/core-command`) and the Job's own (`chart/templates/update-db-job.yaml` in `russetleaf-wordpress`). `WordPress is not installed yet: no database upgrade to do` appears only on a site never installed, never in production.
 
 ## Likely causes
 
@@ -60,8 +74,8 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 **Revert the promotion (no schema change applied).** Risk: low. Reversible: yes. A Git change.
 
-1. On GitHub, open the merged promotion pull request, select **Revert**, then **Create pull request** on the page GitHub opens, and fill in its **Change** section as an emergency change, linking the incident thread.
-2. Wait for the required checks (`verify-references` passes, since the previous digests were verified when they were promoted), then merge it.
+1. On `https://github.com/russetleaf/russetleaf-gitops`, under the repository name select **Pull requests**, then **Closed**, and open the promotion pull request from Checks step 2 (its number is on that step's last line). Near the bottom of the pull request, select **Revert**. GitHub's [reverting a pull request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/reverting-a-pull-request): "Near the bottom of the pull request, click Revert", and "If the Revert option isn't displayed, you need to ask the repository administrator for write permissions". GitHub then opens the page for a new pull request from a branch `revert-<number>-…`; its button is not named on that page of GitHub's documentation: it is the green **Create pull request** button under the title and body fields. Before selecting it, fill in the body's **Change** section as an emergency change, linking the incident thread.
+2. Wait for the required checks (`verify-references` passes, since the previous digests were verified when they were promoted); then, at the bottom of the pull request's **Conversation** tab, select **Squash and merge**, then **Confirm squash and merge** (the repository allows squash merging only).
 3. Argo CD syncs: the PreSync backup first, then the previous image and chart. Check with the commands of Checks step 1 that the image's digest is the previous one and the Application is `Synced` and `Healthy`.
 
 **Fix forward (schema change applied, site partly working).** Risk: medium. Reversible: yes. A change in `russetleaf-wordpress`.

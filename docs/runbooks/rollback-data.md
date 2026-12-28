@@ -6,7 +6,7 @@
 - **Related decisions:** [ADR 1016, rollback strategy](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1016-rollback-strategy/), [ADR 1043, database encryption](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1043-database-encryption/)
 
 > [!WARNING]
-> Draft, not yet checked by the verifier and not yet rehearsed. Step 5.7 wrote the section "Restore before a promotion"; step 7.8 completes the runbook (data loss and corruption in general, RDS and S3 restores, re-applying the current passwords) and rehearses it with the monthly restore test.
+> Draft, not yet rehearsed. The first pass of the verifier (2026-12-28) is applied; the blocks it changed (the read-only check, Checks step 2, Fixes steps 3 to 5) need one more check by the verifier before the runbook is handed over. Step 5.7 wrote the section "Restore before a promotion"; step 7.8 completes the runbook (data loss and corruption in general, RDS and S3 restores, re-applying the current passwords) and rehearses it with the monthly restore test.
 
 ## Summary
 
@@ -23,7 +23,17 @@ Everything written to the database after the dump restored is lost: comments, ed
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, `gh` signed in, and an AWS session for the profile `rl-onprem-readonly` (`aws sts get-caller-identity --profile rl-onprem-readonly` answers; otherwise sign in as in `platform/mariadb/README.md`, "Signing in to AWS"). The values the Fixes need are kept in files under `/dev/shm/rl-rollback/`, never copied by hand.
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, `gh` signed in, and an AWS session for the profile `rl-onprem-readonly` (`aws sts get-caller-identity --profile rl-onprem-readonly` answers; otherwise sign in as in `platform/mariadb/README.md`, "Signing in to AWS"). The values the Fixes need are kept in files under `/dev/shm/rl-rollback/`, never copied by hand; every block reads them again itself, since a logged block runs in a child shell.
+
+First, a read-only check of the cluster and the AWS session the steps act on:
+
+```bash
+kubectl config current-context
+aws sts get-caller-identity --profile rl-onprem-readonly --query Arn --output text
+gh auth status 2>&1 | grep -E 'Logged in to github.com'
+```
+
+Expected: `admin@rl-onprem`; an ARN containing `AWSReservedSSO_` and the permission set's name, with the account ID masked in anything recorded; and `✓ Logged in to github.com account …`. Another context means the kubeconfig points elsewhere: stop and switch to `admin@rl-onprem` first. An error from `aws` means the session has expired: sign in as in `platform/mariadb/README.md`, "Signing in to AWS", and run this block again.
 
 1. The start of the sync that applied the promotion (UTC), found from the merge commit of the newest merged pull request titled `Promote russetleaf-wordpress <version> to production` (sorted by its merge time, since `gh pr list --search` does not guarantee the order of its results) and the Application's sync history, which lists each sync with the revisions it deployed (a later revert or self-heal does not change the entry):
 
@@ -42,15 +52,23 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 2. The PreSync dump of that sync: the earliest dump in the bucket taken at or after the sync started, written to the file the restore reads:
 
     ```bash
-    started="$(cat /dev/shm/rl-rollback/sync-started)"
-    aws s3 ls --profile rl-onprem-readonly "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" \
-      | awk '{print $4}' \
-      | awk -v s="${started}" '/^backup\./ {t = $0; sub(/^backup\./, "", t); sub(/\.sql.*$/, "", t); if (t >= s) print t}' \
-      | sort | head -n 1 > /dev/shm/rl-rollback/target
-    echo "Sync started ${started}; PreSync dump $(cat /dev/shm/rl-rollback/target)"
+    for _ in 1; do
+      rm -f /dev/shm/rl-rollback/target
+      started="$(cat /dev/shm/rl-rollback/sync-started 2>/dev/null)"
+      [ -n "${started}" ] || { echo "sync start: NONE, run step 1 again; nothing chosen"; break; }
+      t="$(aws s3 ls --profile rl-onprem-readonly "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" \
+        | awk '{print $4}' \
+        | awk -v s="${started}" '/^backup\./ {t = $0; sub(/^backup\./, "", t); sub(/\.sql.*$/, "", t); if (t >= s) print t}' \
+        | sort | head -n 1)"
+      [ -n "${t}" ] || { echo "Sync started ${started}; PreSync dump: NONE, stop and escalate"; break; }
+      gap=$(($(date -u -d "${t}" +%s) - $(date -u -d "${started}" +%s)))
+      [ "${gap}" -le 900 ] || { echo "Sync started ${started}; first dump after it ${t}, ${gap} s later: not the PreSync dump, stop and escalate"; break; }
+      printf '%s\n' "${t}" >/dev/shm/rl-rollback/target
+      echo "Sync started ${started}; PreSync dump ${t} (${gap} s later)"
+    done
     ```
 
-    Expected: a dump time seconds to a few minutes after the start, such as `Sync started 2027-01-12T15:04:05Z; PreSync dump 2027-01-12T15:04:21Z`. An empty dump time, or one more than 15 minutes after the start, means the PreSync dump is missing: stop and escalate, since the restore would take another dump.
+    Expected: a dump time seconds to a few minutes after the start, such as `Sync started 2027-01-12T15:04:05Z; PreSync dump 2027-01-12T15:04:21Z (16 s later)`, and the file `/dev/shm/rl-rollback/target` written. The block writes nothing and stops on `sync start: NONE` (step 1 found no sync, or the file is gone after a reboot), on `PreSync dump: NONE`, or when the first dump after the start is more than 15 minutes (900 seconds) later, since the restore would then take another dump.
 
 ## Likely causes
 
@@ -128,8 +146,23 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
           key: secret-access-key
         tls:
           enabled: true
+      podSecurityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        runAsNonRoot: true
     EOF
     ```
+
+    The security contexts are those of `apps/wordpress/base/backup-presync.yaml`: the namespace enforces the restricted Pod Security profile (`platform/mariadb/base/namespace.yaml`), and MariaDB Operator builds the restore Job's contexts from the `Restore`'s own spec (`buildPodSecurityContextWithUserGroup(restore.Spec.PodSecurityContext, …)` in `pkg/builder/batch_builder.go`), so without them the Job's pods are refused and step 4 only times out.
 
     Expected: `Restoring the dump of` with the time from Checks step 2, `externalsecret.external-secrets.io/mariadb-restore-s3 created`, `condition met`, and `restore.k8s.mariadb.com/wordpress-rollback created`. An empty time after `of` means `/dev/shm/rl-rollback/target` is missing (a reboot since the Checks): run Checks steps 1 and 2 again first.
 
@@ -138,11 +171,11 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     ```bash
     kubectl -n wordpress wait restore/wordpress-rollback --for=condition=Complete --timeout=30m
     kubectl -n wordpress get restore wordpress-rollback -o jsonpath='{.status.conditions[?(@.type=="Complete")].reason}{"\n"}'
-    kubectl -n wordpress logs job/wordpress-rollback | grep -i backup | head -5
-    grep -q . /dev/shm/rl-rollback/target && kubectl -n wordpress logs job/wordpress-rollback | grep -c "backup.$(cat /dev/shm/rl-rollback/target).sql"
+    kubectl -n wordpress logs job/wordpress-rollback --all-containers | grep -i backup | head -5
+    grep -q . /dev/shm/rl-rollback/target && kubectl -n wordpress logs job/wordpress-rollback --all-containers | grep -c "backup.$(cat /dev/shm/rl-rollback/target).sql"
     ```
 
-    Expected: `condition met`, the reason `JobComplete`, log lines naming the dump, and a count of at least `1`: the dump restored is `backup.<target>.sql.gz`, the PreSync dump from Checks step 2. A count of `0` means another dump was restored: stop and escalate before step 5.
+    Expected: `condition met` (which `--for=condition=Complete` also prints when the Job failed, so the reason on the next line decides), the reason `JobComplete`, log lines naming the dump (the restore container prints `💾 Restoring backup:` and the dump's path), and a count of at least `1`: the dump restored is `backup.<target>.sql.gz`, the PreSync dump from Checks step 2. A count of `0` means another dump was restored: stop and escalate before step 5.
 
 5. Clear WordPress's object cache, which still holds rows from the replaced state, and check the database version matches the code again:
 
@@ -151,7 +184,7 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     kubectl -n wordpress exec deploy/wordpress -c wordpress -- wp core update-db --dry-run
     ```
 
-    Expected: `Success: The cache was flushed.` and `WordPress database already at latest db version <n>.`
+    Expected: `Success: The cache was flushed.`, then `Performing a dry run, with no database modification.` and `Success: WordPress database already at latest db version <n>.` (WP-CLI's `Core_Command.php`). `Success: WordPress database will be upgraded from db version …` instead means the restored database is older than the code: stop and escalate rather than run the upgrade.
 
 6. Delete the objects of the restore and the values kept for it:
 
