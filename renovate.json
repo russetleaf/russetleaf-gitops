@@ -6,6 +6,21 @@
   "customManagers": [
     {
       "customType": "regex",
+      "description": "The CRDs catalog commit kubeconform reads custom resources' schemas from, in the manifests CI job and the README (datreeio/CRDs-catalog pinned to a commit, as gitops_values_ref is in russetleaf-infra; improvement I1-22). A new commit is merged once the manifests job passes with it.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/",
+        "/^README\\.md$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/datreeio/CRDs-catalog/(?<currentDigest>[0-9a-f]{40})/"
+      ],
+      "currentValueTemplate": "main",
+      "depNameTemplate": "datreeio/CRDs-catalog",
+      "packageNameTemplate": "https://github.com/datreeio/CRDs-catalog",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
       "description": "Images inside ConfigMaps, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
       "managerFilePatterns": [
         "/^platform/.+\\.ya?ml$/"
