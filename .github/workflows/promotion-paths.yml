@@ -5,15 +5,17 @@
 # and a commit by the App is allowed only in a pull request it opened. The rules are in
 # tools/promotion_paths.py.
 #
-# The tool runs from the pull request's base commit (main), never from its head, so a
-# pull request cannot change the check it is held to; the App has no Workflows
+# The tool runs from the pull request's base commit, never from its head, so a pull
+# request into main cannot change the check it is held to; the App has no Workflows
 # permission, so it cannot change this file either. The check is required in
 # russetleaf-gitops' ruleset (russetleaf-infra/envs/github/rulesets.tf), bound to the
 # GitHub Actions app, so no other app can post a result that counts. It runs on every
 # pull request into main (and refuses any other base), and passes at once for one the App
 # neither opened nor committed to. It does not stop a verified commit by another account
-# pushed onto someone else's pull request, or a merge of any pull request whose checks
-# pass: both are pending the operator's decision (spec 5.3).
+# pushed onto someone else's pull request, a merge of any pull request whose checks
+# pass, or a pull request opened against a branch the App made (where the tool runs from
+# that branch's code) whose base is then changed to main and merged before the edited
+# run is queued: all three are pending the operator's decision (spec 5.3).
 
 name: promotion-paths
 

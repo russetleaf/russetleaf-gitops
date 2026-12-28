@@ -21,7 +21,8 @@ On every pull request:
   - its base must be `main`. The workflow also runs on `edited`, so a pull request opened
     against another branch and then moved onto `main` is checked again against `main`
     (GitHub: "By default, a workflow only runs when a pull_request event's activity type
-    is opened, synchronize, or reopened");
+    is opened, synchronize, or reopened"). This refusal holds only when this file runs
+    from `main`'s code: see the gap below;
   - every commit must be verified by GitHub (the operator signs every commit; Renovate
     and the App commit through GitHub's API, which GitHub signs; a commit pushed with
     the App's token and a made-up author is not verified);
@@ -32,12 +33,17 @@ What this does not stop (pending the operator's decision on what a leaked promot
 may do, and whether to narrow the App's permissions or add a merge-time control): a key
 holder can push a verified commit authored and signed by another GitHub account they
 control onto someone else's pull request (Renovate's, or the operator's), which the two
-commit rules do not catch; and the App's Contents write lets it merge any open pull
-request whose required checks pass.
+commit rules do not catch; the App's Contents write lets it merge any open pull
+request whose required checks pass; and a pull request opened first against a branch
+the App made runs this file from that branch, which the App can rewrite (this file is
+outside .github/workflows), so it passes, and when its base is then changed to `main`
+that pass, attached to the head commit, stands until GitHub queues the `edited` run, so
+a script that changes the base and merges at once may merge in that gap (whether
+GitHub's merge endpoint accepts it is untested).
 
 The workflow (.github/workflows/promotion-paths.yml) runs this file from the pull
 request's base commit, never from its head, and the App has no Workflows permission, so
-the App cannot change the check it is held to.
+the App cannot change the check it is held to while the base is `main`.
 
 Usage: tools/promotion_paths.py --repo OWNER/REPO --pr NUMBER (GH_TOKEN in the
 environment: contents and pull requests read)
