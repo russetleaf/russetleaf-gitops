@@ -16,14 +16,24 @@ Each must stay a `sha256:` digest. The files are compared twice, line by line (o
 those lines may differ) and as parsed YAML (with duplicate keys refused), against the
 merge base, which is what GitHub's squash merge applies.
 
-The App could also push a commit to someone else's pull request (Renovate's, which
-auto-merges patch updates, or the operator's after a review). So, on every pull request:
+On every pull request:
 
+  - its base must be `main`. The workflow also runs on `edited`, so a pull request opened
+    against another branch and then moved onto `main` is checked again against `main`
+    (GitHub: "By default, a workflow only runs when a pull_request event's activity type
+    is opened, synchronize, or reopened");
   - every commit must be verified by GitHub (the operator signs every commit; Renovate
     and the App commit through GitHub's API, which GitHub signs; a commit pushed with
     the App's token and a made-up author is not verified);
   - a commit authored or committed by the App is allowed only in a pull request the App
     opened.
+
+What this does not stop (pending the operator's decision on what a leaked promotion key
+may do, and whether to narrow the App's permissions or add a merge-time control): a key
+holder can push a verified commit authored and signed by another GitHub account they
+control onto someone else's pull request (Renovate's, or the operator's), which the two
+commit rules do not catch; and the App's Contents write lets it merge any open pull
+request whose required checks pass.
 
 The workflow (.github/workflows/promotion-paths.yml) runs this file from the pull
 request's base commit, never from its head, and the App has no Workflows permission, so
@@ -172,13 +182,17 @@ def yaml_problems(path, before, after):
     return problems
 
 
-def check(pr_author, commits, files, contents):
+def check(pr_author, commits, files, contents, base_ref='main'):
     """Every problem with the pull request; an empty list passes.
 
     contents: {path: (text at the merge base, text at the head)} for the changed files
-    the App may change.
+    the App may change. base_ref: the pull request's base branch.
     """
-    problems = commit_problems(pr_author, commits)
+    problems = []
+    if base_ref != 'main':
+        problems.append(f'the pull request\'s base is {base_ref!r}, not main '
+                        '(this check passes only pull requests into main)')
+    problems += commit_problems(pr_author, commits)
     if pr_author != BOT:
         return problems
     problems += file_problems(files)
@@ -232,7 +246,7 @@ def main(argv=None):
                 quoted = urllib.parse.quote(path)
                 contents[path] = (_get(f'{repo}/contents/{quoted}?ref={base}', raw=True),
                                   _get(f'{repo}/contents/{quoted}?ref={pr["head"]["sha"]}', raw=True))
-    problems = check(author, commits, files, contents)
+    problems = check(author, commits, files, contents, pr['base']['ref'])
     for problem in problems:
         print(f'::error::{problem}')
     scope = 'the App\'s promotion' if author == BOT else f'opened by {author}'

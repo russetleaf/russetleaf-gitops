@@ -10,12 +10,19 @@
 # permission, so it cannot change this file either. The check is required in
 # russetleaf-gitops' ruleset (russetleaf-infra/envs/github/rulesets.tf), bound to the
 # GitHub Actions app, so no other app can post a result that counts. It runs on every
-# pull request, and passes at once for one the App neither opened nor committed to.
+# pull request into main (and refuses any other base), and passes at once for one the App
+# neither opened nor committed to. It does not stop a verified commit by another account
+# pushed onto someone else's pull request, or a merge of any pull request whose checks
+# pass: both are pending the operator's decision (spec 5.3).
 
 name: promotion-paths
 
 on:
   pull_request:
+    # edited too: moving a pull request onto main is an edited event, and GitHub runs
+    # only on opened, synchronize and reopened by default, so without it a check passed
+    # against another base would stand once the base is changed to main.
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read

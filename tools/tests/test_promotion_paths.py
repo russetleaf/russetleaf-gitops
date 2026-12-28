@@ -123,5 +123,26 @@ class Commits(unittest.TestCase):
         self.assertEqual(pp.check('operator', [commit(), commit(author=None)], files('platform/x.yaml'), {}), [])
 
 
+class TheBase(unittest.TestCase):
+    def test_a_promotion_into_another_branch_fails(self):
+        problems = pp.check(pp.BOT, [BOT_COMMIT], files(pp.VALUES, pp.APPLICATION), GOOD_CONTENTS,
+                            base_ref='foo')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('not main', problems[0])
+
+    def test_any_pull_request_into_another_branch_fails(self):
+        self.assertTrue(pp.check('operator', [commit()], [], {}, base_ref='release'))
+
+    def test_main_is_the_default_base(self):
+        self.assertEqual(pp.check(pp.BOT, [BOT_COMMIT], files(pp.VALUES, pp.APPLICATION), GOOD_CONTENTS), [])
+
+
+class TheWorkflow(unittest.TestCase):
+    def test_it_runs_again_when_the_base_changes(self):
+        workflow = pp.load((ROOT / '.github/workflows/promotion-paths.yml').read_text())
+        trigger = workflow.get('on', workflow.get(True))
+        self.assertIn('edited', trigger['pull_request']['types'])
+
+
 if __name__ == '__main__':
     unittest.main()
