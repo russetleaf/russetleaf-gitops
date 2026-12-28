@@ -37,7 +37,8 @@ spec:
     key: password
   require:
     ssl: true
-  # Raised from the default of 10: PHP-FPM workers each hold a connection.
+  # Raised from the default of 10: each of Apache's prefork workers holds a connection;
+  # the chart keeps workers x (replicas + the update's surge) + its two Jobs below 50.
   maxUserConnections: 50
   cleanupPolicy: Skip
 ---

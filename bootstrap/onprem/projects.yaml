@@ -116,9 +116,15 @@ spec:
   description: The applications. No cluster-wide objects but their namespaces.
   sourceRepos:
     - https://github.com/russetleaf/russetleaf-gitops.git
+    # The WordPress chart, published by russetleaf-wordpress (steps 5.1 and 5.2).
+    - oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
   destinations:
     - server: https://kubernetes.default.svc
       namespace: smoke-test
+    # WordPress, beside its database and cache, whose namespace the mariadb Application
+    # owns (step 4.5, decision 3).
+    - server: https://kubernetes.default.svc
+      namespace: wordpress
   clusterResourceWhitelist:
     - group: ""
       kind: Namespace
