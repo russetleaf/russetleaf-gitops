@@ -57,7 +57,7 @@ Expected: `Successfully logged into Start URL: https://russetleaf.awsapps.com/st
 
 ## Before the first sync
 
-**The bucket's name.** `base/backup.yaml`, `tests/restore-test.yaml`, this README and the `MariaDBBackupTooOld` runbook name the bucket `rl-onprem-db-backups-9qod2kqx`, whose suffix OpenTofu generated in `russetleaf-infra/envs/onprem`. Signed in as in "Signing in to AWS", check it against the account, changing nothing:
+**The bucket's name.** `base/backup.yaml`, `apps/wordpress/base/backup-presync.yaml` (step 5.7's backup before every rollout), `tests/restore-test.yaml`, this README and the `MariaDBBackupTooOld` runbook name the bucket `rl-onprem-db-backups-9qod2kqx`, whose suffix OpenTofu generated in `russetleaf-infra/envs/onprem`. Signed in as in "Signing in to AWS", check it against the account, changing nothing:
 
 ```bash
 aws s3api list-buckets --profile rl-onprem-readonly \
@@ -65,7 +65,7 @@ aws s3api list-buckets --profile rl-onprem-readonly \
 grep -n 'rl-onprem-db-backups-' platform/mariadb/base/backup.yaml
 ```
 
-Expected: exactly `rl-onprem-db-backups-9qod2kqx`, the name `backup.yaml` holds. A rebuild from scratch generates a new suffix: if the name differs, change it in `base/backup.yaml`, `tests/restore-test.yaml`, this README and [`docs/runbooks/MariaDBBackupTooOld.md`](../../docs/runbooks/MariaDBBackupTooOld.md) (`vim` each), by a pull request, before the sync.
+Expected: exactly `rl-onprem-db-backups-9qod2kqx`, the name `backup.yaml` holds. A rebuild from scratch generates a new suffix: if the name differs, change it in `base/backup.yaml`, [`apps/wordpress/base/backup-presync.yaml`](../../apps/wordpress/base/backup-presync.yaml), `tests/restore-test.yaml`, this README and [`docs/runbooks/MariaDBBackupTooOld.md`](../../docs/runbooks/MariaDBBackupTooOld.md) (`vim` each), by a pull request, before the sync.
 
 **The store.** External Secrets' AWS store must be valid before `mariadb` syncs, since its backup key comes from it:
 

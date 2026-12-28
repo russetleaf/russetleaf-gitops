@@ -1,0 +1,72 @@
+# The backup before every rollout (step 5.7, decision 1A): a one-off logical dump of the
+# wordpress database, taken by an Argo CD PreSync hook of the Application wordpress, so
+# every sync (a promotion, a configuration change, a self-heal) starts from a backup
+# seconds old, plugins' own tables included. WordPress advises a backup "before an
+# upgrade"; Argo CD runs a PreSync hook "prior to the application of the manifests", and
+# if it fails "the whole sync process will stop and will be marked as failed", so a
+# failed backup leaves production on its running version.
+#
+# - One-off: no schedule, so MariaDB Operator runs it once (a Job of the same name).
+# - Replaced on each sync (BeforeHookCreation, Argo CD's default, written out): deleting
+#   the Backup deletes its Job, but never its dump in S3.
+# - Healthy only once its Complete condition has the reason JobComplete: a failed run
+#   also sets Complete (True, reason JobFailed), which Argo CD's bundled check would
+#   report healthy. The custom health check for k8s.mariadb.com/Backup is in Argo CD's
+#   values (platform/argocd/overlays/onprem/values.yaml).
+# - The same bucket, prefix, key, TLS and settings as wordpress-6h
+#   (platform/mariadb/base/backup.yaml), so the restore runbooks and staging's
+#   bootstrapFrom, which take the latest dump in that location, find it, and the
+#   bucket's 30-day lifecycle rule expires it with the six-hourly dumps; maxRetention is
+#   wordpress-6h's 60 days, longer than the rule keeps any dump, so the operator's own
+#   cleanup never deletes one. A change to wordpress-6h's storage is made here too.
+# - Production only: a staging overlay that reuses apps/wordpress/base leaves this file
+#   out (step 5.6), since staging's database is restored from these dumps and must never
+#   write to this location.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  name: wordpress-presync
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  mariaDbRef:
+    name: mariadb
+  compression: gzip
+  maxRetention: 1440h
+  databases:
+    - wordpress
+  storage:
+    s3:
+      bucket: rl-onprem-db-backups-9qod2kqx
+      prefix: mariadb
+      endpoint: s3.us-east-1.amazonaws.com
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: mariadb-backup-s3
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: mariadb-backup-s3
+        key: secret-access-key
+      tls:
+        enabled: true
+  backoffLimit: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true
