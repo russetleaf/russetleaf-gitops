@@ -80,7 +80,7 @@ Not applicable: this runbook restores, whatever the cause; [`rollback-applicatio
 
 Risk: high: data written since the dump is lost. Reversible: no, except by another restore from a newer dump. Commands, recorded in the incident thread.
 
-1. Revert the promotion first ([`rollback-applications.md`](rollback-applications.md)) and wait until Argo CD has synced the revert, so the older code is in place; merge no other change to `russetleaf-gitops` until step 7 is done.
+1. Revert the promotion first ([`rollback-applications.md`](rollback-applications.md); a hand-off copies that runbook's revert steps in rather than pointing to them) and wait until Argo CD has synced the revert, so the older code is in place; merge no other change to `russetleaf-gitops` until step 7 is done.
 2. Turn off automatic sync, first for the root Application, whose self-heal would otherwise put the Application `wordpress`'s policy back from Git, then for `wordpress`, so no sync (a self-heal, a retry) runs during the restore and takes a `wordpress-presync` dump of the state being replaced:
 
     ```bash
@@ -95,7 +95,10 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
 3. Create the Secret of the restore key and the `Restore`, aimed at the PreSync dump's own time from Checks step 2, so `GetBackupTargetFile` takes that dump. The `Restore`'s name is proposed, pending a naming rule:
 
     ```bash
-    target="$(cat /dev/shm/rl-rollback/target)"
+    target="$(cat /dev/shm/rl-rollback/target 2>/dev/null)"
+    if [ -z "${target}" ]; then
+      echo "target: NONE, nothing applied"
+    else
     echo "Restoring the dump of ${target}"
     kubectl apply -f - <<EOF
     apiVersion: external-secrets.io/v1
@@ -121,8 +124,8 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
             key: rl/onprem/wordpress/db-restore-access-key
             property: secret_access_key
     EOF
-    kubectl -n wordpress wait externalsecret/mariadb-restore-s3 --for=condition=Ready --timeout=2m
-    kubectl apply -f - <<EOF
+    kubectl -n wordpress wait externalsecret/mariadb-restore-s3 --for=condition=Ready --timeout=2m \
+      && kubectl apply -f - <<EOF
     apiVersion: k8s.mariadb.com/v1alpha1
     kind: Restore
     metadata:
@@ -160,11 +163,14 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
             - ALL
         runAsNonRoot: true
     EOF
+    fi
     ```
+
+    The block's two heredocs end with a bare `EOF` at the start of a line, so the body of the `else` branch is not indented; when the block is copied inside the logged wrapper, the wrapper's closing brace goes on a line of its own after `fi`, never on the `EOF` line, which would break the heredoc.
 
     The security contexts are those of `apps/wordpress/base/backup-presync.yaml`: the namespace enforces the restricted Pod Security profile (`platform/mariadb/base/namespace.yaml`), and MariaDB Operator builds the restore Job's contexts from the `Restore`'s own spec (`buildPodSecurityContextWithUserGroup(restore.Spec.PodSecurityContext, …)` in `pkg/builder/batch_builder.go`), so without them the Job's pods are refused and step 4 only times out.
 
-    Expected: `Restoring the dump of` with the time from Checks step 2, `externalsecret.external-secrets.io/mariadb-restore-s3 created`, `condition met`, and `restore.k8s.mariadb.com/wordpress-rollback created`. An empty time after `of` means `/dev/shm/rl-rollback/target` is missing (a reboot since the Checks): run Checks steps 1 and 2 again first.
+    Expected: `Restoring the dump of` with the time from Checks step 2, `externalsecret.external-secrets.io/mariadb-restore-s3 created`, `condition met`, and `restore.k8s.mariadb.com/wordpress-rollback created`. `target: NONE, nothing applied` means `/dev/shm/rl-rollback/target` is missing or empty (a reboot since the Checks, or Checks step 2 stopped): nothing was created; run Checks steps 1 and 2 again, then this step. If the ExternalSecret's wait fails, the `Restore` is not created either: read the ExternalSecret's status (`kubectl -n wordpress describe externalsecret mariadb-restore-s3`) and escalate.
 
 4. Wait for the restore, and read which dump it took:
 
@@ -172,10 +178,14 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     kubectl -n wordpress wait restore/wordpress-rollback --for=condition=Complete --timeout=30m
     kubectl -n wordpress get restore wordpress-rollback -o jsonpath='{.status.conditions[?(@.type=="Complete")].reason}{"\n"}'
     kubectl -n wordpress logs job/wordpress-rollback --all-containers | grep -i backup | head -5
-    grep -q . /dev/shm/rl-rollback/target && kubectl -n wordpress logs job/wordpress-rollback --all-containers | grep -c "backup.$(cat /dev/shm/rl-rollback/target).sql"
+    if grep -q . /dev/shm/rl-rollback/target 2>/dev/null; then
+      kubectl -n wordpress logs job/wordpress-rollback --all-containers | grep -c "backup.$(cat /dev/shm/rl-rollback/target).sql"
+    else
+      echo "target: NONE, dump not compared"
+    fi
     ```
 
-    Expected: `condition met` (which `--for=condition=Complete` also prints when the Job failed, so the reason on the next line decides), the reason `JobComplete`, log lines naming the dump (the restore container prints `💾 Restoring backup:` and the dump's path), and a count of at least `1`: the dump restored is `backup.<target>.sql.gz`, the PreSync dump from Checks step 2. A count of `0` means another dump was restored: stop and escalate before step 5.
+    Expected: `condition met` (which `--for=condition=Complete` also prints when the Job failed, so the reason on the next line decides), the reason `JobComplete`, log lines naming the dump (the restore container prints `💾 Restoring backup:` and the dump's path), and a count of at least `1`: the dump restored is `backup.<target>.sql.gz`, the PreSync dump from Checks step 2. A count of `0` means another dump was restored: stop and escalate before step 5. `target: NONE, dump not compared` means `/dev/shm/rl-rollback/target` is gone (a reboot since step 3): read the dump's path from the log lines above and compare it with the time recorded in the incident thread before step 5.
 
 5. Clear WordPress's object cache, which still holds rows from the replaced state, and check the database version matches the code again:
 
