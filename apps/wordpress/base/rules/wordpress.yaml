@@ -1,0 +1,52 @@
+# WordPress's alerts (step 5.2; the Phase 1 design's WordPress monitoring), from the
+# metrics must-use plugin on port 9118 and the apache_exporter sidecar on 9117, both
+# scraped by the ServiceMonitor wordpress. Unit tests in tests/wordpress.yaml. The site's
+# availability is SiteDown's (platform/monitoring/base/rules/starter.yaml), on the
+# blackbox probe site, and WordPressPHPFatalErrors is a Loki rule with step 4.6's rules.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: wordpress
+spec:
+  groups:
+    - name: wordpress
+      rules:
+        # Every pod reports the same site-wide count. The CronJob runs every 5 minutes,
+        # so events fall due between its runs; only a count above zero for 15 minutes on
+        # end, three missed runs, is a backlog.
+        - alert: WordPressCronBacklog
+          expr: |
+            max by (namespace) (
+              min_over_time(wordpress_cron_overdue_events{namespace="wordpress"}[15m])
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: WP-Cron events in {{ $labels.namespace }} have been overdue for 20 minutes
+            description: Scheduled events (publishing, cleanups, the export file cleanup) are not running; the CronJob wordpress-cron is failing or not scheduled.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressCronBacklog.md
+        # Valkey's keyspace hits over hits and misses since its last start; low right
+        # after a restart (every rotation), so it must stay low for an hour.
+        - alert: WordPressObjectCacheHitRatioLow
+          expr: |
+            max by (namespace) (wordpress_object_cache_hit_ratio{namespace="wordpress"}) < 0.8
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: The object cache's hit ratio in {{ $labels.namespace }} is below 80%
+            description: WordPress finds less than 80% of what it asks Valkey for, for an hour; pages query the database more and slow down.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressObjectCacheHitRatioLow.md
+        # 8 busy workers is 80% of APACHE_MAX_REQUEST_WORKERS (10, in
+        # apps/wordpress/overlays/onprem/values.yaml); change both together.
+        - alert: WordPressApacheWorkersSaturated
+          expr: |
+            max by (namespace, pod) (apache_workers{namespace="wordpress", state="busy"}) >= 8
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} has used 8 or more of its 10 Apache workers for 10 minutes"
+            description: Requests are queuing for a worker; pages slow down, then time out at the gateway.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressApacheWorkersSaturated.md
