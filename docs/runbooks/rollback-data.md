@@ -166,7 +166,7 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     fi
     ```
 
-    The block's two heredocs end with a bare `EOF` at the start of a line, so the body of the `else` branch is not indented; when the block is copied inside the logged wrapper, the wrapper's closing brace goes on a line of its own after `fi`, never on the `EOF` line, which would break the heredoc.
+    The block's two here-documents (`<<EOF`) end with a bare `EOF` at the start of a line, so the body of the `else` branch is not indented; when the block is copied inside the logged wrapper, the wrapper's closing brace goes on a line of its own after `fi`, never on the `EOF` line, which would break the here-document.
 
     The security contexts are those of `apps/wordpress/base/backup-presync.yaml`: the namespace enforces the restricted Pod Security profile (`platform/mariadb/base/namespace.yaml`), and MariaDB Operator builds the restore Job's contexts from the `Restore`'s own spec (`buildPodSecurityContextWithUserGroup(restore.Spec.PodSecurityContext, …)` in `pkg/builder/batch_builder.go`), so without them the Job's pods are refused and step 4 only times out.
 
