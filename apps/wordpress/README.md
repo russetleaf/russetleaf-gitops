@@ -17,13 +17,17 @@ The chart makes the rest: the Deployment `wordpress` with the `apache_exporter` 
 On every sync, Argo CD applies the Application in this order:
 
 1. **Wave -1:** the ExternalSecrets, the ServiceAccount and the network policy. Argo CD counts an ExternalSecret healthy only once its `Ready` condition is `True`, so the next wave starts once the Secrets exist.
-2. **Wave 0:** the Deployment, the Service, the CronJob, the PodDisruptionBudget, the ServiceMonitor, and the Job `wordpress-install`, an Argo CD `Sync` hook. On an empty database the Job runs `wp core install --quiet --skip-email`, so the generated administrator password is printed nowhere; on an installed site it does nothing. The pods' readiness check, `/readyz`, fails until WordPress is installed, so the Deployment is healthy only once the Job has installed the site.
+2. **Wave 0:** the Deployment, the Service, the CronJob, the PodDisruptionBudget, the ServiceMonitor, and the Job `wordpress-install`, an Argo CD `Sync` hook. On an empty database the Job runs `wp core install --quiet --skip-email`, so the generated administrator password is printed nowhere; on an installed site it skips the install. On every sync it then sets the permalink structure `/%postname%/` with `wp rewrite structure`, only when it differs (step 8.9's posts are at `https://russetleaf.dev/<slug>/`). The pods' readiness check, `/readyz`, fails until WordPress is installed, so the Deployment is healthy only once the Job has installed the site.
 3. **Wave 1:** the HTTPRoute `wordpress` for russetleaf.dev and www.russetleaf.dev, created only once wave 0 is healthy and the Job has completed. A failed install stops the sync before the route exists, and the image refuses `/wp-admin/install.php` (`403`) in any case.
+
+## Taking over russetleaf.dev from `smoke`
+
+The test Application `smoke` (step 4.3, `bootstrap/onprem/smoke.yaml`) stays in this change: its HTTPRoute `smoke-test/smoke` serves the same hostnames on the same Gateway, with the same match (none given, so every path). The Gateway API's precedence rules (`HTTPRouteRule.Matches` in `apis/v1/httproute_types.go`) settle such a tie across Routes by "The oldest Route based on creation timestamp", then "The Route appearing first in alphabetical order by `{namespace}/{name}`", so `smoke`, created first, keeps answering russetleaf.dev while both exist, and WordPress is checked through its Service from inside the cluster until then. A follow-up pull request removes `smoke`, its namespace `smoke-test` and the `apps` project's destination for it once WordPress passes its checks; `wordpress` is then the only Route for the hostnames. Rolling that back restores `smoke` from Git, but `wordpress`, then the older Route, keeps the hostnames until its own route is removed or WordPress's Application is rolled back too. That Cilium applies the timestamp rule is checked on the first sync.
 
 ## Before the first sync
 
 - The Secrets Manager entries `rl/onprem/wordpress/media-access-key` and `rl/onprem/wordpress/ses-smtp`, from `russetleaf-infra/envs/onprem` (step 5.2's OpenTofu part).
-- The chart's digest in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`), from the first release's notes in `russetleaf-wordpress`; both are placeholders of zeros until then. The `apache_exporter` image's digest (`exporter.image.digest`) is read from the registry and set at the same time.
+- The chart's digest in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`), from the first release's notes in `russetleaf-wordpress`; both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
 - The Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator.
 
 ## Rotation

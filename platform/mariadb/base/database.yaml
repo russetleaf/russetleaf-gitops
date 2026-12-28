@@ -37,8 +37,11 @@ spec:
     key: password
   require:
     ssl: true
-  # Raised from the default of 10: each of Apache's prefork workers holds a connection;
-  # the chart keeps workers x (replicas + the update's surge) + its two Jobs below 50.
+  # Raised from the default of 10: each of Apache's prefork workers holds a connection,
+  # and the chart (10 workers a pod) keeps every pod that can run at once, plus the cron
+  # and first-run Jobs, below 50:
+  #   the rolling update, 2 replicas + a surge of 1:          10 x 3 + 2 = 32
+  #   Argo Rollouts at setWeight 100, 2 stable + 2 canary:    10 x 4 + 2 = 42 (step 6.2)
   maxUserConnections: 50
   cleanupPolicy: Skip
 ---
