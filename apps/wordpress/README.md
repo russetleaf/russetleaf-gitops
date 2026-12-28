@@ -27,8 +27,14 @@ The test Application `smoke` (step 4.3, `bootstrap/onprem/smoke.yaml`) stays in 
 ## Before the first sync
 
 - The Secrets Manager entries `rl/onprem/wordpress/media-access-key` and `rl/onprem/wordpress/ses-smtp`, from `russetleaf-infra/envs/onprem` (step 5.2's OpenTofu part).
-- The chart's digest in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`), from the first release's notes in `russetleaf-wordpress`; both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
+- The chart's digest in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`), from the first release's notes in `russetleaf-wordpress`; both are placeholders of zeros until then, and the first promotion pull request ([below](#promotion)) sets them. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
 - The Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator.
+
+## Promotion
+
+Each release of `russetleaf-wordpress` opens a pull request here (Phase 1 [step 5.3](https://docs.russetleaf.dev/specs/phase-1/5.3-image-promotion/)), titled `Promote russetleaf-wordpress <version>`, from a branch `promote/wordpress-<version>`. The GitHub App `russetleaf-promotion` opens it, and it changes two lines: the image's digest (`image.digest` in `overlays/onprem/values.yaml`) and the chart's digest (`targetRevision` of the chart's source in `bootstrap/onprem/wordpress.yaml`). Its body is a normal change's **Change** section, with the release notes, both digests and their transparency-log entries. The operator merges it once the required checks pass, and Argo CD's `on-sync-succeeded` notification reports the sync in `#rl-deploys`; a bad release is undone by reverting the merge.
+
+The required check `promotion-paths` (`.github/workflows/promotion-paths.yml`, its rules in `tools/promotion_paths.py`) fails a pull request opened by the App that changes anything but those two digests, any pull request with a commit GitHub has not verified, and any pull request with a commit by the App that the App did not open. Renovate does not update the image or the chart (`renovate.json`).
 
 ## Rotation
 

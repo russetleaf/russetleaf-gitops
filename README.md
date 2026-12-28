@@ -11,6 +11,7 @@ The project's documentation, plans and architecture decisions are published at [
 - `apps/<component>/`: the applications, laid out the same way.
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
 - `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/promotion_paths.py`: the required check `promotion-paths`, which limits the `russetleaf-promotion` App's pull requests to the WordPress image and chart digests ([`apps/wordpress/README.md`](apps/wordpress/README.md#promotion)).
 
 To check a change locally, render it and run the same checks as CI:
 
