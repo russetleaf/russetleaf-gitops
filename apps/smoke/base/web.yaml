@@ -1,0 +1,97 @@
+# A static page at russetleaf.dev until WordPress replaces it (step 5.2), proving the
+# path from Cloudflare through the tunnel and the Gateway (step 4.3). nginx's
+# unprivileged image, started without its entrypoint scripts, which would write to its
+# read-only configuration; /tmp holds its pid file and caches. It runs as a high UID
+# rather than the image's 101; its files are readable by any user.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smoke-page
+  namespace: smoke-test
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="en">
+    <head><meta charset="utf-8"><title>russetleaf.dev</title></head>
+    <body><h1>russetleaf.dev</h1><p>Served from rl-onprem through the Cloudflare Tunnel.</p></body>
+    </html>
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smoke
+  namespace: smoke-test
+  labels:
+    app.kubernetes.io/name: smoke
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: smoke
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: smoke
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10101
+        runAsGroup: 10101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged
+          imagePullPolicy: IfNotPresent
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: page
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: page
+          configMap:
+            name: smoke-page
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smoke
+  namespace: smoke-test
+spec:
+  selector:
+    app.kubernetes.io/name: smoke
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
