@@ -7,7 +7,8 @@
  * staging:
  *
  *   - the home page and the newest published posts load (200) through the Gateway with
- *     staging's real host and Cloudflare's forwarded protocol, as visitors reach it;
+ *     staging's real host, as visitors reach it (no X-Forwarded-Proto: the gateway
+ *     replaces it, and the image always counts the site as HTTPS, step 5.2's decision 9B);
  *   - an upload goes to the staging bucket, and its deletion removes it;
  *   - `wp core verify-checksums` passes;
  *   - `wp plugin verify-checksums --all` passes for the plugins from WordPress's
@@ -74,8 +75,7 @@ function rl_smoke_get( string $path, array $headers = array() ) {
 		array(
 			'headers'     => array_merge(
 				array(
-					'Host'              => RL_SMOKE_HOST,
-					'X-Forwarded-Proto' => 'https',
+					'Host' => RL_SMOKE_HOST,
 				),
 				$headers
 			),

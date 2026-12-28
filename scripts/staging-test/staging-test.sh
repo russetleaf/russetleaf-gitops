@@ -527,7 +527,7 @@ function cmd_soak() {
     round=$((round + 1))
     for path in / /feed/ /wp-json/; do
       code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
-        -H 'Host: staging.russetleaf.dev' -H 'X-Forwarded-Proto: https' \
+        -H 'Host: staging.russetleaf.dev' \
         "${STAGING_GATEWAY}${path}" || true)"
       requests=$((requests + 1))
       if [[ "${code}" =~ ^5 || "${code}" == "000" ]]; then
