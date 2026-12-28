@@ -1,0 +1,98 @@
+name: verify-references
+
+# The signatures of the russetleaf-wordpress image and chart a pull request points at
+# (step 5.7; ADR 1013: signatures verified before use). Runs on every pull request, so
+# the required check is always reported (a required check skipped by a paths filter
+# would block the pull request), and does nothing unless the pull request sets a new
+# image digest in a WordPress overlay's values or a new chart digest in an Application's
+# OCI source (tools/wordpress_promotion.py changed). Each new reference must pass
+# cosign verify with the identity of russetleaf-wordpress's reusable build workflow at
+# main, the same identity step 5.3's bump job and step 6.1's Kyverno policy use;
+# --certificate-github-workflow-repository is needed because any public repository can
+# call the public reusable workflow and obtain a certificate naming it.
+#
+# The tool and the tools' versions (.mise.toml) are read from the pull request's base,
+# never from its head, so a pull request cannot change the check that judges it (the App
+# russetleaf-promotion has no Workflows permission, so it cannot change this file
+# either); the head is only read as data, with git show. Only when the base has no copy
+# of the tool yet, on the pull request that adds it, is the head's copy used.
+#
+# On a GitHub-hosted runner: no public repository uses the self-hosted runners (step
+# 5.5). cosign comes from .mise.toml, since sigstore/cosign-installer is not on the
+# organization's Actions allow-list; no cache, so nothing an earlier job wrote reaches
+# it.
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  verify-references:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      CERT_IDENTITY: https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+      CERT_ISSUER: https://token.actions.githubusercontent.com
+      CERT_REPOSITORY: russetleaf/russetleaf-wordpress
+    steps:
+      # The base's copy, for the tool and for .mise.toml, so nothing the pull request
+      # changes (a tool, a mise hook or version) runs in this job
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      # The pull request's merge commit, with the history to read the base from, as data
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          path: pr
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          working_directory: base
+          install_args: uv aqua:sigstore/cosign
+          cache: false
+      - name: List the references the pull request sets
+        # Run from base, where mise's tools resolve from the base's .mise.toml; the tool's
+        # git commands read the pull request's clone through GIT_DIR
+        id: list
+        working-directory: base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          tool="${GITHUB_WORKSPACE}/base/tools/wordpress_promotion.py"
+          if [[ ! -f "${tool}" ]]; then
+            echo "::notice::The base has no tools/wordpress_promotion.py yet: using the head's copy"
+            tool="${GITHUB_WORKSPACE}/pr/tools/wordpress_promotion.py"
+          fi
+          GIT_DIR="${GITHUB_WORKSPACE}/pr/.git" uv run --no-project --with 'pyyaml==6.0.5' python3 "${tool}" changed \
+            --base "${BASE_SHA}" --head "${HEAD_SHA}" >"${RUNNER_TEMP}/references.txt"
+          count="$(wc -l <"${RUNNER_TEMP}/references.txt")"
+          echo "count=${count}" >>"${GITHUB_OUTPUT}"
+          if ((count == 0)); then
+            echo "No image or chart reference changed: nothing to verify"
+          else
+            echo "References to verify:"
+            cat "${RUNNER_TEMP}/references.txt"
+          fi
+      - name: Verify each reference's signature
+        if: steps.list.outputs.count != '0'
+        working-directory: base
+        run: |
+          failed=0
+          while IFS= read -r reference; do
+            if cosign verify --certificate-identity "${CERT_IDENTITY}" \
+              --certificate-oidc-issuer "${CERT_ISSUER}" \
+              --certificate-github-workflow-repository "${CERT_REPOSITORY}" \
+              "${reference}" >/dev/null; then
+              echo "Verified ${reference}"
+            else
+              echo "::error::No valid signature by ${CERT_REPOSITORY}'s build.yml at main on ${reference}"
+              failed=1
+            fi
+          done <"${RUNNER_TEMP}/references.txt"
+          exit "${failed}"
