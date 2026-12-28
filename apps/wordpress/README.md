@@ -26,19 +26,19 @@ The test Application `smoke` (step 4.3, `bootstrap/onprem/smoke.yaml`) stays in 
 
 ## Before the first sync
 
-The pull request that adds this Application stays a draft until the chart and the image are published and pinned, in this order:
+The pull request that adds this Application stays a draft until the chart and the image are published and pinned and decision 8 is answered, in this order (CI's `tools/render_manifests.py` renders every Application, and the chart's schema refuses to render without `privacyExports.location`, so the answer comes before the digests let the chart render and before the baseline):
 
 1. **Published:** step 5.1's release workflow in `russetleaf-wordpress` publishes both packages, the image `ghcr.io/russetleaf/russetleaf-wordpress` and the chart `oci://ghcr.io/russetleaf/charts/russetleaf-wordpress`, and its release notes give both digests.
 2. **Public:** the operator makes both packages public, since Argo CD and the nodes pull them without a credential: on GitHub, the organization's **Packages** tab, the package, **Package settings**, and under **Danger Zone**, **Change visibility**, **Public** (GitHub: "Once you make a package public, you cannot make it private again."). Checked with `gh api /orgs/russetleaf/packages/container/russetleaf-wordpress --jq .visibility` and `gh api /orgs/russetleaf/packages/container/charts%2Frussetleaf-wordpress --jq .visibility`, each printing `public`.
-3. **Pinned:** both digests filled in, the chart's in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`); both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
-4. **Checkov's baseline regenerated:** with the real chart rendered, `.checkov-manifests.baseline`'s entry for `/rendered/wordpress.yaml` is regenerated from it and checked against the findings it lists today.
-5. **Out of draft:** only then does the pull request leave draft for review.
+3. **Decision 8 answered:** the operator's answer to step 5.2's decision 8 written into `overlays/onprem/values.yaml` (`privacyExports.location`). The chart has no default, so until then `helm template` fails the schema (`missing property 'location'`).
+4. **Pinned:** both digests filled in, the chart's in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`); both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
+5. **Checkov's baseline regenerated:** with the real chart rendered, `.checkov-manifests.baseline`'s entry for `/rendered/wordpress.yaml` is regenerated from it and checked against the findings it lists today.
+6. **Out of draft:** only then does the pull request leave draft for review.
 
 The sync also needs:
 
 - the Secrets Manager entries `rl/onprem/wordpress/media-access-key` and `rl/onprem/wordpress/ses-smtp`, from `russetleaf-infra/envs/onprem` (step 5.2's OpenTofu part);
-- the Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator;
-- the operator's answer to step 5.2's decision 8 in `overlays/onprem/values.yaml` (`privacyExports.location`), since the chart has no default and refuses to render without it.
+- the Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator.
 
 ## Rotation
 
