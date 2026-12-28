@@ -1,0 +1,37 @@
+# WordPress's log alert (step 5.2; the Phase 1 design's WordPress monitoring), evaluated
+# by Loki's ruler on the tenant apps: the chart's sidecar writes this ConfigMap under
+# /rules/apps/ (the annotation loki_rule_folder). PHP writes its errors through Apache's
+# error log to the container's standard error, which Alloy sends to apps with the labels
+# namespace and container (step 4.6). The query keeps only lines with the fixed string
+# first, so it reads little of the log each minute.
+#
+# Step 4.6's platform/logging/base/kustomization.yaml lists this file once both are on
+# main (resources: rules/wordpress.yaml).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logging-loki-rules-wordpress
+  namespace: logging
+  labels:
+    loki_rule: "1"
+  annotations:
+    loki_rule_folder: apps
+data:
+  wordpress.yaml: |
+    groups:
+      - name: wordpress
+        interval: 1m
+        rules:
+          - alert: WordPressPHPFatalErrors
+            expr: |
+              sum by (namespace) (
+                count_over_time({namespace="wordpress", container=~"wordpress|cron|install"}
+                  |= "PHP Fatal error"
+                  [5m])
+              ) > 0
+            labels:
+              severity: warning
+            annotations:
+              summary: "PHP fatal errors in {{ $labels.namespace }}"
+              description: WordPress logged at least one PHP fatal error in the last 5 minutes; a page, a cron event or the first-run Job failed with a blank page or a 500.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressPHPFatalErrors.md
