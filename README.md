@@ -30,6 +30,19 @@ python3 tools/kind_platform.py install --base origin/main
 kind delete cluster --name rl-ci
 ```
 
+On a machine where Docker needs `sudo` (the operator's workstation, where the operator is not in the `docker` group), `kind` needs it too, since it drives Docker. `sudo kind` would write the cluster's kubeconfig into root's home, where `kubectl`, `helm` and `tools/kind_platform.py` cannot find the context `kind-rl-ci`, so kind is given a file in the user's own home, and the run uses it. Each `sudo` asks for a YubiKey touch, then the workstation login password from the Bitwarden item `rl-onprem-ws01 - login`:
+
+```bash
+python3 tools/kind_platform.py plan --base origin/main
+export KUBECONFIG="${HOME}/.kube/kind-rl-ci"
+sudo kind create cluster --config ci/kind/kind.yaml --kubeconfig "${KUBECONFIG}"
+sudo chown "$(id -u):$(id -g)" "${KUBECONFIG}"
+python3 tools/kind_platform.py install --base origin/main
+sudo kind delete cluster --name rl-ci --kubeconfig "${KUBECONFIG}"
+```
+
+`tools/kind_platform.py`, like `kubectl` and `helm`, reads the context from `KUBECONFIG`, and takes only its API server address (`https://127.0.0.1:<port>`) from it; `kubectl` and `helm` run as the user, not as root.
+
 ## Working in this repo
 
 The conventions and checks are in [`AGENTS.md`](AGENTS.md). Install the hooks once per clone:
