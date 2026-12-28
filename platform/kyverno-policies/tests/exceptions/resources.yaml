@@ -1,0 +1,110 @@
+# Test Pods for the exceptions (base/exceptions/): what each workload may do passes, the
+# same pod asking for one thing more fails, and the same request outside its namespace
+# fails.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: alloy-abcde
+  namespace: logging-host
+  labels:
+    app.kubernetes.io/name: alloy
+spec:
+  containers:
+    - name: alloy
+      image: docker.io/grafana/alloy:v1.23.0
+      ports:
+        - containerPort: 5170
+          hostPort: 5170
+      securityContext:
+        runAsUser: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+          add: ["DAC_READ_SEARCH"]
+  volumes:
+    - name: varlog
+      hostPath:
+        path: /var/log
+    - name: storage
+      hostPath:
+        path: /var/lib/alloy
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: alloy-wider
+  namespace: logging-host
+  labels:
+    app.kubernetes.io/name: alloy
+spec:
+  containers:
+    - name: alloy
+      image: docker.io/grafana/alloy:v1.23.0
+      securityContext:
+        runAsUser: 0
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+          add: ["DAC_READ_SEARCH", "SYS_ADMIN"]
+  volumes:
+    - name: root
+      hostPath:
+        path: /
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: alloy-elsewhere
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: alloy
+spec:
+  containers:
+    - name: alloy
+      image: docker.io/grafana/alloy:v1.23.0
+  volumes:
+    - name: varlog
+      hostPath:
+        path: /var/log
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: node-exporter-abcde
+  namespace: monitoring-host
+  labels:
+    app.kubernetes.io/name: prometheus-node-exporter
+spec:
+  hostNetwork: true
+  hostPID: true
+  containers:
+    - name: node-exporter
+      image: quay.io/prometheus/node-exporter:v1.13.1-distroless
+  volumes:
+    - name: root
+      hostPath:
+        path: /
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: helper-pod-create-pvc-1234
+  namespace: local-path-storage
+spec:
+  containers:
+    - name: helper-pod
+      image: docker.io/library/busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+  volumes:
+    - name: data
+      hostPath:
+        path: /var/mnt/local-path-provisioner
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: helper-pod-other-image
+  namespace: local-path-storage
+spec:
+  containers:
+    - name: helper-pod
+      image: docker.io/library/alpine:3.23

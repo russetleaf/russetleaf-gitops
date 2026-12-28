@@ -1,0 +1,22 @@
+# The Gateway's NodePort Service (step 4.3, ADR 1044): Cilium creates the Service
+# cilium-gateway-ingress-public in ingress for the Gateway ingress-public, of type NodePort
+# through the CiliumGatewayClassConfig ingress-nodeport, since cloudflared and the router
+# reach the Gateway through the nodes' ports (Phase 1 design, supply chain and policy).
+# No other NodePort Service is allowed (naming standard: <workload>-<policy group>; the
+# library's policy object is named restrict-nodeport).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: ingress-gateway-nodeport
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-nodeport
+      kind: ValidatingPolicy
+  allowedValues:
+    - service-type:NodePort
+  matchConditions:
+    - name: the-public-gateway-service
+      expression: >-
+        object.kind == 'Service' && object.metadata.namespace == 'ingress' &&
+        object.metadata.name == 'cilium-gateway-ingress-public'

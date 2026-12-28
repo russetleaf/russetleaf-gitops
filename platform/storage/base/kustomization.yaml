@@ -26,7 +26,8 @@ patches:
         value:
           storageclass.kubernetes.io/is-default-class: "true"
   # The helper pods mount a host path, which the baseline profile Talos enforces
-  # refuses.
+  # refuses; Kyverno's exception local-path-helper-host-access (platform/kyverno-policies)
+  # names exactly what they may do. The env label is the one Kyverno copies to pods.
   - target:
       kind: Namespace
       name: local-path-storage
@@ -34,4 +35,6 @@ patches:
       - op: add
         path: /metadata/labels
         value:
+          env: prod
           pod-security.kubernetes.io/enforce: privileged
+          pod-security.kubernetes.io/enforce-version: v1.36

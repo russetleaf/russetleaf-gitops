@@ -1,0 +1,32 @@
+# Pods with real, published images for the image policies' tests, which need the
+# registries and Sigstore's public services (CI's GitHub-hosted runners reach both).
+# Digests as pinned in this repository on 2026-12-28.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rotation
+  namespace: wordpress
+spec:
+  containers:
+    - name: rotate
+      image: ghcr.io/russetleaf/rl-secret-rotation@sha256:6a7cdd27f96f93a7aa47ee78b468f081c1fcb42e86326de71a4bf4caadc407a8
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: external-secrets
+  namespace: external-secrets
+spec:
+  containers:
+    - name: controller
+      image: ghcr.io/external-secrets/external-secrets:v2.15.0@sha256:6888f243e5f8f7592c6d7fae2a5547c9e33531441b47b53807b9093b25a00e31
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cert-manager
+  namespace: cert-manager
+spec:
+  containers:
+    - name: controller
+      image: quay.io/jetstack/cert-manager-controller:v1.21.3@sha256:9f4f96a33c7774cef24466fcd85031997531a03a8d117f151126baa8d1290dcc

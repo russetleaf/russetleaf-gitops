@@ -1,0 +1,62 @@
+# Test objects for the backstop ValidatingAdmissionPolicies (base/backstop/).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: control-plane-image
+  namespace: kube-system
+spec:
+  containers:
+    - name: kube-apiserver
+      image: registry.k8s.io/kube-apiserver:v1.36.8
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlisted-registry
+  namespace: wordpress
+spec:
+  containers:
+    - name: app
+      image: docker.io/library/nginx:1.29
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cluster-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: system:masters
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: someone-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: wordpress
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: opaque
+  namespace: wordpress
+type: Opaque
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: long-lived-token
+  namespace: wordpress
+  annotations:
+    kubernetes.io/service-account.name: default
+type: kubernetes.io/service-account-token

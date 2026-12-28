@@ -1,0 +1,54 @@
+# The project's own (naming standard: <subject>-<rule>; the library has no HTTPRoute
+# rule): no two HTTPRoutes attached to the same Gateway serve the same hostname and path,
+# so one route cannot shadow another's traffic (Phase 1 plan, step 6.1; ADR 1044). A
+# route with no hostnames serves every hostname of its Gateway, written here as '*'; a
+# match with no path is the Gateway API's default, a PathPrefix of '/'. Background scans
+# are off, since the rule compares the request with the cluster's other routes.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: httproute-unique-host-path
+  annotations:
+    policies.kyverno.io/title: Unique HTTPRoute host and path
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: HTTPRoute
+    policies.kyverno.io/description: >-
+      No two HTTPRoutes on the same Gateway share a hostname and path.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["httproutes"]
+  variables:
+    - name: others
+      expression: >-
+        resource.List("gateway.networking.k8s.io/v1", "httproutes", "").?items.orValue([]).filter(route,
+        !(route.metadata.namespace == object.metadata.namespace &&
+          route.metadata.name == object.metadata.name))
+  validations:
+    - expression: >-
+        object.spec.?parentRefs.orValue([]).all(parent,
+        object.spec.?hostnames.orValue(['*']).all(hostname,
+        object.spec.?rules.orValue([{}]).all(rule,
+        rule.?matches.orValue([{}]).all(match,
+          (hostname + match.?path.?value.orValue('/')) in exceptions.allowedValues ||
+          !variables.others.exists(route,
+            route.spec.?parentRefs.orValue([]).exists(otherParent,
+              otherParent.name == parent.name &&
+              otherParent.?namespace.orValue(route.metadata.namespace) ==
+                parent.?namespace.orValue(object.metadata.namespace)) &&
+            route.spec.?hostnames.orValue(['*']).exists(otherHostname, otherHostname == hostname) &&
+            route.spec.?rules.orValue([{}]).exists(otherRule,
+              otherRule.?matches.orValue([{}]).exists(otherMatch,
+                otherMatch.?path.?value.orValue('/') == match.?path.?value.orValue('/'))))))))
+      message: >-
+        Another HTTPRoute on the same Gateway already serves one of this route's hostnames
+        and paths.

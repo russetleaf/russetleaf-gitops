@@ -414,6 +414,161 @@
             ]
         },
         {
+            "file": "/rendered/kyverno.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.kyverno:admission-controller:core",
+                    "check_ids": [
+                        "CKV_K8S_155"
+                    ]
+                },
+                {
+                    "resource": "ClusterRole.default.kyverno:cleanup-controller:core",
+                    "check_ids": [
+                        "CKV_K8S_155"
+                    ]
+                },
+                {
+                    "resource": "ClusterRole.default.kyverno:migrate-resources",
+                    "check_ids": [
+                        "CKV_K8S_49"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kyverno.kyverno-admission-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kyverno.kyverno-background-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kyverno.kyverno-cleanup-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kyverno.kyverno-reports-controller",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Job.kyverno.kyverno-check-legacy-policies",
+                    "check_ids": [
+                        "CKV_K8S_29",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Job.kyverno.kyverno-migrate-resources",
+                    "check_ids": [
+                        "CKV_K8S_29",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Job.kyverno.kyverno-rm-webhooks",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Job.kyverno.kyverno-scale-to-zero",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-admission-controller-metrics",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-admission-controller.app.kubernetes.io/component-admission-controller.app.kubernetes.io/instance-kyverno.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kyverno-admission-controller.app.kubernetes.io/part-of-kyverno.app.kubernetes.io/version-3.10.0.helm.sh/chart-kyverno-3.10.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-background-controller.app.kubernetes.io/component-background-controller.app.kubernetes.io/instance-kyverno.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kyverno-background-controller.app.kubernetes.io/part-of-kyverno.app.kubernetes.io/version-3.10.0.helm.sh/chart-kyverno-3.10.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-cleanup-controller-liveness",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-cleanup-controller-metrics",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-cleanup-controller-readiness",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-cleanup-controller.app.kubernetes.io/component-cleanup-controller.app.kubernetes.io/instance-kyverno.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kyverno-cleanup-controller.app.kubernetes.io/part-of-kyverno.app.kubernetes.io/version-3.10.0.helm.sh/chart-kyverno-3.10.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-reports-controller-metrics",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.kyverno-reports-controller.app.kubernetes.io/component-reports-controller.app.kubernetes.io/instance-kyverno.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kyverno-reports-controller.app.kubernetes.io/part-of-kyverno.app.kubernetes.io/version-3.10.0.helm.sh/chart-kyverno-3.10.0",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/mariadb-operator.yaml",
             "findings": [
                 {
@@ -618,6 +773,30 @@
                     "resource": "Pod.monitoring.monitoring-kube-state-metrics.app.kubernetes.io/component-metrics.app.kubernetes.io/instance-monitoring.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kube-state-metrics.app.kubernetes.io/part-of-kube-state-metrics.app.kubernetes.io/version-2.21.0.release-monitoring",
                     "check_ids": [
                         "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/policy-reporter.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.kyverno.policy-reporter",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.kyverno.policy-reporter.app.kubernetes.io/name-policy-reporter.app.kubernetes.io/instance-policy-reporter.app.kubernetes.io/version-3.11.2.app.kubernetes.io/part-of-policy-reporter.helm.sh/chart-policy-reporter-3.11.2",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.kyverno.policy-reporter-secret-reader",
+                    "check_ids": [
+                        "CKV2_K8S_5"
                     ]
                 }
             ]

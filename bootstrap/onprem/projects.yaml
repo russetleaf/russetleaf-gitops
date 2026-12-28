@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # Kyverno and Policy Reporter (OCI, step 6.1).
+    - ghcr.io/kyverno/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Kyverno, its exceptions and Policy Reporter (step 6.1).
+    - server: https://kubernetes.default.svc
+      namespace: kyverno
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
@@ -104,6 +109,12 @@ spec:
       # until keyless access replaces it (step 9.1).
       - kind: Secret
         name: external-secrets-aws-key
+      # Each application namespace's LimitRange and ResourceQuota, which Kyverno's
+      # GeneratingPolicy namespace-quota creates and keeps in step (step 6.1).
+      - kind: LimitRange
+        name: namespace-quota
+      - kind: ResourceQuota
+        name: namespace-quota
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -127,6 +138,12 @@ spec:
       kind: "*"
   orphanedResources:
     warn: true
+    ignore:
+      # Kyverno's namespace-quota objects (step 6.1), as in the platform project.
+      - kind: LimitRange
+        name: namespace-quota
+      - kind: ResourceQuota
+        name: namespace-quota
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
@@ -150,3 +167,9 @@ spec:
       kind: "*"
   orphanedResources:
     warn: true
+    ignore:
+      # Kyverno's namespace-quota objects (step 6.1), as in the platform project.
+      - kind: LimitRange
+        name: namespace-quota
+      - kind: ResourceQuota
+        name: namespace-quota

@@ -18,3 +18,7 @@ __pycache__/
 
 # tools/render_manifests.py output (step 3.1)
 rendered/
+
+# tools/crd_schemas.py and Kubescape output in CI (step 6.1)
+crd-schemas/
+kubescape.json

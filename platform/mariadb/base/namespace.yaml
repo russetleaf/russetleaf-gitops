@@ -12,11 +12,16 @@
 # - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
 #   here as the ConfigMap internal-ca-bundle, which clients verify MariaDB's server
 #   certificate with.
+# - env and russetleaf.dev/application (step 6.1): Kyverno copies env to every pod
+#   here, and treats the namespace as an application namespace (its LimitRange and
+#   ResourceQuota, and the service-account token rules; platform/kyverno-policies).
 apiVersion: v1
 kind: Namespace
 metadata:
   name: wordpress
   labels:
+    env: prod
+    russetleaf.dev/application: "true"
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     russetleaf.dev/external-secrets: "true"

@@ -1,0 +1,70 @@
+# New routes for httproute-unique-host-path and unique-ingress-paths.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: other-host
+  namespace: smoke-test
+spec:
+  parentRefs:
+    - name: ingress-public
+      namespace: ingress
+  hostnames:
+    - smoke.russetleaf.dev
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: shadowing
+  namespace: smoke-test
+spec:
+  parentRefs:
+    - name: ingress-public
+      namespace: ingress
+  hostnames:
+    - russetleaf.dev
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: other-path
+  namespace: smoke-test
+spec:
+  rules:
+    - host: example.org
+      http:
+        paths:
+          - path: /other
+            pathType: Prefix
+            backend:
+              service:
+                name: other
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: reused-host-path
+  namespace: smoke-test
+spec:
+  rules:
+    - host: example.org
+      http:
+        paths:
+          - path: /app
+            pathType: Prefix
+            backend:
+              service:
+                name: other
+                port:
+                  number: 8080

@@ -1,0 +1,63 @@
+# Adapted from the policy library's require-labels (best-practices-vpol, Apache License
+# 2.0; library/LICENSE), keeping its name (naming standard, admission policies): the
+# library checks app.kubernetes.io/name on Pods; the project's design asks for
+# app.kubernetes.io/name, app.kubernetes.io/part-of and env on every workload, since they
+# drive alert routing, OpenCost and policy selectors (Phase 1 design, supply chain and
+# policy). env is checked on Pods only, after pod-default-labels has copied it from the
+# namespace; on Deployments and the other controllers the template needs the two
+# app.kubernetes.io labels. An exception's allowedValues names a label it may miss as
+# missing-label:<key>, as the library's does.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-labels
+  annotations:
+    policies.kyverno.io/title: Require Labels
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Workloads carry app.kubernetes.io/name, app.kubernetes.io/part-of and env.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "daemonsets", "statefulsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+  variables:
+    - name: labels
+      expression: >-
+        object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+        object.kind == 'CronJob' ?
+        object.spec.jobTemplate.spec.template.metadata.?labels.orValue({}) :
+        object.spec.template.metadata.?labels.orValue({})
+    - name: required
+      expression: >-
+        object.kind == 'Pod' ?
+        ['app.kubernetes.io/name', 'app.kubernetes.io/part-of', 'env'] :
+        ['app.kubernetes.io/name', 'app.kubernetes.io/part-of']
+    - name: missing
+      expression: >-
+        variables.required.filter(key,
+        !(key in variables.labels && variables.labels[key] != '') &&
+        !(('missing-label:' + key) in exceptions.allowedValues))
+  validations:
+    - expression: size(variables.missing) == 0
+      messageExpression: >-
+        object.kind + ' ' + object.metadata.?name.orValue('<unnamed>') +
+        ' is missing the labels ' + variables.missing.join(', ') +
+        ' (app.kubernetes.io/name, app.kubernetes.io/part-of and env are required).'

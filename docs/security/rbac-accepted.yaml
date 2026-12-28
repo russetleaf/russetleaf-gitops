@@ -1,0 +1,17 @@
+# The RBAC findings accepted in russetleaf-gitops (Phase 1 step 6.1; ADR 1034): CI's
+# rbac-check job runs Kubescape's controls C-0035 (administrative roles) and C-0065 (no
+# impersonation) on the rendered manifests, and tools/rbac_check.py fails on any finding
+# not listed here. Each entry names the control, the object (kind, namespace for a
+# namespaced one, name) and the reason it is accepted; an entry that no longer matches a
+# finding is reported as stale and removed. The same roles have Kyverno exceptions in
+# platform/kyverno-policies/base/exceptions/rbac.yaml.
+#
+# The list was written from the rendered manifests on 2026-12-28, before Kubescape first
+# ran on them; the first run of the job confirms it (spec 6.1, "Kubescape tried first").
+accepted:
+  - control: C-0035
+    kind: ClusterRole
+    name: argocd-application-controller
+    reason: >-
+      Argo CD's application controller syncs every kind of object in the cluster, so it
+      holds all verbs on all resources, as Argo CD's install requires.

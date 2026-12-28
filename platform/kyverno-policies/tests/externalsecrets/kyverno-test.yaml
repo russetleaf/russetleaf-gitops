@@ -1,0 +1,20 @@
+# kyverno test for externalsecret-key-prefix (CI's kyverno-test job; README.md).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: externalsecrets
+policies:
+  - ../../base/project/externalsecret-key-prefix.yaml
+resources:
+  - resources.yaml
+results:
+  - isValidatingPolicy: true
+    policy: externalsecret-key-prefix
+    kind: ExternalSecret
+    resources: [own-key, generated-password]
+    result: pass
+  - isValidatingPolicy: true
+    policy: externalsecret-key-prefix
+    kind: ExternalSecret
+    resources: [another-namespaces-key, prefix-lookalike, find-by-pattern]
+    result: fail

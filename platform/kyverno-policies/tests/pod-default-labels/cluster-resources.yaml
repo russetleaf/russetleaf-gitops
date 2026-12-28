@@ -1,0 +1,10 @@
+# The namespace pod-default-labels reads env from (namespaceObject).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wordpress
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/application: "true"

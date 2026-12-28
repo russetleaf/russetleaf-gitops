@@ -1,0 +1,89 @@
+# The project's own (naming standard: <subject>-<rule>): the WordPress image is admitted
+# only with the three records its build signs (ADR 1013; spec 6.1, images): a keyless
+# cosign signature, a signed SPDX SBOM attestation, and GitHub's SLSA provenance
+# attestation, all issued to the reusable workflow build.yml at refs/heads/main of
+# russetleaf-wordpress. The workflow is public, so any public repository can call it
+# and get a certificate with the same subject; the certificate's githubWorkflowRepository
+# extension, the repository that ran the workflow, is pinned too (decision 3A), and the
+# newer source-repository and runner-environment extensions follow once Kyverno v1.20.1
+# is released and tested (improvement I1-52). mutateDigest replaces the tag with the
+# verified digest, so running pods show digests.
+#
+# The build signs with cosign v3, which stores the signature and the SBOM attestation as
+# Sigstore bundles in OCI referrers, as GitHub's attestation action does with the
+# provenance; Kyverno's documentation does not cover either, so each record is tested on
+# a real image before this policy leaves audit (spec 6.1). Webhook timeout: 15 seconds,
+# for the registry and transparency-log lookups on a cold cache.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: images-russetleaf-wordpress
+  annotations:
+    policies.kyverno.io/title: WordPress image signature, SBOM and provenance
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      The WordPress image carries a signature, an SPDX SBOM and SLSA provenance from its
+      build workflow in russetleaf-wordpress.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: ghcr.io/russetleaf/russetleaf-wordpress*
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: false
+    required: true
+  attestors:
+    - name: build
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+          additionalExtensions:
+            githubWorkflowRepository: russetleaf/russetleaf-wordpress
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+    - name: provenance
+      intoto:
+        type: https://slsa.dev/provenance/v1
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([]) + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image, verifyImageSignatures(image, [attestors.build])).all(count, count > 0)
+      message: The WordPress image must be signed by build.yml in russetleaf-wordpress.
+    - expression: >-
+        variables.allImages.map(image,
+        verifyAttestationSignatures(image, attestations.sbom, [attestors.build])).all(count, count > 0)
+      message: The WordPress image must carry an SPDX SBOM attestation signed by its build.
+    - expression: >-
+        variables.allImages.map(image,
+        verifyAttestationSignatures(image, attestations.provenance, [attestors.build])).all(count, count > 0)
+      message: The WordPress image must carry SLSA provenance signed by its build.

@@ -1,0 +1,173 @@
+# Kyverno's values on rl-onprem (Phase 1 step 6.1; russetleaf-docs spec 6.1, ADR 1035).
+# Kyverno v1.20 runs only its CEL policy types (decision 1A); the policies themselves are
+# the kyverno-policies Application (platform/kyverno-policies/), so they change apart
+# from the engine.
+#
+# Images come from ghcr.io/kyverno, the registry Kyverno's security page documents and
+# signs, rather than the chart's default reg.kyverno.io, and are pinned by tag and
+# digest; each image names its registry and repository as well, so Renovate reads them
+# and updates them with the chart's version (renovate.json's kyverno group). The admission controller runs
+# three replicas, one per node, behind a PodDisruptionBudget that allows one disruption;
+# the background, cleanup and reports controllers stay at one replica each (ADR 1035).
+# Each pod also sets runAsNonRoot and the runtime's seccomp profile at the pod level (the
+# chart sets them per container), for Checkov's security-context check.
+global:
+  image:
+    registry: ghcr.io
+
+# Argo CD's settings from Kyverno's platform notes: no post-delete hook that keeps the
+# ConfigMap, which leaves an app of apps out of sync and can block its deletion.
+config:
+  preserve: false
+  # Kyverno's webhooks never see kube-system, Kyverno's own namespace (also excluded by
+  # excludeKyvernoNamespace) or Argo CD's, so Argo CD and Kyverno can always be
+  # repaired. Each policy repeats the exclusion in its match constraints, since whether
+  # this setting reaches the CEL policies' webhooks is not documented (spec 6.1).
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+  excludeKyvernoNamespace: true
+
+# Kyverno's ClusterRoles are not aggregated to the built-in admin role, so no namespace
+# administrator can create a PolicyException, which is a bypass; only platform-admin
+# (cluster-admin's rules, step 4.7) creates them, in the kyverno namespace alone
+# (features.policyExceptions below). Reading policies and reports stays aggregated to
+# view.
+rbac:
+  roles:
+    aggregate:
+      admin: false
+      view: true
+
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno
+  # Kyverno also turns its eligible ValidatingPolicies into ValidatingAdmissionPolicies,
+  # the chart's default; the hand-written backstop (decision 4A) does not depend on it.
+  generateValidatingAdmissionPolicy:
+    enabled: true
+
+# The upgrade hooks' images: the legacy-policy check and the CRD migration.
+upgrade:
+  legacyPolicyCheck:
+    image:
+      registry: ghcr.io
+      repository: kyverno/kyverno-cli
+      tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4
+
+crds:
+  migration:
+    image:
+      registry: ghcr.io
+      repository: kyverno/kyverno-cli
+      tag: v1.20.0@sha256:bd2b8b7c9d550ecf04e0bacaf351adce2f82ce67fd3f291075edcee7f8ab4ab4
+
+webhooksCleanup:
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  image:
+    registry: ghcr.io
+    repository: kyverno/readiness-checker
+    tag: v1.20.0@sha256:6079a30d75fe7ba868a5a7e5dfa71ee92a3a8bae97adcea1c8cfb1009280ee6c
+
+test:
+  image:
+    registry: ghcr.io
+    repository: kyverno/readiness-checker
+    tag: v1.20.0@sha256:6079a30d75fe7ba868a5a7e5dfa71ee92a3a8bae97adcea1c8cfb1009280ee6c
+
+admissionController:
+  replicas: 3
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  # httproute-unique-host-path lists the cluster's HTTPRoutes (resource.List); the view
+  # role the admission controller is bound to does not cover Gateway API objects.
+  rbac:
+    clusterRole:
+      extraResources:
+        - apiGroups:
+            - gateway.networking.k8s.io
+          resources:
+            - httproutes
+          verbs:
+            - get
+            - list
+            - watch
+  # One replica per node: a drained node takes one replica, and the budget keeps the
+  # other two answering.
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution: null
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchExpressions:
+            - key: app.kubernetes.io/component
+              operator: In
+              values:
+                - admission-controller
+        topologyKey: kubernetes.io/hostname
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: null
+    maxUnavailable: 1
+  initContainer:
+    image:
+      registry: ghcr.io
+      repository: kyverno/kyvernopre
+      tag: v1.20.0@sha256:339067e083430e0c97007541bef9cfdbac89bee13f7228772c77ae8aead14b8b
+  container:
+    image:
+      registry: ghcr.io
+      repository: kyverno/kyverno
+      tag: v1.20.0@sha256:9de49c5416ea536f00a205527197ac048abdf32c5a75d633cd9afff8928f359d
+  serviceMonitor:
+    enabled: true
+
+backgroundController:
+  replicas: 1
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  image:
+    registry: ghcr.io
+    repository: kyverno/background-controller
+    tag: v1.20.0@sha256:c72df38320a48fc9de10f9d23d087a117853bb08207b7f60f6d1e8457fb3ddb7
+  serviceMonitor:
+    enabled: true
+
+cleanupController:
+  replicas: 1
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  image:
+    registry: ghcr.io
+    repository: kyverno/cleanup-controller
+    tag: v1.20.0@sha256:0f9ce0c203561c52499e871a987ff987371f57385fcafe7af1a01dfd6db1feee
+  serviceMonitor:
+    enabled: true
+
+reportsController:
+  replicas: 1
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  image:
+    registry: ghcr.io
+    repository: kyverno/reports-controller
+    tag: v1.20.0@sha256:f54e3cc106fadb1a615d0ec11c42f741f51d3580a5f70dfbe7bd7ec58864ef03
+  serviceMonitor:
+    enabled: true

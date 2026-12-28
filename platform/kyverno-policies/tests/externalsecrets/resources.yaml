@@ -1,0 +1,72 @@
+# Test ExternalSecrets for externalsecret-key-prefix (improvement I1-33).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: own-key
+  namespace: wordpress
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  data:
+    - secretKey: access-key-id
+      remoteRef:
+        key: rl/onprem/wordpress/db-backup-access-key
+        property: access_key_id
+  dataFrom:
+    - extract:
+        key: rl/onprem/wordpress/other
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: generated-password
+  namespace: wordpress
+spec:
+  dataFrom:
+    - sourceRef:
+        generatorRef:
+          apiVersion: generators.external-secrets.io/v1alpha1
+          kind: Password
+          name: mariadb-users
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: another-namespaces-key
+  namespace: wordpress
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  data:
+    - secretKey: token
+      remoteRef:
+        key: rl/onprem/monitoring/grafana-oidc-client-secret
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: prefix-lookalike
+  namespace: wordpress
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  dataFrom:
+    - extract:
+        key: rl/onprem/wordpress-staging/db
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: find-by-pattern
+  namespace: wordpress
+spec:
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: external-secrets-aws
+  dataFrom:
+    - find:
+        name:
+          regexp: rl/onprem/wordpress/.*

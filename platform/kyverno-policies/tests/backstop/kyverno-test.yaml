@@ -1,0 +1,44 @@
+# kyverno test for the backstop ValidatingAdmissionPolicies (CI's kyverno-test job;
+# README.md). The Kyverno CLI evaluates ValidatingAdmissionPolicies as the API server
+# would; whether it reads the policies' own bindings is checked at the first CI run.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: backstop
+policies:
+  - ../../base/backstop/backstop-allowed-registries.yaml
+  - ../../base/backstop/backstop-cluster-admin-bindings.yaml
+  - ../../base/backstop/backstop-token-secrets.yaml
+resources:
+  - resources.yaml
+results:
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-allowed-registries
+    kind: Pod
+    resources: [control-plane-image]
+    result: pass
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-allowed-registries
+    kind: Pod
+    resources: [unlisted-registry]
+    result: fail
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-cluster-admin-bindings
+    kind: ClusterRoleBinding
+    resources: [cluster-admin]
+    result: pass
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-cluster-admin-bindings
+    kind: ClusterRoleBinding
+    resources: [someone-admin]
+    result: fail
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-token-secrets
+    kind: Secret
+    resources: [opaque]
+    result: pass
+  - isValidatingAdmissionPolicy: true
+    policy: backstop-token-secrets
+    kind: Secret
+    resources: [long-lived-token]
+    result: fail

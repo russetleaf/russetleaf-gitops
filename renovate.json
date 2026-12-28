@@ -112,6 +112,24 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "Kyverno's chart, its images and the kyverno CLI that CI tests the policies with, in one pull request, so the engine and the CLI stay at one version (step 6.1). Kyverno supports each release for about three months, so a new minor is read and merged by hand, with the policy library's copy in platform/kyverno-policies/library moved to the matching release branch (its README).",
+      "matchPackageNames": [
+        "ghcr.io/kyverno/charts/kyverno",
+        "/^ghcr\\.io/kyverno/(kyverno|kyvernopre|kyverno-cli|background-controller|cleanup-controller|reports-controller|readiness-checker)$/",
+        "kyverno/kyverno"
+      ],
+      "groupName": "kyverno",
+      "automerge": false
+    },
+    {
+      "description": "Policy Reporter's chart and its image in one pull request (step 6.1).",
+      "matchPackageNames": [
+        "ghcr.io/kyverno/charts/policy-reporter",
+        "ghcr.io/kyverno/policy-reporter"
+      ],
+      "groupName": "policy-reporter"
     }
   ]
 }

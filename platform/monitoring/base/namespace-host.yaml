@@ -8,5 +8,6 @@ kind: Namespace
 metadata:
   name: monitoring-host
   labels:
+    env: prod
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: v1.36

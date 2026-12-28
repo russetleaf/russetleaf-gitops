@@ -1,0 +1,48 @@
+# Adapted from the policy library's require-probes (best-practices-vpol, Apache License
+# 2.0; library/LICENSE), keeping its name (naming standard, admission policies). The
+# library checks Pods, and through autogen every controller, Jobs and CronJobs included;
+# the plan asks for probes on long-running workloads only, so this copy checks the pod
+# templates of Deployments, StatefulSets and DaemonSets, and each container needs a
+# readiness and a liveness probe (Phase 1 plan, step 6.1: "readiness and liveness on
+# long-running workloads"), where the library accepts any one probe. Sidecars (init
+# containers with restartPolicy Always) are long-running too, as in the library. An
+# exception names a container image it exempts (spec.images).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-probes
+  annotations:
+    policies.kyverno.io/title: Require Pod Probes
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Deployment, StatefulSet, DaemonSet
+    policies.kyverno.io/description: >-
+      Long-running workloads define a readiness and a liveness probe on every container.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "daemonsets", "statefulsets"]
+  variables:
+    - name: allContainers
+      expression: >-
+        object.spec.template.spec.containers +
+        object.spec.template.spec.?initContainers.orValue([]).filter(container,
+        container.?restartPolicy.orValue('') == 'Always')
+    - name: missing
+      expression: >-
+        variables.allContainers.filter(container,
+        !(container.image in exceptions.allowedImages) &&
+        !(has(container.readinessProbe) && has(container.livenessProbe)))
+  validations:
+    - expression: size(variables.missing) == 0
+      messageExpression: >-
+        'Every long-running container needs a readinessProbe and a livenessProbe; missing in: ' +
+        variables.missing.map(container, container.name).join(', ')

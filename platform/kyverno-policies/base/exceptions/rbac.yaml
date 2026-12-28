@@ -1,0 +1,120 @@
+# The named allow-list of the RBAC policies (ADR 1034; Phase 1 plan, step 6.1, "No risky
+# RBAC"): each exception names the roles and bindings it covers, by name, and why
+# (naming standard: <workload>-<policy group>). Roles and bindings are cluster-scoped or
+# live in namespaces Kyverno sees, so the webhooks' namespace exclusion does not cover
+# them.
+#
+# Kubernetes' own roles and bindings: the API server creates and reconciles the bootstrap
+# roles (system:*, and the user-facing cluster-admin, admin, edit and view, whose edit
+# grants impersonate on ServiceAccounts) and their bindings at every start, so refusing
+# them would stop it reconciling its own RBAC.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: kubernetes-rbac
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-escalation-verbs-roles
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-verbs
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-resources
+      kind: ValidatingPolicy
+    - name: restrict-clusterrole-nodesproxy
+      kind: ValidatingPolicy
+    - name: restrict-binding-clusteradmin
+      kind: ValidatingPolicy
+    - name: role-no-impersonate
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: kubernetes-bootstrap-rbac
+      expression: >-
+        object.metadata.name.startsWith('system:') ||
+        object.metadata.name in ['cluster-admin', 'admin', 'edit', 'view']
+---
+# Argo CD (cluster-scoped roles of the argocd Application): the application controller
+# manages every kind of object in the cluster (all verbs on all resources), and the API
+# server reads every kind for the UI (all resources), as Argo CD's install requires to
+# sync Applications cluster-wide.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: argocd-rbac
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-escalation-verbs-roles
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-verbs
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-resources
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: argocd-cluster-roles
+      expression: >-
+        object.kind == 'ClusterRole' &&
+        object.metadata.name in ['argocd-application-controller', 'argocd-server']
+---
+# platform-admin (step 4.7): the role people join for administration, with cluster-admin's
+# rules (all verbs on all resources), reached by Workspace group membership (step 4.7's
+# decision 3B).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: platform-admin-rbac
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-escalation-verbs-roles
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-verbs
+      kind: ValidatingPolicy
+    - name: restrict-wildcard-resources
+      kind: ValidatingPolicy
+    - name: restrict-clusterrole-nodesproxy
+      kind: ValidatingPolicy
+    - name: role-no-impersonate
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: platform-admin-role
+      expression: >-
+        object.kind == 'ClusterRole' && object.metadata.name == 'platform-admin'
+---
+# MariaDB Operator's user-facing roles mariadb-operator-view and mariadb-operator-edit,
+# which aggregate into Kubernetes' view and edit roles: every resource of the operator's
+# own API group (k8s.mariadb.com), written as a wildcard; no other group.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: mariadb-operator-rbac
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-wildcard-resources
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: mariadb-operator-aggregated-roles
+      expression: >-
+        object.kind == 'ClusterRole' &&
+        object.metadata.name in ['mariadb-operator-view', 'mariadb-operator-edit']
+  validations:
+    - expression: >-
+        object.rules.all(rule, rule.apiGroups.all(group, group == 'k8s.mariadb.com'))
+      message: MariaDB Operator's aggregated roles may only cover its own API group.
+---
+# Kyverno's CRD migration hook (kyverno:migrate-resources, the chart's post-upgrade Job):
+# reads and rewrites every resource of Kyverno's own CRDs, written as a wildcard.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: kyverno-rbac
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: restrict-wildcard-resources
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: kyverno-migration-role
+      expression: >-
+        object.kind == 'ClusterRole' && object.metadata.name == 'kyverno:migrate-resources'

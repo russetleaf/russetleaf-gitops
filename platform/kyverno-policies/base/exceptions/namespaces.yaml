@@ -1,0 +1,21 @@
+# Namespaces created outside Git, which carry no Pod Security or env labels (naming
+# standard: <workload>-<policy group>): Kubernetes' default, kube-node-lease and
+# kube-public, created by the API server, and cilium-secrets, created by Cilium's chart
+# for its TLS interception Roles (the cilium Application). None runs pods: default is
+# never used (CIS Kubernetes Benchmark 5.7.4), and Talos still enforces baseline in each
+# through its cluster-wide Pod Security defaults. kube-system, kyverno and argocd are never
+# seen by Kyverno.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: kubernetes-namespaces
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: namespace-required-labels
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: namespaces-outside-git
+      expression: >-
+        object.kind == 'Namespace' &&
+        object.metadata.name in ['cilium-secrets', 'default', 'kube-node-lease', 'kube-public']

@@ -1,0 +1,75 @@
+# The project's own (naming standard: <subject>-<rule>): each application namespace
+# (russetleaf.dev/application: "true") gets a LimitRange and a ResourceQuota, both named
+# namespace-quota (Phase 1 plan, step 6.1, "Namespace quotas"), kept in step with this
+# policy (synchronize) and created for namespaces that exist before it (generateExisting).
+#
+# The LimitRange gives a container that sets none a request of 50m CPU, 64Mi of memory and
+# 128Mi of ephemeral storage, and limits of 256Mi of memory and 1Gi of ephemeral storage,
+# with no CPU limit (ADR 1026). The ResourceQuota caps the namespace's totals: 4 CPUs and
+# 8Gi of memory requested, 12Gi of memory limits, 10Gi of ephemeral storage requested and
+# 20Gi in limits, and 40 pods. The totals were chosen for the wordpress namespace (MariaDB's
+# three replicas, Valkey, the rotation job, and WordPress's pods with their rollout surge)
+# with room to spare, and are checked against the requests in the audit week (spec 6.1); a
+# staging namespace (step 5.6) gets the same.
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: namespace-quota
+  annotations:
+    policies.kyverno.io/title: Namespace quota
+    policies.kyverno.io/category: Multi-Tenancy
+    policies.kyverno.io/subject: Namespace
+    policies.kyverno.io/description: >-
+      Gives each application namespace a LimitRange and a ResourceQuota.
+spec:
+  evaluation:
+    generateExisting:
+      enabled: true
+    synchronize:
+      enabled: true
+  webhookConfiguration:
+    timeoutSeconds: 5
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["namespaces"]
+    objectSelector:
+      matchLabels:
+        russetleaf.dev/application: "true"
+  generate:
+    - template:
+        interpolate: cel
+        value: |
+          apiVersion: v1
+          kind: LimitRange
+          metadata:
+            name: namespace-quota
+            namespace: (( object.metadata.name ))
+          spec:
+            limits:
+              - type: Container
+                defaultRequest:
+                  cpu: 50m
+                  memory: 64Mi
+                  ephemeral-storage: 128Mi
+                default:
+                  memory: 256Mi
+                  ephemeral-storage: 1Gi
+    - template:
+        interpolate: cel
+        value: |
+          apiVersion: v1
+          kind: ResourceQuota
+          metadata:
+            name: namespace-quota
+            namespace: (( object.metadata.name ))
+          spec:
+            hard:
+              requests.cpu: "4"
+              requests.memory: 8Gi
+              limits.memory: 12Gi
+              requests.ephemeral-storage: 10Gi
+              limits.ephemeral-storage: 20Gi
+              pods: "40"

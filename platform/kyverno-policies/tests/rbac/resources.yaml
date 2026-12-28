@@ -1,0 +1,60 @@
+# Test roles for role-no-impersonate, and for the RBAC exceptions (base/exceptions/rbac.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: reader
+  namespace: wordpress
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: impersonator
+  namespace: wordpress
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: group-impersonator
+rules:
+  - apiGroups: [""]
+    resources: ["users", "groups"]
+    verbs: ["impersonate"]
+---
+# Kubernetes' own edit role grants impersonate on ServiceAccounts; the exception
+# kubernetes-rbac allows it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:aggregate-to-edit
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["impersonate"]
+---
+# MariaDB Operator's aggregated role: a wildcard on its own group only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mariadb-operator-view
+rules:
+  - apiGroups: ["k8s.mariadb.com"]
+    resources: ["*"]
+    verbs: ["get", "list", "watch"]
+---
+# The same name reaching another group fails the exception's compensating control.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: mariadb-operator-edit
+rules:
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["get"]

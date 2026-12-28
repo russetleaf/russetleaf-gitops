@@ -1,0 +1,49 @@
+# Adapted from the policy library's unique-ingress-paths (other-vpol, Apache License 2.0;
+# library/LICENSE), keeping its name (naming standard, admission policies). The library
+# compares paths only; the plan asks for a unique host and path ("Unique Ingress Host and
+# Path"), so this copy refuses an Ingress whose host and path pair another Ingress in the
+# cluster already has. The cluster routes through the Gateway API (ADR 1044), so
+# httproute-unique-host-path is the rule that matters today; this one keeps an Ingress
+# from shadowing a route if one is ever added. Background scans are off, as in the
+# library, since the rule compares the request with the cluster's other objects.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: unique-ingress-paths
+  annotations:
+    policies.kyverno.io/title: Unique Ingress Host and Path
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Ingress
+    policies.kyverno.io/description: >-
+      No two Ingresses share a host and path.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ingresses"]
+  variables:
+    - name: others
+      expression: >-
+        resource.List("networking.k8s.io/v1", "ingresses", "").?items.orValue([]).filter(ingress,
+        !(ingress.metadata.namespace == object.metadata.namespace &&
+          ingress.metadata.name == object.metadata.name))
+  validations:
+    - expression: >-
+        object.spec.?rules.orValue([]).all(rule,
+        rule.?http.?paths.orValue([]).all(path,
+          (rule.?host.orValue('*') + path.?path.orValue('/')) in exceptions.allowedValues ||
+          !variables.others.exists(ingress,
+            ingress.spec.?rules.orValue([]).exists(otherRule,
+              otherRule.?host.orValue('*') == rule.?host.orValue('*') &&
+              otherRule.?http.?paths.orValue([]).exists(otherPath,
+                otherPath.?path.orValue('/') == path.?path.orValue('/'))))))
+      message: >-
+        Another Ingress already serves one of this Ingress's host and path pairs.
