@@ -11,8 +11,8 @@
 # ghcr.io/dexidp/ and ecr-public.aws.com/docker/library/redis (read from its rendered
 # chart). The rest is restrict-image-registries' list (base/project/), kept in step with
 # it by hand and checked by CI's verify-upstream-images job (tools/check_image_registries.py:
-# every rendered image inside this list, and that list inside this one). One missing registry would refuse control-plane pods with no Kyverno to
-# bypass, so the binding starts in Audit (decision 4A) and moves to Deny last, once the
+# every rendered image inside this list, and that list inside this one). One missing
+# registry would refuse control-plane pods with no Kyverno to bypass, so the binding starts in Audit (decision 4A) and moves to Deny last, once the
 # audit annotations show no unexplained image.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy

@@ -10,7 +10,7 @@ then every image reference in the rendered manifests (tools/render_manifests.py)
 fails when
   - an image is outside the backstop's list (it would be refused once the backstop leaves
     audit, with no Kyverno to bypass it);
-  - an image of an Application Kyverno sees is outside restrict-image-registries' list;
+  - an image in a namespace Kyverno sees is outside restrict-image-registries' list;
   - an entry of restrict-image-registries' list is not covered by the backstop's (the
     same entry, or a backstop prefix ending in / that it starts with).
 A chart upgrade that brings an image from a new registry therefore fails here until the
@@ -23,13 +23,18 @@ import re
 import sys
 from pathlib import Path
 
-POLICIES = Path(__file__).resolve().parents[1] / 'platform' / 'kyverno-policies' / 'base'
+REPO = Path(__file__).resolve().parents[1]
+POLICIES = REPO / 'platform' / 'kyverno-policies' / 'base'
+APPLICATIONS = REPO / 'bootstrap' / 'onprem'
 PROJECT_LIST = POLICIES / 'project' / 'restrict-image-registries.yaml'
 BACKSTOP_LIST = POLICIES / 'backstop' / 'backstop-allowed-registries.yaml'
 
-# The Applications whose namespaces Kyverno never sees (its webhooks exclude kube-system,
-# kyverno and argocd); only the backstop's list applies to them.
-UNSEEN = {'argocd', 'cilium', 'kyverno', 'policy-reporter'}
+# The namespaces Kyverno never sees: its webhooks exclude them
+# (platform/kyverno/overlays/onprem/values.yaml, config.webhooks' namespaceSelector, and each
+# policy's patch). Only the backstop's list applies to images there. The check keys on the
+# namespace each object lands in, not on the Application, so a workload moved out of these
+# namespaces (Policy Reporter under spec 6.1 decision 9 B) is checked against both lists.
+UNSEEN = {'kube-system', 'kyverno', 'argocd'}
 
 
 def allowed(policy_file):
@@ -53,24 +58,72 @@ def covered(entry, backstop):
     return entry in backstop or any(p.endswith('/') and entry.startswith(p) for p in backstop)
 
 
+IMAGE = re.compile(r'^\s*(?:-\s+)?image:\s*"?([^"\s]+)"?\s*$', re.M)
+
+
 def images(path):
     """Every image reference in one rendered manifest file, sorted."""
-    text = Path(path).read_text()
-    return sorted({m.group(1) for m in re.finditer(
-        r'^\s*(?:-\s+)?image:\s*"?([^"\s]+)"?\s*$', text, re.M)})
+    return sorted({m.group(1) for m in IMAGE.finditer(Path(path).read_text())})
 
 
-def problems(rendered, project, backstop):
-    """The problems found, one line each."""
+def documents(text):
+    """The YAML documents of a rendered file."""
+    return [d for d in re.split(r'^---\s*$', text, flags=re.M) if d.strip()]
+
+
+def metadata_namespace(doc):
+    """The object's own metadata.namespace, or None when it does not set one."""
+    block = re.search(r'^metadata:[ \t]*\n((?:[ \t]+.*(?:\n|$)|[ \t]*\n)*)', doc, re.M)
+    if block is None:
+        return None
+    found = re.search(r'^  namespace:\s*"?([\w.-]+)"?\s*$', block.group(1), re.M)
+    return found.group(1) if found else None
+
+
+def destinations(folder=APPLICATIONS):
+    """Each Application's destination namespace, read from its manifest in bootstrap/onprem."""
+    found = {}
+    for path in sorted(Path(folder).glob('*.yaml')):
+        for doc in documents(path.read_text()):
+            if not re.search(r'^kind:\s*Application\s*$', doc, re.M):
+                continue
+            name = re.search(r'^metadata:[ \t]*\n(?:[ \t]+.*\n)*?  name:\s*"?([\w.-]+)', doc, re.M)
+            dest = re.search(r'^  destination:[ \t]*\n((?:    .*\n?)+)', doc, re.M)
+            namespace = dest and re.search(r'^    namespace:\s*"?([\w.-]+)', dest.group(1), re.M)
+            if name and namespace:
+                found[name.group(1)] = namespace.group(1)
+    return found
+
+
+def namespaced_images(path, default_namespace):
+    """(namespace, image) for every image in a rendered file: each object's own namespace,
+    or the Application's destination when the chart leaves it unset (helm template does)."""
+    pairs = set()
+    for doc in documents(Path(path).read_text()):
+        namespace = metadata_namespace(doc) or default_namespace
+        pairs.update((namespace, m.group(1)) for m in IMAGE.finditer(doc))
+    return sorted(pairs)
+
+
+def problems(rendered, project, backstop, apps=None):
+    """The problems found, one line each. `apps` maps each Application to its destination
+    namespace (read from bootstrap/onprem when not given)."""
+    apps = destinations() if apps is None else apps
     found = [f'{entry}: in restrict-image-registries but not in backstop-allowed-registries'
              for entry in project if not covered(entry, backstop)]
     for path in sorted(Path(rendered).glob('*.yaml')):
         application = path.stem
-        for image in images(path):
+        seen_report = set()
+        for namespace, image in namespaced_images(path, apps.get(application)):
             if not permitted(image, backstop):
-                found.append(f'{application}: {image} is outside backstop-allowed-registries')
-            elif application not in UNSEEN and not permitted(image, project):
-                found.append(f'{application}: {image} is outside restrict-image-registries')
+                line = f'{application}: {image} is outside backstop-allowed-registries'
+            elif namespace not in UNSEEN and not permitted(image, project):
+                line = f'{application}: {image} is outside restrict-image-registries'
+            else:
+                continue
+            if line not in seen_report:
+                seen_report.add(line)
+                found.append(line)
     return found
 
 

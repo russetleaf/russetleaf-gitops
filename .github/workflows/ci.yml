@@ -133,4 +133,7 @@ jobs:
       - name: Verify the publishers' signatures
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/verify_upstream_images.py --rendered rendered
       - name: Check the images against the allowed-registry lists
+        # Runs even when the signature step fails, so a cosign or network failure there
+        # does not hide this check's result.
+        if: ${{ !cancelled() }}
         run: python3 tools/check_image_registries.py --rendered rendered

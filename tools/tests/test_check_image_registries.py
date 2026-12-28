@@ -46,18 +46,55 @@ class Problems(unittest.TestCase):
                 '  - image: "quay.io/cilium/cilium:v1"\n  - image: docker.io/evil/x:1\n'
                 '  - image: ghcr.io/russetleaf/russetleaf-wordpress@sha256:aa\n')
             found = cir.problems(tmp, ['ghcr.io/russetleaf/', 'docker.io/only-here/'],
-                                 ['ghcr.io/russetleaf/', 'quay.io/cilium/'])
+                                 ['ghcr.io/russetleaf/', 'quay.io/cilium/'],
+                                 {'cilium': 'kube-system', 'wordpress': 'wordpress'})
         self.assertEqual(found, [
             'docker.io/only-here/: in restrict-image-registries but not in backstop-allowed-registries',
             'wordpress: docker.io/evil/x:1 is outside backstop-allowed-registries',
             'wordpress: quay.io/cilium/cilium:v1 is outside restrict-image-registries',
         ])
 
-    def test_unseen_applications_need_only_the_backstop(self):
+    def test_unseen_namespaces_need_only_the_backstop(self):
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, 'argocd.yaml').write_text('    image: quay.io/argoproj/argocd:v3\n')
             self.assertEqual(cir.problems(tmp, ['ghcr.io/russetleaf/'],
-                                         ['ghcr.io/russetleaf/', 'quay.io/argoproj/']), [])
+                                         ['ghcr.io/russetleaf/', 'quay.io/argoproj/'],
+                                         {'argocd': 'argocd'}), [])
+
+    def test_a_workload_in_its_own_namespace_is_checked(self):
+        # Policy Reporter moved out of kyverno (spec 6.1 decision 9 B): both lists apply.
+        rendered = ('apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: policy-reporter\n'
+                    'spec:\n  template:\n    spec:\n      containers:\n'
+                    '        - image: ghcr.io/kyverno/policy-reporter:3\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'policy-reporter.yaml').write_text(rendered)
+            args = (['ghcr.io/russetleaf/'], ['ghcr.io/russetleaf/', 'ghcr.io/kyverno/'])
+            self.assertEqual(cir.problems(tmp, *args, {'policy-reporter': 'kyverno'}), [])
+            self.assertEqual(cir.problems(tmp, *args, {'policy-reporter': 'policy-reporter'}), [
+                'policy-reporter: ghcr.io/kyverno/policy-reporter:3 is outside restrict-image-registries'])
+
+    def test_an_object_namespace_overrides_the_destination(self):
+        rendered = ('kind: Pod\nmetadata:\n  name: x\n  namespace: kube-system\n'
+                    'spec:\n  containers:\n    - image: quay.io/cilium/cilium:v1\n---\n'
+                    'kind: Pod\nmetadata:\n  name: y\nspec:\n  containers:\n'
+                    '    - image: quay.io/cilium/operator:v1\n')
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, 'mixed.yaml').write_text(rendered)
+            found = cir.problems(tmp, ['ghcr.io/russetleaf/'], ['quay.io/cilium/', 'ghcr.io/russetleaf/'],
+                                 {'mixed': 'monitoring'})
+        self.assertEqual(found, ['mixed: quay.io/cilium/operator:v1 is outside restrict-image-registries'])
+
+
+class Destinations(unittest.TestCase):
+    def test_reads_the_applications_in_bootstrap(self):
+        apps = cir.destinations()
+        self.assertEqual(apps.get('kyverno'), 'kyverno')
+        self.assertEqual(apps.get('argocd'), 'argocd')
+
+    def test_unseen_matches_the_webhook_exclusions(self):
+        values = (cir.REPO / 'platform' / 'kyverno' / 'overlays' / 'onprem' / 'values.yaml').read_text()
+        for namespace in cir.UNSEEN:
+            self.assertIn(f'- {namespace}', values)
 
 
 if __name__ == '__main__':
