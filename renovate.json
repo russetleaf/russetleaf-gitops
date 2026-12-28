@@ -6,9 +6,10 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Images inside ConfigMaps, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
+      "description": "Images inside ConfigMaps and plain manifests, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml; ZAP's image in apps/smoke-tests/zap-job.yaml, step 5.6).",
       "managerFilePatterns": [
-        "/^platform/.+\\.ya?ml$/"
+        "/^platform/.+\\.ya?ml$/",
+        "/^apps/smoke-tests/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+image: \\S+?:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"

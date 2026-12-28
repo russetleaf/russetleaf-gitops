@@ -1,0 +1,68 @@
+# The staging runner's identity in the cluster (step 5.6, "The runner's role"): the
+# ServiceAccount the rl-onprem-staging scale set's runner pods run as (step 5.5,
+# decision 6A: only staging-test uses that scale set, and jobs on rl-onprem get neither
+# this account nor the tokens). It may, in wordpress-staging only, create and delete the
+# test Jobs, read their pods and logs, wait for the MariaDB's restore, and list what the
+# run leaves behind; nothing in any other namespace, and nothing in production. Argo CD
+# syncs and deletes the staging Applications through its own account (the token below),
+# not through Kubernetes permissions. Prometheus and Loki are queried over HTTP inside the
+# cluster, which needs no Kubernetes permission.
+#
+# A Job's pod can mount any Secret in wordpress-staging, so this account can read them
+# through a Job it creates: the restore key while mariadb-staging is synced, ZAP's
+# service token, the database passwords. Only workflows on the private repository's
+# protected main run on this scale set (step 5.5's rulesets); the threat model records
+# it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: staging-test-runner
+  namespace: actions-runner-controller-runners
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: staging-test-runner
+  namespace: wordpress-staging
+rules:
+  # The test Jobs (staging-scrub, staging-smoke, staging-zap), created from
+  # apps/staging-data and apps/smoke-tests and deleted with the run
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete", "get", "list", "watch"]
+  # Their pods and logs (the results and the scrub's check)
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  # The MariaDB and its Restore, whose Complete condition the scrub waits for
+  - apiGroups: ["k8s.mariadb.com"]
+    resources: ["mariadbs", "restores"]
+    verbs: ["get", "list", "watch"]
+  # What `kubectl get all,pvc` lists, read-only, to check that the run left nothing
+  - apiGroups: [""]
+    resources: ["services", "replicationcontrollers", "persistentvolumeclaims"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets", "daemonsets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: staging-test-runner
+  namespace: wordpress-staging
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: staging-test-runner
+subjects:
+  - kind: ServiceAccount
+    name: staging-test-runner
+    namespace: actions-runner-controller-runners

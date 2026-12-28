@@ -1,0 +1,26 @@
+# The plugins and drop-ins staging's smoke test expects (step 5.6), one per line:
+# <kind> <name>. A release that adds, removes or renames one changes this file in the
+# same change, with the plugin's own check in smoke.php.
+#   active    a regular plugin WordPress must report active (`wp plugin list
+#             --status=active`); WordPress deactivates one that fails with a fatal error,
+#             which a page load alone does not show
+#   must-use  a file at the top of wp-content/mu-plugins, which WordPress loads itself
+#   loaded    a plugin russetleaf-loader.php loads from its folder, which must have been
+#             included in the request
+#   dropin    a drop-in in wp-content
+#
+# The image (russetleaf-wordpress, step 5.1) has no regular plugins: every plugin is a
+# must-use one, loaded by russetleaf-loader.php, so none can be turned off.
+must-use russetleaf-loader.php
+loaded harden-users/harden-users.php
+loaded metrics/metrics.php
+loaded privacy-exports/privacy-exports.php
+loaded redis-cache/redis-cache.php
+loaded s3-endpoint/s3-endpoint.php
+loaded s3-uploads/s3-uploads.php
+loaded security-headers/security-headers.php
+loaded smtp-ses/smtp-ses.php
+loaded trace-ids/trace-ids.php
+loaded xmlrpc-off/xmlrpc-off.php
+dropin db.php
+dropin object-cache.php

@@ -1,0 +1,86 @@
+# The russetleaf-wordpress chart's values on staging (step 5.6): values only; the chart
+# is pinned by digest in bootstrap/onprem/wordpress-staging.yaml. The Secrets it mounts
+# are made by this folder's kustomization (sync wave -1) and by
+# platform/mariadb/overlays/onprem-staging (wordpress-db-active).
+#
+# The release bot (steps 5.3 and 5.7) bumps image.digest here and the chart's digest in
+# the Application; staging-test tests what these two name, and only a pass opens the
+# pull request that moves production to the same two digests.
+
+fullnameOverride: wordpress
+
+image:
+  # PENDING: the first release's digest (step 5.1's release workflow), set by the
+  # release bot from then on (steps 5.3 and 5.7).
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+site:
+  url: https://staging.russetleaf.dev
+  environmentType: staging
+  title: RussetLeaf
+
+# The database is production's copy, scrubbed: WordPress is already installed in it, so
+# the first-run Job never runs here.
+install:
+  enabled: false
+
+# One member, without replication: MariaDB Operator's Service for a single member is the
+# MariaDB's own name (platform/mariadb/overlays/onprem-staging).
+database:
+  host: mariadb
+
+# No Valkey on staging (the plan's step 5.6): no persistent object cache.
+cache:
+  enabled: false
+
+media:
+  bucket: rl-onprem-staging-media-9qod2kqx
+  region: us-east-1
+  # PENDING (spec 5.6, open question): staging has no media distribution, so its own
+  # uploads have the bucket's private address and do not load in a browser; the
+  # production posts' images keep https://media.russetleaf.dev, which the scrub's
+  # search-replace leaves alone.
+  bucketUrl: https://rl-onprem-staging-media-9qod2kqx.s3.us-east-1.amazonaws.com
+
+# No mail: every address in the scrubbed copy is @example.invalid, and bounces would harm
+# russetleaf.dev's sending reputation. Off, PHP's mail() is used, which the image cannot
+# deliver, and no SMTP credentials exist in the namespace.
+mail:
+  enabled: false
+
+# PENDING: decision 8 of step 5.2 (where personal-data exports are kept), set here to the
+# operator's answer as in apps/wordpress/overlays/onprem/values.yaml; the chart has no
+# default and refuses to render until it is set.
+
+replicaCount: 1
+
+# On rl-onprem-cp01 (role=secondary), where the Phase 1 design places staging.
+placement:
+  nodeLabel: role
+  nodeLabelValues:
+    - secondary
+
+apache:
+  maxRequestWorkers: 10
+
+hostUsers: null
+
+exporter:
+  image:
+    # quay.io/lusitaniae/apache-exporter:v1.1.3, as in production's values.
+    digest: sha256:c263c10192bed7dfaff8dcfc20fd219c8016e85b9dc0e6347a1686aab4174144
+
+httpRoute:
+  hostnames:
+    - staging.russetleaf.dev
+
+networkPolicy:
+  # The AWS SDK's virtual-hosted endpoints for the staging bucket in us-east-1.
+  s3Names:
+    - rl-onprem-staging-media-9qod2kqx.s3.amazonaws.com
+    - rl-onprem-staging-media-9qod2kqx.s3.us-east-1.amazonaws.com
+
+# One replica: a PodDisruptionBudget of minAvailable 1 would block every node drain
+# while staging runs.
+podDisruptionBudget:
+  enabled: false

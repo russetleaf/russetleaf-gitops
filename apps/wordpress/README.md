@@ -9,6 +9,10 @@ russetleaf.dev, deployed by the Application `wordpress` ([`bootstrap/onprem/word
 | `overlays/onprem/values.yaml` | The chart's values on rl-onprem, and nothing else: the site's hostnames, the media bucket and hostname, the SMTP endpoint, two replicas over the node roles, Apache's workers, the image's digest |
 | `base/externalsecrets.yaml` | The Secrets the chart mounts that no other Application makes: `wordpress-salts` (generated in the cluster), `wordpress-media-access-key` and `wordpress-ses-smtp` (from Secrets Manager) |
 | `base/rules/` | The alerts `WordPressCronBacklog`, `WordPressObjectCacheHitRatioLow` and `WordPressApacheWorkersSaturated`, with their `promtool` tests |
+| `overlays/onprem-staging/values.yaml` | The chart's values on staging (step 5.6): `staging.russetleaf.dev`, one replica on `rl-onprem-cp01`, no Valkey (`cache.enabled: false`), no mail, no first-run Job, the staging media bucket, the image's digest that the release bot bumps and step 5.7 promotes |
+| `overlays/onprem-staging/` (`kustomization.yaml`, `externalsecrets.yaml`) | Staging's Secrets: `wordpress-salts` (generated at every run) and `wordpress-media-access-key` (the staging bucket's key, `rl/onprem/wordpress-staging/media-access-key`) |
+
+Staging WordPress is the Application `wordpress-staging` (`bootstrap/onprem/wordpress-staging.yaml`, project `staging`, auto-sync off), synced only by the workflow `staging-test` after the scrub, with the test Jobs' configuration from `apps/smoke-tests` (step 5.6).
 
 The chart makes the rest: the Deployment `wordpress` with the `apache_exporter` sidecar, the Service, the PodDisruptionBudget, the CronJob `wordpress-cron`, the first-run Job `wordpress-install`, the HTTPRoute, the CiliumNetworkPolicy and the ServiceMonitor. The Secrets `wordpress-db-active` and `valkey-users` come from step 4.5's Applications `secret-rotation` and `valkey`, the namespace and its labels from `mariadb`. The log alert `WordPressPHPFatalErrors` is a Loki rule, in `platform/logging/base/rules/wordpress.yaml`.
 

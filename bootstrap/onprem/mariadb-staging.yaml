@@ -1,0 +1,44 @@
+# The staging database (step 5.6; ADR 1029): platform/mariadb/overlays/onprem-staging,
+# a one-member MariaDB bootstrapped from the newest production dump, and
+# apps/staging-data, the scrub's script (the ConfigMap staging-scrub), in the namespace
+# wordpress-staging, which the Application staging-test owns.
+#
+# In the staging project, with auto-sync off, so nothing runs until a test starts: only
+# the workflow staging-test syncs it (through its Argo CD account staging-test, which may
+# get, sync and delete the staging project's Applications and nothing else), and deletes
+# it with cascade at the end of the run. The root Application then recreates it from Git,
+# not synced, ready for the next run (spec, "Depends on"). Argo CD's health check for
+# Applications counts a staging Application that is not deployed as Healthy, so the root
+# Application stays Healthy between runs (platform/argocd/overlays/onprem/values.yaml).
+#
+# Wave 6, after every production Application, since nothing waits for it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mariadb-staging
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: staging
+  sources:
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      path: platform/mariadb/overlays/onprem-staging
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      path: apps/staging-data
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress-staging
+  syncPolicy:
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

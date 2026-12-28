@@ -1,0 +1,66 @@
+# The staging database and its one user (step 5.6). Sync wave 1, after the MariaDB. The
+# dump the MariaDB is bootstrapped from creates the wordpress database's tables (it holds
+# only that database, not the mysql schema, so it brings back no user and no password);
+# the Database keeps production's character set for anything created before the
+# restore, and the user gets production's grants on wordpress only.
+#
+# cleanupPolicy Delete: these objects go with the run, and so does the data itself, since
+# the MariaDB's storage is ephemeral.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: wordpress
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  mariaDbRef:
+    name: mariadb
+  characterSet: utf8mb4
+  collate: utf8mb4_unicode_520_ci
+  cleanupPolicy: Delete
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: wordpress
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  name: wordpress
+  mariaDbRef:
+    name: mariadb
+  host: "%"
+  passwordSecretKeyRef:
+    name: wordpress-db-active
+    key: password
+  require:
+    ssl: true
+  # One replica of 10 Apache workers, the cron Job and the test Jobs: well below this.
+  maxUserConnections: 30
+  cleanupPolicy: Delete
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: wordpress
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  mariaDbRef:
+    name: mariadb
+  username: wordpress
+  host: "%"
+  database: wordpress
+  table: "*"
+  privileges:
+    - SELECT
+    - INSERT
+    - UPDATE
+    - DELETE
+    - CREATE
+    - DROP
+    - ALTER
+    - INDEX
+    - CREATE TEMPORARY TABLES
+    - LOCK TABLES
+  cleanupPolicy: Delete

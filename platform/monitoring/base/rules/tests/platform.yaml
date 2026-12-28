@@ -9,6 +9,9 @@ tests:
         values: '1x30'
       - series: 'argocd_app_info{name="storage", project="platform", sync_status="Synced", health_status="Healthy"}'
         values: '1x30'
+      # Staging between runs: OutOfSync and Missing, never an ArgoCDAppOutOfSync alert.
+      - series: 'argocd_app_info{name="mariadb-staging", project="staging", sync_status="OutOfSync", health_status="Missing"}'
+        values: '1x30'
     alert_rule_test:
       - eval_time: 10m
         alertname: ArgoCDAppOutOfSync
@@ -80,3 +83,26 @@ tests:
               summary: The control-plane agent on rl-onprem-cp02 fails to send samples to Prometheus
               description: Some of etcd's, the controller manager's or the scheduler's metrics from this node are being lost; when none arrive, KubeSchedulerDown and KubeControllerManagerDown fire instead.
               runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ControlPlaneAgentSamplesFailing.md
+  - interval: 1m
+    input_series:
+      # Left deployed by a run that died: Healthy for four hours.
+      - series: 'argocd_app_info{name="wordpress-staging", project="staging", sync_status="Synced", health_status="Healthy"}'
+        values: '1x240'
+      # Between runs: never alerts.
+      - series: 'argocd_app_info{name="mariadb-staging", project="staging", sync_status="OutOfSync", health_status="Missing"}'
+        values: '1x240'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: StagingLeftRunning
+        exp_alerts: []
+      - eval_time: 3h10m
+        alertname: StagingLeftRunning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              env: staging
+              name: wordpress-staging
+            exp_annotations:
+              summary: Staging Application wordpress-staging has been deployed for 3 hours
+              description: A staging-test run ends by deleting its Applications; this one is still deployed, holding the scrubbed copy and memory on rl-onprem-cp01.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/StagingLeftRunning.md

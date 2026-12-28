@@ -1,0 +1,29 @@
+# The staging namespace (step 5.6): staging WordPress and the staging MariaDB, as
+# production's MariaDB sits in wordpress (the naming standard's "a staging copy adds
+# -staging"). It belongs to the Application staging-test, which is always synced, so it
+# and the runner's Role in it stay between runs while everything the staging
+# Applications put in it is deleted with them (`kubectl get all,pvc,mariadb -n
+# wordpress-staging` is empty between runs, the step's test).
+#
+# - The restricted Pod Security profile: the chart's pods, the MariaDB and its restore
+#   Job (their security contexts), and the test Jobs (apps/staging-data,
+#   apps/smoke-tests) all meet it.
+# - russetleaf.dev/external-secrets: the ClusterSecretStore external-secrets-aws serves
+#   ExternalSecrets here (the restore key, the staging media key, ZAP's service token).
+# - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
+#   here as the ConfigMap internal-ca-bundle, which WordPress and the Jobs verify
+#   MariaDB's server certificate with.
+# - russetleaf.dev/gateway: the public Gateway ingress-public accepts staging
+#   WordPress's HTTPRoute (staging.russetleaf.dev, behind Cloudflare Access).
+# - env=staging, like everything in it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wordpress-staging
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/external-secrets: "true"
+    russetleaf.dev/gateway: "true"
+    russetleaf.dev/internal-ca: "true"
+    env: staging

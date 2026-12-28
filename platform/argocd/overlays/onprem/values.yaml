@@ -93,14 +93,35 @@ notifications:
 # The Application health check, which Argo CD removed in 1.8, restored as its health
 # documentation gives it, so the root Application's sync waves wait until the
 # Applications of earlier waves are healthy (step 4.2): trust-manager and the internal CA
-# need cert-manager's CRDs and webhook.
+# need cert-manager's CRDs and webhook. One addition (step 5.6): an Application of the
+# staging project whose resources are not deployed (health Missing, its state between
+# runs, since only the workflow staging-test syncs it) counts as Healthy, so the root
+# Application stays Healthy between staging runs; a staging Application that is deployed
+# reports its own health as before.
+#
+# The local account staging-test (step 5.6): an API key only, no login, used by the
+# workflow staging-test from the staging runner pods through argocd-server inside the
+# cluster. Its token is made with `argocd account generate-token --account staging-test
+# --expires-in 2160h` (90 days, ADR 1061) and kept in Secrets Manager
+# (rl/onprem/actions-runner-controller-runners/argocd-staging-test-token). Its RBAC
+# allows get, sync and delete on the staging project's Applications and nothing else
+# (get is added to the plan's "sync and delete" for waiting on health; decision log,
+# 2026-12-28); policy.default stays empty, so an account or user without a rule gets no
+# access.
 configs:
+  rbac:
+    policy.default: ""
+    policy.csv: |
+      p, staging-test, applications, get, staging/*, allow
+      p, staging-test, applications, sync, staging/*, allow
+      p, staging-test, applications, delete, staging/*, allow
   # Behind Cilium's Gateway at deploy.russetleaf.dev (step 4.3), where TLS ends at
   # Cloudflare: the server serves plain HTTP inside the cluster, as Argo CD's ingress
   # guide sets it, and keeps its own sign-in behind Cloudflare Access.
   params:
     server.insecure: true
   cm:
+    accounts.staging-test: apiKey
     resource.customizations.health.argoproj.io_Application: |
       hs = {}
       hs.status = "Progressing"
@@ -112,6 +133,10 @@ configs:
             hs.message = obj.status.health.message
           end
         end
+      end
+      if obj.spec ~= nil and obj.spec.project == "staging" and hs.status == "Missing" then
+        hs.status = "Healthy"
+        hs.message = "On-demand staging, not deployed (synced only by staging-test)"
       end
       return hs
 
