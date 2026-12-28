@@ -319,3 +319,20 @@ function run_script() {
   [ "${status}" -eq 1 ]
   [[ "${output}" == *"not_in_channel"* ]]
 }
+
+@test "--verbose traces sync without printing the Argo CD token" {
+  echo '{"metadata":{"uid":"u1"},"status":{"operationState":{"phase":"Succeeded"}}}' >"${STATE}/app-mariadb-staging.json"
+  run_script -v sync mariadb-staging
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"+ "* ]]
+  [ "$(grep -c "argocd-secret-token" <<<"${output}")" -eq 0 ]
+  grep -q "Authorization: Bearer argocd-secret-token" "${STATE}/curl-stdin"
+}
+
+@test "--verbose traces notify without printing the Slack token" {
+  echo '{"ok":true}' >"${STATE}/slack-answer"
+  run_script -v notify passed v1.2.3
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"+ "* ]]
+  [ "$(grep -c "slack-secret-token" <<<"${output}")" -eq 0 ]
+}

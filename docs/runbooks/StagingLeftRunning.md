@@ -22,15 +22,24 @@ A staging Application has been deployed for 3 hours. A `staging-test` run takes 
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`, Expected: `Connection successfully activated`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`. They change nothing:
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`, Expected: `Connection successfully activated`), the operator's kubeconfig on the context `admin@rl-onprem`, and `gh` signed in (`gh auth status`, Expected: `Logged in to github.com account`). They read the Applications with `kubectl -n argocd` rather than `argocd ... --core`, so the kubeconfig's namespace is not changed, and they change nothing:
 
 ```bash
-argocd app list --core --project staging
+kubectl config current-context
+kubectl -n argocd get applications.argoproj.io \
+  -o jsonpath='{range .items[?(@.spec.project=="staging")]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}'
 kubectl -n wordpress-staging get all,pvc,mariadb,restores
 gh run list -R russetleaf/russetleaf-onprem-jobs --workflow staging-test.yml --limit 3
 ```
 
-Expected: the staging Applications with their sync and health status; what is still deployed in `wordpress-staging`; the last three runs. A run `in_progress` means a test is still running (the alert's 3 hours is then a stuck step): wait for it, or cancel it on GitHub and go on.
+Expected: `admin@rl-onprem`; one line for each staging Application with its sync and health status; what is still deployed in `wordpress-staging`; the last three runs. A run `in_progress` means a test is still running (the alert's 3 hours is then a stuck step): wait for it, or cancel it and go on:
+
+```bash
+id="$(gh run list -R russetleaf/russetleaf-onprem-jobs --workflow staging-test.yml --status in_progress --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+[ -n "${id}" ] && gh run cancel "${id}" -R russetleaf/russetleaf-onprem-jobs || echo "no run in progress"
+```
+
+Expected: `✓ Request to cancel workflow <id> submitted.` (the icon may print as a plain character when the output is not a terminal), or `no run in progress`. The workflow's cleanup step still runs after a cancel, as it is marked to run always.
 
 ## Likely causes
 
@@ -40,18 +49,25 @@ Expected: the staging Applications with their sync and health status; what is st
 
 ## Fixes
 
-- **Delete what was left** (risk low, reversible: the next run recreates staging from Git and the newest backup; command). Delete WordPress first, then the database, each with cascade, which waits until its resources are gone; the root Application then recreates both, not synced:
+- **Delete what was left** (risk low, reversible: the next run recreates staging from Git and the newest backup; command). Delete WordPress first, then the database. Each Application carries Argo CD's `resources-finalizer.argocd.argoproj.io`, so deleting it deletes its resources first (cascade), and `kubectl delete --wait` returns only once the Application, and so its resources, are gone; the root Application then recreates both, not synced:
 
     ```bash
-    argocd app delete wordpress-staging --core --cascade --yes
-    argocd app delete mariadb-staging --core --cascade --yes
+    kubectl -n argocd delete applications.argoproj.io wordpress-staging --wait=true --timeout=10m
+    kubectl -n argocd delete applications.argoproj.io mariadb-staging --wait=true --timeout=10m
     kubectl -n wordpress-staging get all,pvc,mariadb,restores
-    argocd app list --core --project staging
+    kubectl -n argocd get applications.argoproj.io wordpress-staging mariadb-staging \
+      -o jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}'
     ```
 
-    Expected: each deletion ends without an error; `No resources found in wordpress-staging namespace.`; both Applications listed again, `OutOfSync` and `Missing`.
-- **A Job left behind** (`staging-scrub`, `staging-smoke` or `staging-zap`): `kubectl -n wordpress-staging delete job <name>`.
+    Expected: an `application.argoproj.io ... deleted` line for `wordpress-staging`, then for `mariadb-staging`; `No resources found in wordpress-staging namespace.`; both Applications listed again, `OutOfSync Missing` (or `NotFound` for a few seconds until the root Application recreates them; run the last command again). A `timed out waiting for the condition` means a finalizer is stuck: see Escalation.
+- **A Job left behind** (`staging-scrub`, `staging-smoke` or `staging-zap`):
+
+    ```bash
+    kubectl -n wordpress-staging delete job staging-scrub staging-smoke staging-zap --ignore-not-found --wait=true
+    ```
+
+    Expected: one `job.batch "<name>" deleted` line for each Job that was there.
 
 ## Escalation
 
-None: staging serves no visitors. If deletion hangs on a finalizer, follow Argo CD's own documentation for an Application stuck in deletion, and record what was done in the incident thread.
+None: staging serves no visitors. If deletion hangs on a finalizer, follow Argo CD's [App Deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/) page, and record what was done in the incident thread.

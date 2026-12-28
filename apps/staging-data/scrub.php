@@ -5,8 +5,8 @@
  * production dump has completed and before staging WordPress exists.
  *
  * 1. Erasure requests: until step 5.12's erasure log exists, no past erasure can be
- *    re-applied, so a copy holding any erasure request (a user_request post named
- *    remove_personal_data) stops the run, as the spec asks ("a request received before
+ *    re-applied, so a copy holding an erasure request not yet handled (a user_request post named
+ *    remove_personal_data whose status is not request-completed) stops the run, as the spec asks ("a request received before
  *    5.12 stops staging runs until it is handled").
  * 2. The scrub, in one transaction: users' emails to user<ID>@example.invalid, their
  *    passwords to random values, their URLs and activation keys cleared; the user meta
@@ -68,15 +68,23 @@ function rl_staging_query( string $what, string $query, bool $quiet = false ): i
 
 global $wpdb;
 
-// 1. Erasure requests, before anything is changed.
+// 1. Erasure requests not yet handled, before anything is changed. WordPress marks a
+// handled request with the status 'request-completed' ("Admin has handled the request",
+// wp-includes/post.php); pending, confirmed and failed requests still stop the run, as
+// spec 5.6 sets ("stops staging runs until it is handled").
 $rl_erasures = (int) $wpdb->get_var(
-	$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_name = %s", 'user_request', 'remove_personal_data' )
+	$wpdb->prepare(
+		"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_name = %s AND post_status <> %s",
+		'user_request',
+		'remove_personal_data',
+		'request-completed'
+	)
 );
 if ( $rl_erasures > 0 ) {
-	rl_staging_result( "Erasure requests in the copy: {$rl_erasures}; the erasure log is step 5.12's, so none can be re-applied: the run stops until they are handled" );
+	rl_staging_result( "Erasure requests not yet handled in the copy: {$rl_erasures}; the erasure log is step 5.12's, so none can be re-applied: the run stops until they are handled" );
 	WP_CLI::error( "{$rl_erasures} erasure request(s) in the copy and no erasure log (step 5.12): staging runs stop until they are handled" );
 }
-rl_staging_result( 'Erasure requests in the copy: 0. Erasure log: not yet created (step 5.12), so no past erasure is re-applied' );
+rl_staging_result( 'Erasure requests not yet handled in the copy: 0. Erasure log: not yet created (step 5.12), so no past erasure is re-applied' );
 
 // 2. The scrub, in one transaction.
 $rl_counts = array();

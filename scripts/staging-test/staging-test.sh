@@ -154,8 +154,8 @@ Available options:
   -h|--help                   Display help
   -n|--no-color               Turn off text colors (also off when NO_COLOR is set, or
                               the output is not a terminal)
-  -v|--verbose                Trace every command (prints no token: they are read from
-                              files inside pipes, but never use it on a shared log)
+  -v|--verbose                Trace every command (tracing is off while a token is read
+                              and written, so no token is printed)
   --results DIR               The run's results folder (default: results)
   --timeout SECONDS           How long a wait may last (default: 1200)
   --minutes N                 The soak's length (default: 30)
@@ -213,6 +213,27 @@ function check_app() {
 }
 
 ########################################
+# Write an Authorization header with the token read from a file, with tracing turned
+# off while the token is read and written, so --verbose never prints it
+# Arguments:
+#   $1 (required): The token file
+# Outputs:
+#   Writes "Authorization: Bearer <token>" to stdout
+########################################
+function auth_header() {
+  local tracing="false"
+
+  if [[ "$-" == *x* ]]; then
+    tracing="true"
+  fi
+  { set +x; } 2>/dev/null
+  printf 'Authorization: Bearer %s\n' "$(<"$1")"
+  if [[ "${tracing}" == "true" ]]; then
+    set -x
+  fi
+}
+
+########################################
 # Call Argo CD's API with the account's token, read from its file into curl's standard
 # input, so it never appears on a command line
 # Globals:
@@ -225,7 +246,7 @@ function check_app() {
 #   Writes the response body to stdout, then a last line with the HTTP status
 ########################################
 function argocd_api() {
-  local method="$1" path="$2" token
+  local method="$1" path="$2"
   local data=()
 
   if [[ ! -s "${argocd_token_file}" ]]; then
@@ -234,8 +255,7 @@ function argocd_api() {
   if [[ -n "${3:-}" ]]; then
     data=(--data "$3")
   fi
-  token="$(<"${argocd_token_file}")"
-  printf 'Authorization: Bearer %s\n' "${token}" |
+  auth_header "${argocd_token_file}" |
     curl -sS -X "${method}" -H 'Content-Type: application/json' --header @- \
       "${data[@]}" -w '\n%{http_code}' "${ARGOCD_SERVER}/api/v1/${path}"
 }
@@ -644,7 +664,7 @@ function cmd_check_empty() {
 #   None
 ########################################
 function cmd_notify() {
-  local result version run_url="" text body token answer
+  local result version run_url="" text body answer
 
   need_arguments 2 "RESULT and VERSION"
   result="${arguments[0]}"
@@ -661,8 +681,7 @@ function cmd_notify() {
     text+=$'\n'"$(grep -E '^- ' "${results_dir}/summary.md" | head -c 3500)"
   fi
   body="$(jq -n --arg channel "${SLACK_CHANNEL}" --arg text "${text}" '{channel: $channel, text: $text}')"
-  token="$(<"${slack_token_file}")"
-  answer="$(printf 'Authorization: Bearer %s\n' "${token}" |
+  answer="$(auth_header "${slack_token_file}" |
     curl -sS --fail -X POST -H 'Content-Type: application/json; charset=utf-8' --header @- \
       --data "${body}" "${SLACK_API}/chat.postMessage")"
   if [[ "$(jq -r '.ok' <<<"${answer}")" != "true" ]]; then

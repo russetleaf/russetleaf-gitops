@@ -8,7 +8,7 @@ name: staging-test
 # This file belongs in the private repository russetleaf-onprem-jobs, at
 # .github/workflows/staging-test.yml, whose workflows alone run on the self-hosted
 # runners (step 5.5); it is kept here, in russetleaf-gitops/onprem-jobs/, only until that
-# repository's first content is prepared (improvement I1-73), and runs nowhere from
+# repository's first content is prepared (improvement I1-73, on step 5.5's branch), and runs nowhere from
 # here.
 #
 # - Started only by workflow_dispatch from main: by russetleaf-gitops's staging-promotion
