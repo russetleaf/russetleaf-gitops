@@ -1,0 +1,178 @@
+name: staging-test
+
+# On-demand staging (Phase 1 step 5.6; ADR 1029): brings up a copy of the site at
+# staging.russetleaf.dev with production's posts and no real personal data, tests the
+# release on it, records the results, deletes it, and posts the result to
+# #rl-onprem-staging.
+#
+# This file belongs in the private repository russetleaf-onprem-jobs, at
+# .github/workflows/staging-test.yml, whose workflows alone run on the self-hosted
+# runners (step 5.5); it is kept here, in russetleaf-gitops/onprem-jobs/, only until that
+# repository's first content is prepared (improvement I1-73), and runs nowhere from
+# here.
+#
+# - Started only by workflow_dispatch from main: by russetleaf-gitops's staging-promotion
+#   (step 5.7) and runner tests through the dispatch App russetleaf-dispatch, or by hand.
+#   Any other ref is refused, and the inputs are checked against their patterns before
+#   anything else runs, and against the digest staging's values name.
+# - On the rl-onprem-staging scale set only (step 5.5, decision 6A), whose runner pod runs
+#   as the ServiceAccount staging-test-runner (act in wordpress-staging only) and mounts
+#   the Argo CD account staging-test's token and the Slack bot's token as files (decision
+#   2A: from Secrets Manager through External Secrets, never in GitHub).
+# - The steps come from russetleaf-gitops's main (scripts/staging-test/staging-test.sh,
+#   the Job manifests in apps/staging-data and apps/smoke-tests), the same commit Argo CD
+#   deploys from, checked out without credentials.
+# - Order (spec, "Order"): mariadb-staging synced and its Restore waited for; the scrub
+#   and its check; only then wordpress-staging; the smoke tests; ZAP; a 30-minute soak;
+#   PHP errors in Loki. Then, whatever happened: both Applications deleted with cascade,
+#   the namespace checked empty, the results attached as the artifact staging-results
+#   (summary.md, which step 5.7 copies into the production pull request, holds no token,
+#   password or personal data), and the result posted.
+# - One run at a time, since staging is one environment; a queued run waits.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release's version (vX.Y.Z)
+        required: true
+        type: string
+      digest:
+        description: The release's image digest (sha256:<64 hex>), the one staging's values name
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: staging-test
+  cancel-in-progress: false
+
+jobs:
+  staging-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: rl-onprem-staging
+    timeout-minutes: 110
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ inputs.version }}
+      DIGEST: ${{ inputs.digest }}
+      RESULTS: ${{ github.workspace }}/results
+    steps:
+      - name: Check the inputs' form
+        # Before any checkout or tool: the two inputs are the only values a caller
+        # chooses, and reach later steps only through the environment.
+        run: |
+          if [[ ! "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The version is not vX.Y.Z"
+            exit 1
+          fi
+          if [[ ! "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The digest is not sha256:<64 hex>"
+            exit 1
+          fi
+          mkdir -p "${RESULTS}"
+          echo "START=$(date +%s)" >>"${GITHUB_ENV}"
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: russetleaf/russetleaf-gitops
+          ref: main
+          path: gitops
+          persist-credentials: false
+
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          working_directory: gitops
+          install_args: kubectl
+          cache: false
+
+      - name: The release staging runs
+        id: inputs
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" check-inputs "${VERSION}" "${DIGEST}"
+
+      - name: Sync the staging database and wait for its restore
+        id: database
+        working-directory: gitops
+        run: |
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" sync mariadb-staging
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" wait-restore
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" wait-healthy mariadb-staging
+
+      - name: Scrub the copy and check it
+        id: scrub
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" run-job apps/staging-data/job.yaml "${DIGEST}"
+
+      - name: Sync staging WordPress
+        id: wordpress
+        working-directory: gitops
+        run: |
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" sync wordpress-staging
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" wait-healthy wordpress-staging
+
+      - name: Smoke tests
+        id: smoke
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" run-job apps/smoke-tests/smoke-job.yaml "${DIGEST}"
+
+      - name: ZAP baseline scan
+        id: zap
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" run-job apps/smoke-tests/zap-job.yaml "${DIGEST}"
+
+      - name: Soak
+        id: soak
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" --minutes 30 soak
+
+      - name: PHP errors during the run
+        id: php
+        working-directory: gitops
+        run: scripts/staging-test/staging-test.sh --results "${RESULTS}" php-errors "${START}"
+
+      - name: Delete staging
+        # Always, so a failed test leaves no copy of the data and nothing running;
+        # WordPress first, then the database and its restore's staging area.
+        if: always() && steps.inputs.outcome != 'skipped'
+        id: delete
+        working-directory: gitops
+        run: |
+          rc=0
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" delete wordpress-staging || rc=1
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" delete mariadb-staging || rc=1
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" check-empty || rc=1
+          exit "${rc}"
+
+      - name: The run's result
+        if: always()
+        id: result
+        env:
+          TESTS: ${{ steps.php.outcome }}
+          CLEANUP: ${{ steps.delete.outcome }}
+        run: |
+          if [[ "${TESTS}" == "success" && "${CLEANUP}" == "success" ]]; then
+            result=passed
+          else
+            result=failed
+          fi
+          echo "result=${result}" >>"${GITHUB_OUTPUT}"
+          printf '\n**Result:** %s\n' "${result}" >>"${RESULTS}/summary.md"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: staging-results
+          path: ${{ github.workspace }}/results/
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Post the result to #rl-onprem-staging
+        if: always() && steps.result.outputs.result != ''
+        working-directory: gitops
+        env:
+          RESULT: ${{ steps.result.outputs.result }}
+        run: |
+          scripts/staging-test/staging-test.sh --results "${RESULTS}" notify "${RESULT}" "${VERSION}"
+          [[ "${RESULT}" == "passed" ]]
