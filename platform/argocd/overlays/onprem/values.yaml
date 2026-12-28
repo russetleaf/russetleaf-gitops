@@ -105,8 +105,8 @@ notifications:
 # --expires-in 2160h` (90 days, ADR 1061) and kept in Secrets Manager
 # (rl/onprem/actions-runner-controller-runners/argocd-staging-test-token). Its RBAC
 # allows get, sync and delete on the staging project's Applications and nothing else
-# (get is added to the plan's "sync and delete" for waiting on health; decision log,
-# 2026-12-28); policy.default stays empty, so an account or user without a rule gets no
+# (get, beside the plan's "sync and delete only", is pending the operator: spec 5.6
+# question 11.1); policy.default stays empty, so an account or user without a rule gets no
 # access.
 configs:
   rbac:
@@ -121,6 +121,7 @@ configs:
   params:
     server.insecure: true
   cm:
+    # The account's name is provisional, pending the operator: spec 5.6 question 1.
     accounts.staging-test: apiKey
     resource.customizations.health.argoproj.io_Application: |
       hs = {}

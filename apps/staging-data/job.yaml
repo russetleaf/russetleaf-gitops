@@ -12,6 +12,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
+  # The name is provisional, pending the operator: spec 5.6 question 12.
   name: staging-scrub
   namespace: wordpress-staging
   labels:

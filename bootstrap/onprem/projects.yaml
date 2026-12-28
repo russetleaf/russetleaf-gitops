@@ -76,6 +76,7 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Pending the operator: spec 5.6 question 11.3 (the platform project given this destination).
     # The staging namespace and the staging runner's Role in it, which the Application
     # staging-test keeps between runs (step 5.6); its ServiceAccount and tokens go in
     # actions-runner-controller-runners (step 5.5's destination).
