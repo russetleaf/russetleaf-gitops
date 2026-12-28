@@ -37,10 +37,10 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 2. The promotion pull request and its label:
 
     ```bash
-    gh pr list --repo russetleaf/russetleaf-gitops --state merged --search 'Promote russetleaf-wordpress in:title' --limit 3 --json number,title,mergedAt,labels --jq '.[] | "\(.number) \(.mergedAt) \(.title) \([.labels[].name] | join(","))"'
+    gh pr list --repo russetleaf/russetleaf-gitops --state merged --search 'Promote russetleaf-wordpress in:title' --limit 100 --json number,title,mergedAt,labels --jq 'sort_by(.mergedAt) | .[-3:] | .[] | "\(.number) \(.mergedAt) \(.title) \([.labels[].name] | join(","))"'
     ```
 
-    Expected: the newest line is the promotion that broke the site; `schema-change` at its end means the release raised `$wp_db_version`.
+    Expected: the three newest promotions, sorted by their merge time, oldest first (`gh pr list --search` does not guarantee the order of its results); the last line is the promotion that broke the site; `schema-change` at its end means the release raised `$wp_db_version`.
 
 3. Whether the database was upgraded:
 

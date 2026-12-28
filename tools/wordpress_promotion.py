@@ -24,7 +24,8 @@ Subcommands:
       head's code. Fails on an image tag, a reference that is not a digest, a placeholder
       of zeros, a WordPress Application whose chart comes from elsewhere, and any source
       or values form it cannot read (a value file outside the WordPress overlays,
-      fileParameters, kustomize.images).
+      fileParameters, and a source with plugin, directory, kustomize or any other key
+      it does not read).
   read --values FILE --application FILE
       Print the image and chart references the two files set, as JSON
       ({"image": ..., "chart": ...}).
@@ -53,6 +54,9 @@ IMAGE_REPOSITORY = 'ghcr.io/russetleaf/russetleaf-wordpress'
 CHART_REPO_URL = 'oci://ghcr.io/russetleaf/charts/russetleaf-wordpress'
 CHART_REPOSITORY = CHART_REPO_URL.removeprefix('oci://')
 VALUES_GLOB = re.compile(r'^apps/wordpress/overlays/[^/]+/values\.yaml$')
+# The keys of a WordPress Application's source this check reads; any other (plugin,
+# directory, kustomize, ...) can render an image it never sees, so it is refused.
+SOURCE_KEYS = frozenset({'repoURL', 'targetRevision', 'path', 'chart', 'helm', 'ref', 'name'})
 APPLICATIONS = re.compile(r'^bootstrap/onprem/[^/]+\.yaml$')
 DIGEST = re.compile(r'^sha256:[0-9a-f]{64}$')
 PLACEHOLDER = 'sha256:' + '0' * 64
@@ -225,11 +229,14 @@ def application_references(text, where, show_values=lambda path: None):
             continue
         charts = 0
         for source in sources:
-            helm = source.get('helm') or {}
-            kustomize = source.get('kustomize') or {}
-            if kustomize.get('images'):
-                raise BadReference(f'{where}: kustomize.images in a WordPress Application is not a form this '
+            if not isinstance(source, dict):
+                raise BadReference(f'{where}: a WordPress Application\'s source is not a mapping')
+            unknown = sorted(set(source) - SOURCE_KEYS)
+            if unknown:
+                # plugin, directory, kustomize and any other key can render images this check never sees
+                raise BadReference(f'{where}: source.{unknown[0]} in a WordPress Application is not a form this '
                                    'check can judge')
+            helm = source.get('helm') or {}
             repository = chart_repository(source, where)
             if repository is None:
                 if source.get('chart') or helm.get('parameters') or helm.get('values') or helm.get('valuesObject'):

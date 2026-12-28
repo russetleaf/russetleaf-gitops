@@ -225,6 +225,35 @@ class Changed(unittest.TestCase):
         with self.assertRaisesRegex(wp.BadReference, 'not a known source form'):
             wp.changed('base', 'head', show, files)
 
+    def test_a_plugin_source_is_refused(self):
+        app = application(B) + ('    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git\n'
+                                '      path: apps/other\n      targetRevision: main\n'
+                                '      plugin:\n        name: helm-any\n')
+        show, files = fake_repo({'base': {PROD_APP: application(B)}, 'head': {PROD_APP: app}})
+        with self.assertRaisesRegex(wp.BadReference, 'source.plugin'):
+            wp.changed('base', 'head', show, files)
+
+    def test_a_directory_source_is_refused(self):
+        app = application(B) + ('    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git\n'
+                                '      path: apps/other\n      targetRevision: main\n'
+                                '      directory:\n        recurse: true\n')
+        show, files = fake_repo({'base': {PROD_APP: application(B)}, 'head': {PROD_APP: app}})
+        with self.assertRaisesRegex(wp.BadReference, 'source.directory'):
+            wp.changed('base', 'head', show, files)
+
+    def test_a_kustomize_source_is_refused(self):
+        app = application(B) + ('    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git\n'
+                                '      path: apps/wordpress/base\n      targetRevision: main\n'
+                                '      kustomize:\n        images:\n          - ghcr.io/someone/else:latest\n')
+        show, files = fake_repo({'base': {PROD_APP: application(B)}, 'head': {PROD_APP: app}})
+        with self.assertRaisesRegex(wp.BadReference, 'source.kustomize'):
+            wp.changed('base', 'head', show, files)
+
+    def test_the_live_application_form_is_read(self):
+        app = application(B).replace('      ref: values\n', '      ref: values\n      path: apps/wordpress/base\n')
+        show, files = fake_repo({'base': {}, 'head': {PROD_APP: app}})
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.CHART_REPOSITORY}@{B}'])
+
     def test_files_outside_the_overlays_and_applications_are_ignored(self):
         show, files = fake_repo({'base': {}, 'head': {'apps/wordpress/base/values.yaml': values(C)}})
         self.assertEqual(wp.changed('base', 'head', show, files), [])

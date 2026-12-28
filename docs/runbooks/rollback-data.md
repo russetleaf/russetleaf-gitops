@@ -25,11 +25,11 @@ Everything written to the database after the dump restored is lost: comments, ed
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, `gh` signed in, and an AWS session for the profile `rl-onprem-readonly` (`aws sts get-caller-identity --profile rl-onprem-readonly` answers; otherwise sign in as in `platform/mariadb/README.md`, "Signing in to AWS"). The values the Fixes need are kept in files under `/dev/shm/rl-rollback/`, never copied by hand.
 
-1. The start of the sync that applied the promotion (UTC), found from the merge commit of the newest merged pull request titled `Promote russetleaf-wordpress <version> to production` and the Application's sync history, which lists each sync with the revisions it deployed (a later revert or self-heal does not change the entry):
+1. The start of the sync that applied the promotion (UTC), found from the merge commit of the newest merged pull request titled `Promote russetleaf-wordpress <version> to production` (sorted by its merge time, since `gh pr list --search` does not guarantee the order of its results) and the Application's sync history, which lists each sync with the revisions it deployed (a later revert or self-heal does not change the entry):
 
     ```bash
     mkdir -p /dev/shm/rl-rollback
-    merge="$(gh pr list --repo russetleaf/russetleaf-gitops --state merged --search 'Promote russetleaf-wordpress in:title' --limit 10 --json title,mergeCommit --jq '[.[] | select(.title | startswith("Promote russetleaf-wordpress"))][0].mergeCommit.oid')"
+    merge="$(gh pr list --repo russetleaf/russetleaf-gitops --state merged --search 'Promote russetleaf-wordpress in:title' --limit 100 --json title,mergedAt,mergeCommit --jq '[.[] | select(.title | startswith("Promote russetleaf-wordpress"))] | sort_by(.mergedAt) | last | .mergeCommit.oid // empty')"
     echo "Promotion merge commit: ${merge}"
     kubectl -n argocd get application wordpress -o json \
       | jq -r --arg c "${merge}" '[.status.history[]? | select((.revisions // [.revision]) | index($c) != null)] | first | .deployStartedAt // empty' \
