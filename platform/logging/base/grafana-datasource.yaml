@@ -1,9 +1,13 @@
 # Loki as a data source in Grafana's main organization, for the tenant apps only (ADR
 # 1035): Grafana's sidecar loads ConfigMaps labeled grafana_datasource from monitoring.
-# The tenant security has its own data source, Loki (header X-Scope-OrgID
-# security, http://logging-loki.logging.svc:3100), in the organization
-# Security, both created once by hand and kept on Grafana's volume: a provisioned data
-# source in an organization that does not exist yet stops Grafana from starting.
+# Through the Loki gateway with Basic Auth as the user apps, which the gateway maps to
+# X-Scope-OrgID apps whatever header Grafana sends (spec 6.3, decision 7B); the
+# password comes from the variable LOKI_APPS_PASSWORD, which Grafana expands in
+# provisioning files (grafana-externalsecret.yaml; platform/monitoring's values). The
+# tenant security has its own data source, Loki (the same gateway, Basic Auth as the
+# user security), in the organization Security, both created once by hand and kept on
+# Grafana's volume: a provisioned data source in an organization that does not exist
+# yet stops Grafana from starting.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -19,10 +23,11 @@ data:
         type: loki
         uid: loki
         access: proxy
-        url: http://logging-loki.logging.svc:3100
+        url: http://logging-loki-gateway.logging.svc
         editable: false
+        basicAuth: true
+        basicAuthUser: apps
         jsonData:
-          httpHeaderName1: X-Scope-OrgID
           maxLines: 1000
         secureJsonData:
-          httpHeaderValue1: apps
+          basicAuthPassword: $LOKI_APPS_PASSWORD

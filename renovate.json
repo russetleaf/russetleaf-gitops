@@ -129,11 +129,12 @@
       "groupName": "valkey"
     },
     {
-      "description": "Loki's chart, its image and its rules sidecar's in one pull request (step 4.6).",
+      "description": "Loki's chart, its image, its rules sidecar's and its gateway's in one pull request (steps 4.6 and 6.3).",
       "matchPackageNames": [
         "loki",
         "docker.io/grafana/loki",
-        "docker.io/kiwigrid/k8s-sidecar"
+        "docker.io/kiwigrid/k8s-sidecar",
+        "docker.io/nginx/nginx-unprivileged"
       ],
       "groupName": "loki"
     },

@@ -2,7 +2,7 @@
 
 - **Alert:** `LokiIngestionErrors`
 - **Severity:** warning
-- **Components:** Loki (`logging`), Alloy (`logging-host`), the logs bucket `rl-onprem-logs-<suffix>`
+- **Components:** Loki (`logging`), its gateway `logging-loki-gateway` (`logging`), Alloy (`logging-host`), the logs bucket `rl-onprem-logs-<suffix>`
 - **Related decisions:** [ADR 1005](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1005-loki-alloy-for-logs/); the [step 4.6 spec](https://docs.russetleaf.dev/specs/phase-1/4.6-logging/)
 
 ## Summary
@@ -35,11 +35,24 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --all-pods=true --tail=100 | grep -iE 'loki.write|error'
     ```
 
+    `401` means the gateway refused Alloy's password (step 4); `502` or `504`, that the gateway could not reach Loki (step 1).
+4. **The gateway** (Alloy and Grafana reach Loki only through it, with Basic Auth per tenant; step 6.3, decision 7B):
+
+    ```bash
+    kubectl -n logging get pods -l app.kubernetes.io/component=gateway -o wide
+    kubectl -n logging logs deployment/logging-loki-gateway --tail=100 | grep -E '\] +(401|5[0-9][0-9]) "'
+    kubectl -n logging get externalsecret logging-loki-gateway-htpasswd
+    kubectl -n logging-host get externalsecret logging-alloy-loki-gateway
+    ```
+
+    Expected: the gateway's pod `1/1` `Running`; no lines with `401` or a `5xx` status; both ExternalSecrets `SecretSynced`, `True`.
+
 ## Likely causes
 
 - Loki restarting for lack of memory (the audit log's volume, decision 10 of the spec).
 - Loki's S3 key refused (rotated or revoked), so it cannot flush.
 - Loki's ingestion limits exceeded by a noisy workload.
+- The gateway down, or its users file and Alloy's passwords out of step after a rotation (one of the two Secrets not yet refreshed, or the gateway or Alloy not restarted).
 
 ## Fixes
 
@@ -54,6 +67,19 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     ```
 
     Expected: `annotated`, `restarted`, `statefulset rolling update complete`, then `0`.
+- **The gateway refuses Alloy** (risk low, reversible, command): have External Secrets read both entries again, then restart the gateway and Alloy, so both sides hold the passwords now in Secrets Manager:
+
+    ```bash
+    kubectl -n logging annotate externalsecret logging-loki-gateway-htpasswd force-sync="$(date +%s)" --overwrite
+    kubectl -n logging-host annotate externalsecret logging-alloy-loki-gateway force-sync="$(date +%s)" --overwrite
+    kubectl -n logging rollout restart deployment/logging-loki-gateway
+    kubectl -n logging-host rollout restart daemonset/logging-host-alloy
+    kubectl -n logging rollout status deployment/logging-loki-gateway --timeout=180s
+    kubectl -n logging-host rollout status daemonset/logging-host-alloy --timeout=300s
+    kubectl -n logging logs deployment/logging-loki-gateway --since=2m | grep -cE '\] +401 "'
+    ```
+
+    Expected: `annotated` twice, `restarted` twice, both rollouts complete, then `0`.
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation

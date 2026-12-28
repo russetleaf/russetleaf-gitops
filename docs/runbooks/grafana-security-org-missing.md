@@ -2,7 +2,7 @@
 
 - **Alert:** none: a runbook for a situation, not an alert
 - **Severity:** warning
-- **Components:** Grafana (`monitoring`), its volume `monitoring-grafana`, Loki's tenant `security`
+- **Components:** Grafana (`monitoring`), its volume `monitoring-grafana`, Loki's tenant `security` and its gateway `logging-loki-gateway`
 - **Related decisions:** [ADR 1035](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1035-platform-security/) (the tenant `security`), spec 4.6 decision 2 as changed on 2026-12-27 (Grafana's database on a volume)
 
 ## Summary
@@ -49,15 +49,27 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** the top of the menu or the profile shows **Security** as the current organization.
 
-3. **Create the data source:** **Connections** > **Add new connection**; type `Loki` in the search bar; select **Loki**; **Add new data source** (upper right); then:
+3. **Put the gateway's password for the tenant `security` on the clipboard,** in the operator's own terminal: the Loki gateway takes the tenant from the Basic Auth user (step 6.3, decision 7B), and the password is in the Secrets Manager entry `rl/onprem/logging/loki-gateway-credentials`, key `security`. Signed in to AWS: if `aws sts get-caller-identity --profile rl-onprem-admin` fails, `aws sso login --sso-session russetleaf` opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button; the profile `rl-onprem-admin` is russetleaf-onprem with the `admin` permission set. Then:
+
+    ```bash
+    aws secretsmanager get-secret-value --profile rl-onprem-admin --region us-east-1 \
+      --secret-id rl/onprem/logging/loki-gateway-credentials --query SecretString --output text \
+      | jq -j '.security // empty' | wl-copy -n >/dev/null 2>&1
+    [ -n "$(wl-paste -n)" ] && echo "Password on the clipboard" || echo "Password NOT on the clipboard"
+    ```
+
+    **Expected:** `Password on the clipboard`; the value is never shown.
+
+4. **Create the data source:** **Connections** > **Add new connection**; type `Loki` in the search bar; select **Loki**; **Add new data source** (upper right); then:
     - **Name** `Loki`;
-    - **Connection** > **URL** `http://logging-loki.logging.svc:3100`;
-    - **Authentication** > **Custom HTTP headers**: **Header** `X-Scope-OrgID`, **Value** `security`;
+    - **Connection** > **URL** `http://logging-loki-gateway.logging.svc`;
+    - **Authentication** > **Authentication methods**: **Basic authentication**; **User** `security`; **Password**: paste from the clipboard;
+    - no custom HTTP headers (the gateway sets `X-Scope-OrgID` from the user and replaces any header sent);
     - **Save & test**.
 
-    **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept.
+    **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept. Then clear the clipboard with `wl-copy --clear`.
 
-4. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step):
+5. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step):
 
     ```bash
     kubectl -n monitoring rollout restart deployment/monitoring-grafana
@@ -66,7 +78,7 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** `deployment.apps/monitoring-grafana restarted`, then `deployment "monitoring-grafana" successfully rolled out`; signed in again, **Administration** > **General** > **Organizations** lists **Security** with ID `2` (if Grafana gave it another ID, step 4.7's `org_mapping` must be changed to match).
 
-5. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last hour.
+6. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last hour.
 
     **Expected:** audit events.
 

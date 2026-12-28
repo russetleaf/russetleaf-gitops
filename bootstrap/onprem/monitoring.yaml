@@ -44,6 +44,8 @@ spec:
       labels:
         pod-security.kubernetes.io/enforce: restricted
         pod-security.kubernetes.io/enforce-version: v1.36
+        # Grafana's Loki gateway password (step 6.3) comes through External Secrets.
+        russetleaf.dev/external-secrets: "true"
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true

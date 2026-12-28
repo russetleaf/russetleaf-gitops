@@ -10,9 +10,20 @@ loki:
   # with the chart (renovate.json).
   image:
     tag: 3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
-  # Tenants come from the X-Scope-OrgID header: Alloy sends apps or security per line,
-  # Grafana reads one per data source (ADR 1035).
+  # Tenants come from the X-Scope-OrgID header, which Loki trusts as sent. Clients reach
+  # Loki only through the gateway below, which sets the header from the Basic Auth user
+  # (spec 6.3, decision 7B; ADR 1035): Alloy writes as apps or security per line,
+  # Grafana reads as one tenant per data source.
   auth_enabled: true
+  # The gateway's users, one per tenant. With loki.tenants set, the chart's nginx
+  # configuration maps each Basic Auth user to its tenant (map $remote_user
+  # $loki_gateway_orgid, default $remote_user) and gateway.nginxConfig.locationSnippet
+  # sets X-Scope-OrgID from it in every location, replacing any header the client sent.
+  # No passwords here: the users file comes from gateway.basicAuth.existingSecret, so
+  # the chart's own htpasswd template, the only place it reads them, is not rendered.
+  tenants:
+    - name: apps
+    - name: security
   commonConfig:
     # One replica: the chart requires a replication factor of 1 for it.
     replication_factor: 1
@@ -116,11 +127,67 @@ write:
 backend:
   replicas: 0
 
-# Grafana, Alloy and the ruler use the Service logging-loki.logging.svc:3100 directly;
-# the gateway, the canary, the Helm test pod and the memcached caches would each need
-# memory and a network-policy rule for nothing on one replica.
+# The authenticating reverse proxy Loki's documentation asks for ("Grafana Loki does not
+# come with any included authentication layer"; spec 6.3, decision 7B): the chart's
+# nginx gateway (gateway.type nginx; its Envoy implementation is experimental), with
+# Basic Auth per tenant. Grafana and Alloy use logging-loki-gateway.logging.svc:80; the
+# network policy (base/networkpolicy.yaml) admits only the gateway, Prometheus (for
+# /metrics), Loki itself and the node to Loki's port 3100. The ruler runs inside Loki
+# and needs no change: "By default, the ruler component embeds a query engine to
+# evaluate rules" (Loki, Scalability), and it reads its rules from local files.
 gateway:
-  enabled: false
+  enabled: true
+  type: nginx
+  replicas: 1
+  # The chart's own image and tag, with the tag's index digest (read from Docker Hub on
+  # 2026-12-28), as for the other images; the registry and repository are written out
+  # so Renovate's Helm values manager finds the image and moves it with the chart
+  # (renovate.json).
+  image:
+    registry: docker.io
+    repository: nginx/nginx-unprivileged
+    tag: 1.31.11-alpine3.24@sha256:91ef99031c8597c197829080207d8c44cf057ec0f9bbd3b1bfe5824281b4900c
+  # Only errors and refusals in the access log: every 2xx push from Alloy would
+  # otherwise be a line, sent back to Loki by Alloy.
+  verboseLogging: false
+  basicAuth:
+    enabled: true
+    # The users file (.htpasswd, bcrypt), rendered by External Secrets from the
+    # Secrets Manager entry rl/onprem/logging/loki-gateway-credentials
+    # (base/gateway-externalsecret.yaml).
+    existingSecret: logging-loki-gateway-htpasswd
+  # A high UID and GID, as Loki's own pod has (10001), rather than the image's 101:
+  # nginx writes only to /tmp (its pid and temporary files, an emptyDir) and reads its
+  # configuration and users file from world-readable volumes.
+  podSecurityContext:
+    fsGroup: 10101
+    runAsGroup: 10101
+    runAsNonRoot: true
+    runAsUser: 10101
+    seccompProfile:
+      type: RuntimeDefault
+  # Liveness on /livez, which nginx answers itself without Basic Auth; readiness stays
+  # the chart's / probe.
+  livenessProbe:
+    httpGet:
+      path: /livez
+      port: http
+    periodSeconds: 30
+    failureThreshold: 3
+  # bcrypt is checked on every request (about 3 pushes a second from the three Alloy
+  # pods); the limit is set from the week of measurements (I1-39), as for Loki's.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
+  # No access-log exporter sidecar (a further image, ghcr.io/jkroepke/access-log-exporter,
+  # with no ServiceMonitor or alert to use it): Alloy's loki_write_* metrics, which
+  # LokiIngestionErrors reads, already show refused and failed pushes.
+  metrics:
+    enabled: false
 lokiCanary:
   enabled: false
 test:

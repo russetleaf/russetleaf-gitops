@@ -1,8 +1,17 @@
-# Who may reach Loki (spec 4.6, decision 3; ADR 1035): Grafana and Prometheus from
-# monitoring, Alloy from logging-host, Loki itself (its ring and its ruler's queries), and
-# the node, for the kubelet's probes. Ingress only: Loki's egress (S3, Alertmanager for
-# the ruler, the API server for the rules sidecar, DNS) stays open until step 6.3's
-# default-deny policies, which add its egress rules.
+# Who may reach Loki and its gateway (spec 4.6, decision 3; spec 6.3, decision 7B; ADR
+# 1035). Ingress only: the egress of both (S3, Alertmanager for the ruler, the API
+# server for the rules sidecar, Loki from the gateway, DNS) stays open until step 6.3's
+# default-deny policies, which add their egress rules.
+#
+# Loki trusts the X-Scope-OrgID header as sent, so its clients go through the gateway,
+# which authenticates each with Basic Auth and sets the header from the user. Loki's
+# port 3100 admits only the gateway, Prometheus (its scrape of /metrics; a port rule
+# cannot limit it to that path), Loki itself (its ring and its ruler's queries) and the
+# node. The node (the host entity) is admitted for the kubelet's probes, and Cilium
+# admits the local host to every local pod whatever the policy says; it includes the
+# pods in the host network on Loki's node, which Pod Security admits only in the
+# privileged namespaces (kube-system, logging-host, monitoring-host, local-path-storage),
+# since the Baseline level refuses hostNetwork everywhere else.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -13,14 +22,13 @@ spec:
     matchLabels:
       app.kubernetes.io/name: loki
       app.kubernetes.io/instance: logging
+      app.kubernetes.io/component: single-binary
   ingress:
     - fromEndpoints:
         - matchLabels:
-            k8s:io.kubernetes.pod.namespace: logging-host
-            app.kubernetes.io/name: alloy
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: monitoring
-            app.kubernetes.io/name: grafana
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/instance: logging
+            app.kubernetes.io/component: gateway
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: prometheus
@@ -32,6 +40,7 @@ spec:
         - matchLabels:
             app.kubernetes.io/name: loki
             app.kubernetes.io/instance: logging
+            app.kubernetes.io/component: single-binary
       toPorts:
         - ports:
             - port: "3100"
@@ -39,6 +48,34 @@ spec:
             - port: "9095"
               protocol: TCP
             - port: "7946"
+              protocol: TCP
+    - fromEntities:
+        - host
+---
+# The gateway: Alloy (writes, both tenants) and Grafana (reads) on nginx's port 8080,
+# behind the Service's port 80, and the node for the kubelet's readiness probe.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: logging-loki-gateway
+  namespace: logging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: loki
+      app.kubernetes.io/instance: logging
+      app.kubernetes.io/component: gateway
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: logging-host
+            app.kubernetes.io/name: alloy
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP
     - fromEntities:
         - host
