@@ -13,9 +13,10 @@ resources:
 config:
   modules:
     # The site through the gateway, with the Host header Cloudflare's requests carry
-    # (without it the gateway answers 404, no route) and their X-Forwarded-Proto: https,
-    # without which WordPress, whose address is https://russetleaf.dev, redirects to it
-    # (step 5.2) and the probe, which follows no redirect, fails.
+    # (without it the gateway answers 404, no route). No X-Forwarded-Proto is sent: the
+    # gateway replaces it, and WordPress always counts the site as HTTPS (step 5.2's
+    # decision 9, option B), so it does not redirect on the scheme; its canonical redirect
+    # compares only host and path (wp-includes/canonical.php).
     http_russetleaf:
       prober: http
       timeout: 5s
@@ -25,4 +26,3 @@ config:
         preferred_ip_protocol: ip4
         headers:
           Host: russetleaf.dev
-          X-Forwarded-Proto: https
