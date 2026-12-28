@@ -104,7 +104,8 @@ alertmanager:
         # Staging never reaches #rl-critical.
         - receiver: onprem-staging
           matchers: ['env = "staging"']
-        # A critical security alert (KubeBreakGlassAdminUsed, step 4.7) reaches
+        # A critical security alert (step 4.7's KubeBreakGlassAdminUsed, which merges
+        # with the switch to kubelogin, on its own branch) reaches
         # #rl-security and, as every critical alert does, #rl-critical and the site's
         # channel (the Phase 1 design's "How alerts are routed").
         - receiver: security-critical
