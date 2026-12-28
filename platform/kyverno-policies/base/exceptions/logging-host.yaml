@@ -3,7 +3,8 @@
 # files. Each names its workload by namespace and labels, the Pod Security controls it is
 # exempt from, and, through allowedValues, exactly what it may use (naming standard:
 # <workload>-<policy group>). Every exception lives in kyverno, the only namespace the
-# chart allows them in, and only platform-admin can create them.
+# chart allows them in, created from Git through reviewed pull requests (by hand, only
+# platform-admin can create one).
 #
 # Alloy (the DaemonSet of the logging-host Application, release logging-host): its host
 # paths /var/log (the chart's varlog mount, read-only) and /var/lib/alloy (its write-ahead
