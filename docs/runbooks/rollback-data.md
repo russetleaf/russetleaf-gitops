@@ -6,7 +6,7 @@
 - **Related decisions:** [ADR 1016, rollback strategy](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1016-rollback-strategy/), [ADR 1043, database encryption](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1043-database-encryption/)
 
 > [!WARNING]
-> Draft, not yet rehearsed. The first pass of the verifier (2026-12-28) is applied; the blocks it changed (the read-only check, Checks step 2, Fixes steps 3 to 5) need one more check by the verifier before the runbook is handed over. Step 5.7 wrote the section "Restore before a promotion"; step 7.8 completes the runbook (data loss and corruption in general, RDS and S3 restores, re-applying the current passwords) and rehearses it with the monthly restore test.
+> Draft, not yet rehearsed. The findings of the verifier (2026-12-28) are applied; the `Restore`'s name `wordpress-rollback` is pending the operator's naming rule, so the runbook is not handed over until that rule is decided. Step 5.7 wrote the section "Restore before a promotion"; step 7.8 completes the runbook (data loss and corruption in general, RDS and S3 restores, re-applying the current passwords) and rehearses it with the monthly restore test.
 
 ## Summary
 
@@ -166,7 +166,7 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     fi
     ```
 
-    The block's two here-documents (`<<EOF`) end with a bare `EOF` at the start of a line, so the body of the `else` branch is not indented; when the block is copied inside the logged wrapper, the wrapper's closing brace goes on a line of its own after `fi`, never on the `EOF` line, which would break the here-document.
+    The block's two here-documents (`<<EOF`) end with a bare `EOF` at the start of a line, so the body of the `else` branch is not indented; when the block is copied inside the logged wrapper, the wrapper's closing brace goes on a line of its own after `fi`, never on the `EOF` line, which would break the here-document. A hand-off copies the block with the Markdown list's four-space indent removed: a here-document ends only at an `EOF` at the very start of a line, so an indented `EOF` never ends it.
 
     The security contexts are those of `apps/wordpress/base/backup-presync.yaml`: the namespace enforces the restricted Pod Security profile (`platform/mariadb/base/namespace.yaml`), and MariaDB Operator builds the restore Job's contexts from the `Restore`'s own spec (`buildPodSecurityContextWithUserGroup(restore.Spec.PodSecurityContext, …)` in `pkg/builder/batch_builder.go`), so without them the Job's pods are refused and step 4 only times out.
 
