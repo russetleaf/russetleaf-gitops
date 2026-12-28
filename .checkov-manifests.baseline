@@ -634,6 +634,17 @@
             ]
         },
         {
+            "file": "/rendered/smoke.yaml",
+            "findings": [
+                {
+                    "resource": "Pod.smoke-test.smoke.app.kubernetes.io/name-smoke",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/storage.yaml",
             "findings": [
                 {
