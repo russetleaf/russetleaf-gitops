@@ -55,7 +55,7 @@ resources:
 # Dex's own CRDs (dex.coreos.com) are created by Dex at start-up under the chart's
 # ClusterRole, which grants list and create on CustomResourceDefinitions cluster-wide:
 # accepted as the chart's design (spec 4.7); installing them from Git instead is an
-# improvement (russetleaf-docs improvements list, I1-106). Dex finds its namespace
+# improvement (russetleaf-docs improvements list, I1-122). Dex finds its namespace
 # from its ServiceAccount token, which stays mounted (the default).
 rbac:
   create: true
