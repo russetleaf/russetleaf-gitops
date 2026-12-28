@@ -12,10 +12,15 @@ name: verify-references
 # call the public reusable workflow and obtain a certificate naming it.
 #
 # The tool and the tools' versions (.mise.toml) are read from the pull request's base,
-# never from its head, so a pull request cannot change the check that judges it (the App
-# russetleaf-promotion has no Workflows permission, so it cannot change this file
-# either); the head is only read as data, with git show. Only when the base has no copy
-# of the tool yet, on the pull request that adds it, is the head's copy used.
+# never from its head, so a change to the tool or to .mise.toml in a pull request does
+# not change how that pull request is judged; the head is only read as data, with git
+# show. Only when the base has no copy of the tool yet, on the pull request that adds
+# it, is the head's copy used. This file itself is not protected that way: on
+# pull_request, GitHub runs the workflow as it is in the pull request's merge commit, so
+# a pull request that edits this file (the operator's, Renovate's, or one from a fork)
+# is judged by its own edited copy. Only the App russetleaf-promotion is kept out, since
+# it has no Workflows permission and so cannot push a change to .github/workflows/; any
+# other change to this file is caught by review, not by the check.
 #
 # On a GitHub-hosted runner: no public repository uses the self-hosted runners (step
 # 5.5). cosign comes from .mise.toml, since sigstore/cosign-installer is not on the

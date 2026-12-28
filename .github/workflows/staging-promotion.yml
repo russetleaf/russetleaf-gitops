@@ -381,14 +381,24 @@ jobs:
               }}
             }' >"${RUNNER_TEMP}/commit.json"
           gh api graphql --input "${RUNNER_TEMP}/commit.json" --jq .data.createCommitOnBranch.commit.oid
+          # The label goes in the create call itself, so the pull request never exists
+          # unlabeled for an auto-merge to act on; it is then read back, and a pull
+          # request without it fails the job (and the run's failure notice).
+          labels=()
+          if [[ "${SCHEMA_CHANGED}" == "true" ]]; then
+            labels=(--label schema-change)
+          fi
           url="$(gh pr create --repo "${repo}" --base main --head "${branch}" \
             --title "Promote russetleaf-wordpress ${VERSION} to production" \
-            --body-file "${RUNNER_TEMP}/body.md")"
+            --body-file "${RUNNER_TEMP}/body.md" "${labels[@]}")"
           number="${url##*/}"
           echo "number=${number}" >>"${GITHUB_OUTPUT}"
           echo "Opened ${url}"
           if [[ "${SCHEMA_CHANGED}" == "true" ]]; then
-            gh api "repos/${repo}/issues/${number}/labels" -f 'labels[]=schema-change' --silent
+            if ! gh pr view "${number}" --repo "${repo}" --json labels --jq '.labels[].name' | grep -qx schema-change; then
+              echo "::error::${url} has no label schema-change: the operator must label it before anything merges it"
+              exit 1
+            fi
             echo "Labeled ${url} schema-change"
           fi
 

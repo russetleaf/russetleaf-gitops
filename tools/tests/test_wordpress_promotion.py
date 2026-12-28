@@ -17,13 +17,30 @@ D = 'sha256:' + 'd' * 64
 PROD_VALUES = 'apps/wordpress/overlays/onprem/values.yaml'
 STAGING_VALUES = 'apps/wordpress/overlays/onprem-staging/values.yaml'
 PROD_APP = 'bootstrap/onprem/wordpress.yaml'
+OPERATOR_APP = 'bootstrap/onprem/mariadb-operator.yaml'
+THIRD_PARTY = """apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mariadb-operator
+spec:
+  sources:
+    - repoURL: ghcr.io/mariadb-operator/charts
+      chart: mariadb-operator
+      targetRevision: {version}
+      helm:
+        valueFiles:
+          - $values/platform/mariadb-operator/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+"""
 
 
 def values(digest, extra=''):
     return f'# a comment kept\nfullnameOverride: wordpress\nimage:\n  # the digest\n  digest: {digest}\n{extra}'
 
 
-def application(digest, repo_url=wp.CHART_REPO_URL):
+def application(digest, repo_url=wp.CHART_REPO_URL, helm=''):
     return f"""# the Application
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -34,7 +51,7 @@ spec:
     - repoURL: {repo_url}
       path: .
       targetRevision: {digest}
-    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+{helm}    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
       targetRevision: main
       ref: values
 """
@@ -110,12 +127,103 @@ class Changed(unittest.TestCase):
         show, files = fake_repo({'base': {PROD_VALUES: values(C)}, 'head': {PROD_VALUES: text}})
         self.assertEqual(wp.changed('base', 'head', show, files), [f'ghcr.io/someone/else@{C}'])
 
-    def test_another_oci_chart_is_listed_so_its_signature_is_checked(self):
+    def test_a_wordpress_application_moved_to_another_chart_is_refused(self):
         show, files = fake_repo({
             'base': {PROD_APP: application(B)},
             'head': {PROD_APP: application(B, 'oci://ghcr.io/someone/chart')},
         })
-        self.assertEqual(wp.changed('base', 'head', show, files), [f'ghcr.io/someone/chart@{B}'])
+        with self.assertRaisesRegex(wp.BadReference, 'must come from'):
+            wp.changed('base', 'head', show, files)
+
+    def test_the_chart_as_a_registry_path_and_chart_name_is_read(self):
+        show, files = fake_repo({
+            'base': {PROD_APP: application(B)},
+            'head': {PROD_APP: application(D, 'ghcr.io/russetleaf/charts\n      chart: russetleaf-wordpress')},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.CHART_REPOSITORY}@{D}'])
+
+    def test_an_oci_repo_url_with_a_chart_field_is_read(self):
+        show, files = fake_repo({
+            'base': {PROD_APP: application(B)},
+            'head': {PROD_APP: application(D, 'oci://ghcr.io/russetleaf/charts\n      chart: russetleaf-wordpress')},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.CHART_REPOSITORY}@{D}'])
+
+    def test_another_applications_chart_is_not_listed(self):
+        operator = THIRD_PARTY.format(version='26.10.2')
+        show, files = fake_repo({
+            'base': {OPERATOR_APP: operator},
+            'head': {OPERATOR_APP: THIRD_PARTY.format(version=D)},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [])
+
+    def test_an_image_digest_in_helm_parameters_is_listed(self):
+        helm = f'      helm:\n        parameters:\n          - name: image.digest\n            value: "{C}"\n'
+        show, files = fake_repo({
+            'base': {PROD_APP: application(B)},
+            'head': {PROD_APP: application(B, helm=helm)},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.IMAGE_REPOSITORY}@{C}'])
+
+    def test_an_image_in_helm_values_is_listed(self):
+        helm = f'      helm:\n        values: |\n          image:\n            repository: ghcr.io/someone/else\n' \
+               f'            digest: {C}\n'
+        show, files = fake_repo({
+            'base': {PROD_APP: application(B)},
+            'head': {PROD_APP: application(B, helm=helm)},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'ghcr.io/someone/else@{C}'])
+
+    def test_an_image_in_values_object_overrides_the_value_file(self):
+        helm = (f'      helm:\n        valueFiles:\n          - $values/{PROD_VALUES}\n'
+                f'        valuesObject:\n          image:\n            digest: {D}\n')
+        tree = {PROD_VALUES: values(A)}
+        show, files = fake_repo({
+            'base': dict(tree, **{PROD_APP: application(B)}),
+            'head': dict(tree, **{PROD_APP: application(B, helm=helm)}),
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.IMAGE_REPOSITORY}@{D}'])
+
+    def test_an_image_tag_in_parameters_fails(self):
+        helm = '      helm:\n        parameters:\n          - name: image.tag\n            value: latest\n'
+        show, files = fake_repo({'base': {}, 'head': {PROD_APP: application(B, helm=helm)}})
+        with self.assertRaisesRegex(wp.BadReference, 'image.tag'):
+            wp.changed('base', 'head', show, files)
+
+    def test_a_value_file_outside_the_overlays_is_refused(self):
+        helm = '      helm:\n        valueFiles:\n          - $values/apps/other/values.yaml\n'
+        show, files = fake_repo({'base': {}, 'head': {PROD_APP: application(B, helm=helm)}})
+        with self.assertRaisesRegex(wp.BadReference, 'not a WordPress overlay'):
+            wp.changed('base', 'head', show, files)
+
+    def test_an_extra_overlay_value_file_is_read(self):
+        helm = (f'      helm:\n        valueFiles:\n          - $values/{PROD_VALUES}\n'
+                f'          - $values/{STAGING_VALUES}\n')
+        show, files = fake_repo({
+            'base': {PROD_VALUES: values(A), PROD_APP: application(B)},
+            'head': {PROD_VALUES: values(A), STAGING_VALUES: values(C), PROD_APP: application(B, helm=helm)},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.IMAGE_REPOSITORY}@{C}'])
+
+    def test_file_parameters_are_refused(self):
+        helm = '      helm:\n        fileParameters:\n          - name: image.digest\n            path: x\n'
+        show, files = fake_repo({'base': {}, 'head': {PROD_APP: application(B, helm=helm)}})
+        with self.assertRaisesRegex(wp.BadReference, 'fileParameters'):
+            wp.changed('base', 'head', show, files)
+
+    def test_a_changed_value_file_rereads_its_application(self):
+        helm = f'      helm:\n        valueFiles:\n          - $values/{PROD_VALUES}\n'
+        app = application(B, helm=helm)
+        show, files = fake_repo({
+            'base': {PROD_VALUES: values(A), PROD_APP: app},
+            'head': {PROD_VALUES: values(C), PROD_APP: app},
+        })
+        self.assertEqual(wp.changed('base', 'head', show, files), [f'{wp.IMAGE_REPOSITORY}@{C}'])
+
+    def test_a_source_without_scheme_or_chart_is_refused(self):
+        show, files = fake_repo({'base': {}, 'head': {PROD_APP: application(B, 'ghcr.io/russetleaf/charts')}})
+        with self.assertRaisesRegex(wp.BadReference, 'not a known source form'):
+            wp.changed('base', 'head', show, files)
 
     def test_files_outside_the_overlays_and_applications_are_ignored(self):
         show, files = fake_repo({'base': {}, 'head': {'apps/wordpress/base/values.yaml': values(C)}})
@@ -155,6 +263,12 @@ class Bump(unittest.TestCase):
     def test_a_reference_by_tag_is_refused(self):
         with self.assertRaisesRegex(wp.BadReference, 'not a digest'):
             self.bump(image=f'{wp.IMAGE_REPOSITORY}@v1.4.0')
+
+    def test_read_refuses_an_application_that_overrides_the_image(self):
+        helm = f'      helm:\n        parameters:\n          - name: image.digest\n            value: "{D}"\n'
+        self.app.write_text(application(B, helm=helm))
+        with self.assertRaisesRegex(wp.BadReference, 'resolves the image'):
+            wp.read_pair(str(self.values), str(self.app))
 
     def test_read_gives_both_references(self):
         self.assertEqual(wp.read_pair(str(self.values), str(self.app)), {

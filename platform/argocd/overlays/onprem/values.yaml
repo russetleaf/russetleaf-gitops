@@ -119,7 +119,9 @@ configs:
     # backup (Complete, True, reason JobFailed). The operator sets one condition, Complete
     # (pkg/condition/complete.go): from a Job for a one-off Backup (JobRunning,
     # JobSuspended, JobFailed, JobComplete) and from a CronJob for a scheduled one
-    # (CronJobScheduled, CronJobRunning, CronJobFailed, CronJobSuccess). A one-off Backup
+    # (CronJobScheduled, CronJobRunning, CronJobFailed, CronJobSuccess); and, for either,
+    # Failed (SetCompleteFailed, Complete False, reason Failed) when the operator cannot
+    # reconcile the Backup at all, which is degraded too. A one-off Backup
     # is healthy only on JobComplete, so the PreSync hook wordpress-presync
     # (apps/wordpress/base/backup-presync.yaml) holds the sync until the dump is written,
     # and a failed one stops it; a scheduled one (wordpress-6h) is degraded only when its
@@ -135,7 +137,9 @@ configs:
       for _, condition in ipairs(obj.status.conditions) do
         if condition.type == "Complete" then
           hs.message = (condition.reason or "") .. ": " .. (condition.message or "")
-          if scheduled then
+          if condition.reason == "Failed" then
+            hs.status = "Degraded"
+          elseif scheduled then
             if condition.reason == "CronJobFailed" then
               hs.status = "Degraded"
             elseif condition.reason == "CronJobScheduled" or condition.reason == "CronJobRunning" or condition.reason == "CronJobSuccess" then

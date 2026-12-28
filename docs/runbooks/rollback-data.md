@@ -10,7 +10,7 @@
 
 ## Summary
 
-The `wordpress` database must go back to an earlier state. Every dump in the backup bucket holds the `wordpress` database only, written by the six-hourly `wordpress-6h` and by `wordpress-presync` before every sync of the Application `wordpress`; MariaDB Operator's `Restore` takes "the closest backup available" at or before its `targetRecoveryTime`, so a restore names a time, never a file.
+The `wordpress` database must go back to an earlier state. Every dump in the backup bucket holds the `wordpress` database only, written by the six-hourly `wordpress-6h` and by `wordpress-presync` before every sync of the Application `wordpress`, and named `backup.<UTC time>.sql.gz` after the time it was taken. MariaDB Operator's `Restore` takes the dump named by its `targetRecoveryTime`: the operator's `GetBackupTargetFile` (`pkg/backup/processor.go`, v26.10.2) "returns the backup file whose timestamp is closest to, but not after, the target recovery time", and a dump whose time equals the target is taken at once. The PreSync dump of a sync is written after the sync starts, so a target before the sync would take the dump before it; the restore below therefore targets the PreSync dump's own time, read from the bucket.
 
 ## Symptoms
 
@@ -23,23 +23,34 @@ Everything written to the database after the dump restored is lost: comments, ed
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig, `gh` signed in, and an AWS session for the profile `rl-onprem-readonly` (`aws sts get-caller-identity --profile rl-onprem-readonly` answers; otherwise sign in as in `platform/mariadb/README.md`, "Signing in to AWS"). The values the Fixes need are kept in files under `/dev/shm/rl-rollback/`, never copied by hand.
 
-1. The time the bad sync started (UTC), the target of the restore:
-
-    ```bash
-    kubectl -n argocd get application wordpress -o jsonpath='{.status.operationState.startedAt}{"\n"}'
-    ```
-
-    Expected: a time such as `2027-01-12T15:04:05Z`, a few minutes before the site broke. When a later sync has run since (the revert, a self-heal), take the start of the promotion's sync from the Application's history instead: `kubectl -n argocd get application wordpress -o jsonpath='{range .status.history[*]}{.deployStartedAt} {.revision}{"\n"}{end}'`, the line whose revision is the promotion's merge commit.
-
-2. The PreSync backup of that sync completed:
+1. The start of the sync that applied the promotion (UTC), found from the merge commit of the newest merged pull request titled `Promote russetleaf-wordpress <version> to production` and the Application's sync history, which lists each sync with the revisions it deployed (a later revert or self-heal does not change the entry):
 
     ```bash
-    kubectl -n wordpress get backup wordpress-presync -o jsonpath='{.metadata.creationTimestamp} {.status.conditions[?(@.type=="Complete")].reason}{"\n"}'
+    mkdir -p /dev/shm/rl-rollback
+    merge="$(gh pr list --repo russetleaf/russetleaf-gitops --state merged --search 'Promote russetleaf-wordpress in:title' --limit 10 --json title,mergeCommit --jq '[.[] | select(.title | startswith("Promote russetleaf-wordpress"))][0].mergeCommit.oid')"
+    echo "Promotion merge commit: ${merge}"
+    kubectl -n argocd get application wordpress -o json \
+      | jq -r --arg c "${merge}" '[.status.history[]? | select((.revisions // [.revision]) | index($c) != null)] | first | .deployStartedAt // empty' \
+      > /dev/shm/rl-rollback/sync-started
+    echo "Bad sync started: $(cat /dev/shm/rl-rollback/sync-started)"
     ```
 
-    Expected: `JobComplete`. When a later sync has replaced it, the dump is still in the bucket: the later sync only adds a newer one, and the target of the restore time selects the older.
+    Expected: the merge commit (40 hexadecimal characters), then `Bad sync started:` and a time such as `2027-01-12T15:04:05Z`, a few minutes before the site broke. An empty time means the history no longer holds that sync (Argo CD keeps the last 10) or the rollback is of another change: stop and escalate.
+
+2. The PreSync dump of that sync: the earliest dump in the bucket taken at or after the sync started, written to the file the restore reads:
+
+    ```bash
+    started="$(cat /dev/shm/rl-rollback/sync-started)"
+    aws s3 ls --profile rl-onprem-readonly "s3://rl-onprem-db-backups-9qod2kqx/mariadb/" \
+      | awk '{print $4}' \
+      | awk -v s="${started}" '/^backup\./ {t = $0; sub(/^backup\./, "", t); sub(/\.sql.*$/, "", t); if (t >= s) print t}' \
+      | sort | head -n 1 > /dev/shm/rl-rollback/target
+    echo "Sync started ${started}; PreSync dump $(cat /dev/shm/rl-rollback/target)"
+    ```
+
+    Expected: a dump time seconds to a few minutes after the start, such as `Sync started 2027-01-12T15:04:05Z; PreSync dump 2027-01-12T15:04:21Z`. An empty dump time, or one more than 15 minutes after the start, means the PreSync dump is missing: stop and escalate, since the restore would take another dump.
 
 ## Likely causes
 
@@ -51,12 +62,23 @@ Not applicable: this runbook restores, whatever the cause; [`rollback-applicatio
 
 Risk: high: data written since the dump is lost. Reversible: no, except by another restore from a newer dump. Commands, recorded in the incident thread.
 
-1. Revert the promotion first ([`rollback-applications.md`](rollback-applications.md)), so no sync is running and the older code is in place; merge no other change to `russetleaf-gitops` until step 5 is done, since a sync during the restore would take a dump of the state being replaced.
-2. Create the Secret of the restore key and the `Restore`, aimed at one second before the bad sync started, so the newest dump at or before it is the PreSync backup of that sync. Paste the start time from Checks step 1 into the first line, replacing the example; the `Restore`'s name is proposed, pending a naming rule:
+1. Revert the promotion first ([`rollback-applications.md`](rollback-applications.md)) and wait until Argo CD has synced the revert, so the older code is in place; merge no other change to `russetleaf-gitops` until step 7 is done.
+2. Turn off automatic sync, first for the root Application, whose self-heal would otherwise put the Application `wordpress`'s policy back from Git, then for `wordpress`, so no sync (a self-heal, a retry) runs during the restore and takes a `wordpress-presync` dump of the state being replaced:
 
     ```bash
-    sync_started='2027-01-12T15:04:05Z'
-    target="$(date -u -d "${sync_started} - 1 second" +%Y-%m-%dT%H:%M:%SZ)"
+    kubectl -n argocd patch application root --type json -p '[{"op": "remove", "path": "/spec/syncPolicy/automated"}]'
+    kubectl -n argocd patch application wordpress --type json -p '[{"op": "remove", "path": "/spec/syncPolicy/automated"}]'
+    kubectl -n argocd get application root wordpress -o jsonpath='{range .items[*]}{.metadata.name} automated={.spec.syncPolicy.automated}{"\n"}{end}'
+    kubectl -n argocd get application wordpress -o jsonpath='{.status.operationState.phase}{"\n"}'
+    ```
+
+    Expected: `application.argoproj.io/root patched` and `application.argoproj.io/wordpress patched`; then `root automated=` and `wordpress automated=`, both empty; then `Succeeded` (no sync running). A phase of `Running` means a sync is still under way: wait for it to end before step 3.
+
+3. Create the Secret of the restore key and the `Restore`, aimed at the PreSync dump's own time from Checks step 2, so `GetBackupTargetFile` takes that dump. The `Restore`'s name is proposed, pending a naming rule:
+
+    ```bash
+    target="$(cat /dev/shm/rl-rollback/target)"
+    echo "Restoring the dump of ${target}"
     kubectl apply -f - <<EOF
     apiVersion: external-secrets.io/v1
     kind: ExternalSecret
@@ -109,19 +131,20 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
     EOF
     ```
 
-    Expected: `externalsecret.external-secrets.io/mariadb-restore-s3 created`, `condition met`, and `restore.k8s.mariadb.com/wordpress-rollback created`.
+    Expected: `Restoring the dump of` with the time from Checks step 2, `externalsecret.external-secrets.io/mariadb-restore-s3 created`, `condition met`, and `restore.k8s.mariadb.com/wordpress-rollback created`. An empty time after `of` means `/dev/shm/rl-rollback/target` is missing (a reboot since the Checks): run Checks steps 1 and 2 again first.
 
-3. Wait for the restore, and read which dump it took:
+4. Wait for the restore, and read which dump it took:
 
     ```bash
     kubectl -n wordpress wait restore/wordpress-rollback --for=condition=Complete --timeout=30m
     kubectl -n wordpress get restore wordpress-rollback -o jsonpath='{.status.conditions[?(@.type=="Complete")].reason}{"\n"}'
     kubectl -n wordpress logs job/wordpress-rollback | grep -i backup | head -5
+    grep -q . /dev/shm/rl-rollback/target && kubectl -n wordpress logs job/wordpress-rollback | grep -c "backup.$(cat /dev/shm/rl-rollback/target).sql"
     ```
 
-    Expected: `condition met`, the reason `JobComplete`, and a log line naming the dump `backup.<time>.sql` (with its compression suffix) whose time is the bad sync's PreSync backup, minutes before `sync_started`.
+    Expected: `condition met`, the reason `JobComplete`, log lines naming the dump, and a count of at least `1`: the dump restored is `backup.<target>.sql.gz`, the PreSync dump from Checks step 2. A count of `0` means another dump was restored: stop and escalate before step 5.
 
-4. Clear WordPress's object cache, which still holds rows from the replaced state, and check the database version matches the code again:
+5. Clear WordPress's object cache, which still holds rows from the replaced state, and check the database version matches the code again:
 
     ```bash
     kubectl -n wordpress exec deploy/wordpress -c wordpress -- wp cache flush
@@ -130,14 +153,25 @@ Risk: high: data written since the dump is lost. Reversible: no, except by anoth
 
     Expected: `Success: The cache was flushed.` and `WordPress database already at latest db version <n>.`
 
-5. Delete the objects of the restore:
+6. Delete the objects of the restore and the values kept for it:
 
     ```bash
     kubectl -n wordpress delete restore wordpress-rollback
     kubectl -n wordpress delete externalsecret mariadb-restore-s3
+    rm -rf /dev/shm/rl-rollback
     ```
 
-    Expected: both reported `deleted`. Then record in the incident thread the window of lost data, from the dump's time to the end of step 3.
+    Expected: both reported `deleted`. Then record in the incident thread the window of lost data, from the dump's time to the end of step 4.
+
+7. Turn automatic sync back on for the root Application; its self-heal puts the Application `wordpress`'s policy back from Git:
+
+    ```bash
+    kubectl -n argocd patch application root --type merge -p '{"spec":{"syncPolicy":{"automated":{"prune":true,"selfHeal":true}}}}'
+    kubectl -n argocd wait application/wordpress --for=jsonpath='{.spec.syncPolicy.automated.selfHeal}'=true --timeout=5m
+    kubectl -n argocd get application root wordpress -o jsonpath='{range .items[*]}{.metadata.name} {.status.sync.status} {.status.health.status}{"\n"}{end}'
+    ```
+
+    Expected: `application.argoproj.io/root patched`, `application.argoproj.io/wordpress condition met`, then `root Synced Healthy` and `wordpress Synced Healthy`.
 
 A logical dump drops and recreates the tables it holds, but leaves alone any table the bad release created that the dump does not hold; those are listed with `kubectl -n wordpress exec deploy/wordpress -c wordpress -- wp db tables --all-tables` and compared with the previous release's, and left in place unless they cause errors.
 

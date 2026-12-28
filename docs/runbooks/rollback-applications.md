@@ -32,7 +32,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n argocd get application wordpress -o jsonpath='{.status.sync.revision} {.status.sync.status} {.status.health.status} {.status.operationState.startedAt}{"\n"}'
     ```
 
-    Expected: the image's digest is the one the promotion pull request set; the last line gives the commit, the sync and health status, and when the sync started (UTC), which [`rollback-data.md`](rollback-data.md) needs for a restore.
+    Expected: the image's digest is the one the promotion pull request set; the last line gives the commit, the sync and health status, and when the last sync started (UTC); a restore finds the promotion's own sync from the Application's history ([`rollback-data.md`](rollback-data.md), Checks).
 
 2. The promotion pull request and its label:
 
@@ -71,7 +71,7 @@ A fix released through the pipeline keeps every comment and edit made since the 
 **Restore and roll back (schema change applied, site down or data damaged).** Risk: high: comments and edits made since the rollout are lost. Reversible: no. A Git change and commands.
 
 1. Revert the promotion as in the first fix. The older code then runs on the newer schema; the PostSync Job leaves the database alone, since it never lowers the db version.
-2. Restore the database from the dump `wordpress-presync` took before the bad rollout, with [`rollback-data.md`](rollback-data.md)'s "Restore before a promotion" section, giving it the sync start time from Checks step 1.
+2. Restore the database from the dump `wordpress-presync` took before the bad rollout, with [`rollback-data.md`](rollback-data.md)'s Checks, which find that dump in the bucket, and its "Restore before a promotion" section, which turns automatic sync off for the restore and back on after it.
 3. Record in the incident thread the window of lost data (from the bad sync's start to the restore).
 
 ## Escalation
