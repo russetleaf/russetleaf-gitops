@@ -745,6 +745,41 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/rendered/wordpress.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.wordpress.wordpress-cron",
+                    "check_ids": [
+                        "CKV_K8S_11"
+                    ]
+                },
+                {
+                    "resource": "Deployment.wordpress.wordpress",
+                    "check_ids": [
+                        "CKV_K8S_11"
+                    ]
+                },
+                {
+                    "resource": "Job.wordpress.wordpress-install",
+                    "check_ids": [
+                        "CKV_K8S_11"
+                    ]
+                },
+                {
+                    "resource": "Pod.wordpress.wordpress.app.kubernetes.io/name-wordpress.app.kubernetes.io/part-of-wordpress.app.kubernetes.io/instance-wordpress.app.kubernetes.io/component-web",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.wordpress.wordpress-install.app.kubernetes.io/name-wordpress.app.kubernetes.io/part-of-wordpress.app.kubernetes.io/instance-wordpress.app.kubernetes.io/component-install",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
         }
     ]
 }
