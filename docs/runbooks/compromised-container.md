@@ -1,7 +1,7 @@
 # Runbook: compromised container
 
 > [!IMPORTANT]
-> **Checked by the verifier twice; the second pass's findings are applied, and the changed blocks have not been checked again. Not rehearsed.** Drafted ahead of Phase 1 [step 7.13](https://docs.russetleaf.dev/specs/phase-1/7.13-compromised-container/) from the vendors' documentation, and corrected after the first passes of the verifier and the reviewer (2026-12-28); the commands run on nothing that exists yet (the toolkit image, the evidence bucket, the two permission sets, and the `forensics` component itself, which is not deployed until the step's deploy pull request: `platform/forensics/README.md`). The step's drill in staging checks every command and fixes this runbook where it is wrong. Several names wait on decisions of the step's spec and are marked where they appear: the label key `rl/quarantine` (decision 2), the policy `quarantine` and its folder (decision 3), the AWS CLI profiles (decision 4), the evidence prefix `rl-onprem-incident-` (decision 5); so do the upload permission set's KMS actions (decision 6), the gVisor capture's write to the host (decision 7) and the Talos role used (decision 8). The parts left for other steps are listed in [Left for other steps](#left-for-other-steps).
+> **Checked by the verifier three times; every pass's findings are applied. Not rehearsed: ready to drill once the step's decisions 1 to 8 are answered and the `forensics` component is deployed.** Drafted ahead of Phase 1 [step 7.13](https://docs.russetleaf.dev/specs/phase-1/7.13-compromised-container/) from the vendors' documentation, and corrected after the first passes of the verifier and the reviewer (2026-12-28); the commands run on nothing that exists yet (the toolkit image, the evidence bucket, the two permission sets, and the `forensics` component itself, which is not deployed until the step's deploy pull request: `platform/forensics/README.md`). The step's drill in staging checks every command and fixes this runbook where it is wrong. Several names wait on decisions of the step's spec and are marked where they appear: the label key `rl/quarantine` (decision 2), the policy `quarantine` and its folder (decision 3), the AWS CLI profiles (decision 4), the evidence prefix `rl-onprem-incident-` (decision 5); so do the upload permission set's KMS actions (decision 6), the gVisor capture's write to the host (decision 7) and the Talos role used (decision 8). The parts left for other steps are listed in [Left for other steps](#left-for-other-steps).
 
 > [!NOTE]
 > The commands and click paths come from each vendor's documentation, checked on the dates in [References](#references). Vendors change their tools and consoles without notice, and their own documentation can lag behind. Where a command's output or a screen differs, follow what it shows, and correct this runbook afterwards.
@@ -45,7 +45,7 @@ Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/ru
     {
       cd ~/GitHub/russetleaf-infra
       for t in kubectl talosctl aws logcli tcpdump jq direnv tofu bw; do command -v "${t}" > /dev/null && echo "${t}: found" || echo "${t}: MISSING"; done
-      for pr in rl-logs-forensic-upload rl-shared-admin; do
+      for pr in rl-logs-forensic-upload rl-logs-forensic-read rl-shared-admin; do
         arn="$(aws sts get-caller-identity --profile "${pr}" --query Arn --output text 2> /dev/null)"
         echo "${pr}: ${arn:-NO SESSION}"
       done
@@ -53,7 +53,7 @@ Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/ru
     }
     ```
 
-    **Expected:** every tool `found`; `rl-logs-forensic-upload:` an ARN containing `AWSReservedSSO_forensic-upload_`, the permission set `forensic-upload` in the **Log Archive** account, used for the upload in step 6; `rl-shared-admin:` an ARN containing `AWSReservedSSO_admin_`, the permission set `admin` in the **Shared Services** account, whose session `envs/security`'s `.envrc` uses to read the state passphrase for step 6's `tofu output`; and `envs/security: state passphrase set`. `passphrase NOT SET` means either `direnv allow envs/security` has not been given in this clone (run it, then this block again) or the `rl-shared-admin` session has expired (`NO SESSION` above). `tcpdump` builds the packet filter in step 4 (`sudo apt install tcpdump` if missing; `sudo` asks for the workstation login password, from the Bitwarden item `rl-onprem-ws01 - login`). `NO SESSION` for either profile means the AWS session has expired (one sign-in covers both, since they share the SSO session `russetleaf`): sign in with this block on its own, since it prompts, and is not logged:
+    **Expected:** every tool `found`; `rl-logs-forensic-upload:` an ARN containing `AWSReservedSSO_forensic-upload_`, the permission set `forensic-upload` in the **Log Archive** account, used for the upload in step 6; `rl-logs-forensic-read:` an ARN containing `AWSReservedSSO_forensic-read_`, the permission set `forensic-read` in the **Log Archive** account, used for the reader's check after the upload in step 6; `rl-shared-admin:` an ARN containing `AWSReservedSSO_admin_`, the permission set `admin` in the **Shared Services** account, whose session `envs/security`'s `.envrc` uses to read the state passphrase for step 6's `tofu output`; and `envs/security: state passphrase set`. `passphrase NOT SET` means either `direnv allow envs/security` has not been given in this clone (run it, then this block again) or the `rl-shared-admin` session has expired (`NO SESSION` above). `tcpdump` builds the packet filter in step 4 (`sudo apt install tcpdump` if missing; `sudo` asks for the workstation login password, from the Bitwarden item `rl-onprem-ws01 - login`). `NO SESSION` for any profile means the AWS session has expired (one sign-in covers all three, since they share the SSO session `russetleaf`): sign in with this block on its own, since it prompts, and is not logged:
 
     ```bash
     aws sso login --sso-session russetleaf
@@ -96,7 +96,7 @@ Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/ru
     bw login --apikey
     ```
 
-    **Expected:** `You are logged in!`; then run the check block above again, which prints `project vault: yes` and `Bitwarden LOCKED`. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:` (the prompt in the CLI's `apps/cli/src/utils.ts`; the screen shows it with its own styling): the Bitwarden master password of the project's account, typed from memory:
+    **Expected:** `You are logged in!`; then run the check block above again, which prints `project vault: yes` and `Bitwarden LOCKED`. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:` (the prompt in the CLI's `apps/cli/src/utils.ts`; the screen shows it with its own styling; the CLI's `unlock.command.ts` tries a biometric unlock first when one is set up, so the screen may differ): the Bitwarden master password of the project's account, typed from memory:
 
     ```bash
     export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
@@ -435,9 +435,18 @@ Then:
   first_cid="$(head -n 1 "${RL_EVIDENCE}/containers.txt" | cut -d' ' -f2)"
   link="$(kubectl -n forensics exec forensics-toolkit -- sh -c "
     p=\$(grep -l '${first_cid}' /proc/[0-9]*/cgroup 2>/dev/null | head -n 1 | cut -d/ -f3)
-    [ -n \"\${p}\" ] || p=\$(grep -l -e '${uid}' -e \"\$(echo '${uid}' | tr - _)\" /proc/[0-9]*/cgroup 2>/dev/null | head -n 1 | cut -d/ -f3)
-    [ -n \"\${p}\" ] || exit 0
-    peer=\$(nsenter -t \"\${p}\" -n ip -o link show eth0 | sed -n 's/^[0-9]*: eth0@if\\([0-9]*\\):.*/\\1/p')
+    peer=''
+    if [ -n \"\${p}\" ]; then
+      peer=\$(nsenter -t \"\${p}\" -n ip -o link show eth0 | sed -n 's/^[0-9]*: eth0@if\\([0-9]*\\):.*/\\1/p')
+    else
+      hostns=\$(readlink /proc/1/ns/net)
+      for c in \$(grep -l -e '${uid}' -e \"\$(echo '${uid}' | tr - _)\" /proc/[0-9]*/cgroup 2>/dev/null | cut -d/ -f3); do
+        [ \"\$(readlink /proc/\${c}/ns/net 2>/dev/null)\" != \"\${hostns}\" ] || continue
+        peer=\$(nsenter -t \"\${c}\" -n ip -o link show eth0 2>/dev/null | sed -n 's/^[0-9]*: eth0@if\\([0-9]*\\):.*/\\1/p')
+        [ -n \"\${peer}\" ] && break
+      done
+    fi
+    [ -n \"\${peer}\" ] || exit 0
     host=\$(nsenter -t 1 -n ip -o link | awk -F': ' -v i=\"\${peer}\" '\$1 == i { print \$2 }' | cut -d@ -f1)
     echo \"\${peer} \${host}\"
   ")"
@@ -465,7 +474,7 @@ Then:
 }
 ```
 
-**Expected:** `emptyDir volumes copied` (or `no emptyDir volumes`), then the peer index of the suspect pod's `eth0` and the node interface whose index it is, a name beginning `lxc`. The index is read with `ip -o link show eth0` inside the pod's network namespace, which prints `eth0@if<index>` from the kernel's link table of that namespace; reading `/sys/class/net/eth0/iflink` there instead would show the toolkit pod's own interface, since `nsenter -n` does not change the `/sys` mounted in the toolkit pod. The process is found by the container's ID in its cgroup, or, for a gVisor pod, where no host process carries the container's ID, by the pod's UID (the sandbox process runs in the pod's network namespace; the drill confirms it on a gVisor runner). `NOT FOUND` and `packet capture SKIPPED` are recorded in the timeline; the capture is never started on an empty interface. Then `talosconfig written`, `talosctl pcap` running for 60 seconds, and the folder listing the `.pcap` file (larger than a few bytes if the pod tried to connect), the `dmesg` and containers files, `pod.yaml`, `pod-events.yaml` and `images.txt`. The talosconfig is deleted in the same block. `--namespace cri` lists the Kubernetes workloads' containers (Talos v1.14: `system`, the default, `cri` or `taloscontainers`).
+**Expected:** `emptyDir volumes copied` (or `no emptyDir volumes`), then the peer index of the suspect pod's `eth0` and the node interface whose index it is, a name beginning `lxc`. The index is read with `ip -o link show eth0` inside the pod's network namespace, which prints `eth0@if<index>` from the kernel's link table of that namespace; reading `/sys/class/net/eth0/iflink` there instead would show the toolkit pod's own interface, since `nsenter -n` does not change the `/sys` mounted in the toolkit pod. The process is found by the container's ID in its cgroup, or, for a gVisor pod, where no host process carries the container's ID, by the pod's UID: every process whose cgroup names the UID is tried in turn, skipping those in the host's network namespace, and the first with an `eth0@if<index>` is taken, because gVisor's gofer joins the container's cgroup but runs in a network namespace of its own with no `eth0` (gVisor's `runsc/container/container.go`, `goferNetworkNamespace`); the sandbox process runs in the pod's network namespace, which the drill confirms on a gVisor runner. `NOT FOUND` and `packet capture SKIPPED` are recorded in the timeline; the capture is never started on an empty interface. Then `talosconfig written`, `talosctl pcap` running for 60 seconds, and the folder listing the `.pcap` file (larger than a few bytes if the pod tried to connect), the `dmesg` and containers files, `pod.yaml`, `pod-events.yaml` and `images.txt`. The talosconfig is deleted in the same block. `--namespace cri` lists the Kubernetes workloads' containers (Talos v1.14: `system`, the default, `cri` or `taloscontainers`).
 
 **The object cache,** only if the pod could write to it (a production WordPress pod can; staging runs without Valkey, so the block is skipped there): a dump of Valkey with the `admin` ACL user kept for recovery and forensics, whose password is read from the Secret `valkey-users` and given to `valkey-cli` on its standard input, so it never appears on a command line or in the audit log. Valkey's page gives both halves: `--user` "Used to send ACL style 'AUTH username pass'. Needs `-a`", and "use the `VALKEYCLI_AUTH` environment variable to pass this password more safely"; whether `--user` takes the password from the variable without `-a` is what the drill settles. `REDISCLI_AUTH` is set as well, for releases that read the older name (from Valkey's source, `OLD_CLI_AUTH_ENV`; not on that page). Reading that Secret raises `KubeUnexpectedSecretRead` (expected; say so in the thread).
 
@@ -536,7 +545,7 @@ Loki keeps 7 days of application logs, and the `security` tenant (Falco's events
 }
 ```
 
-**Expected:** no `FAILED` line, then three files, each with a line count; the application logs above zero. A `FAILED` window (for example a query-length error) is recorded in the timeline with the message `logcli` prints. The Hubble flows and DNS records are added once step 6.3 sends them to Loki (see [Left for other steps](#left-for-other-steps)).
+**Expected:** no `FAILED` line, then three files, each with a line count, and a `total` line; the application logs above zero. A `FAILED` window (for example a query-length error) is recorded in the timeline with the message `logcli` prints. The Hubble flows and DNS records are added once step 6.3 sends them to Loki (see [Left for other steps](#left-for-other-steps)).
 
 ### Step 6: Hash and upload the evidence
 
@@ -640,10 +649,10 @@ Only after step 7 has started the rotations, since the replacement pod still run
     ```bash
     export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
     bw lock
-    unset BW_SESSION
+    unset BW_SESSION BITWARDENCLI_APPDATA_DIR
     ```
 
-    **Expected:** `Your vault is locked.`
+    **Expected:** `Your vault is locked.`; the data folder's setting is also cleared, so a later `bw` command in this terminal uses the default folder again.
 
 5. **Close the incident:** reply in its thread, and post the same line in `#rl-critical`: `SEV<n> resolved <time, New York>: compromised container <namespace>/<pod>; evidence <incident> uploaded (manifest <hash>, the line posted in step 6); handed off: <runbooks from step 7>; postmortem due <date>.` ([`incident-response.md`](incident-response.md)). **Expected:** the message posted; the postmortem is then written from the thread.
 
