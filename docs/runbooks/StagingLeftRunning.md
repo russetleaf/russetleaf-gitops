@@ -36,10 +36,16 @@ Expected: `admin@rl-onprem`; one line for each staging Application with its sync
 
 ```bash
 id="$(gh run list -R russetleaf/russetleaf-onprem-jobs --workflow staging-test.yml --status in_progress --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-[ -n "${id}" ] && gh run cancel "${id}" -R russetleaf/russetleaf-onprem-jobs || echo "no run in progress"
+if [ -z "${id}" ]; then
+  echo "no run in progress"
+elif gh run cancel "${id}" -R russetleaf/russetleaf-onprem-jobs; then
+  echo "cancel requested: run ${id}"
+else
+  echo "cancel FAILED: run ${id}"
+fi
 ```
 
-Expected: `✓ Request to cancel workflow <id> submitted.` (the icon may print as a plain character when the output is not a terminal), or `no run in progress`. The workflow's cleanup step still runs after a cancel, as it is marked to run always.
+Expected: `✓ Request to cancel workflow <id> submitted.` (the icon may print as a plain character when the output is not a terminal) and `cancel requested: run <id>`, or `no run in progress`. `cancel FAILED` (with `gh`'s error above it) means the run is still going: check the `gh` sign-in and try again. The workflow's cleanup step still runs after a cancel, as it is marked to run always.
 
 ## Likely causes
 
@@ -70,4 +76,4 @@ Expected: `✓ Request to cancel workflow <id> submitted.` (the icon may print a
 
 ## Escalation
 
-None: staging serves no visitors. If deletion hangs on a finalizer, follow Argo CD's [App Deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/) page, and record what was done in the incident thread.
+None: staging serves no visitors. If deletion hangs on a finalizer, Argo CD documents no procedure for a stuck deletion: its [App Deletion](https://argo-cd.readthedocs.io/en/stable/user-guide/app_deletion/) page only shows how to set or remove `resources-finalizer.argocd.argoproj.io`, and an Application without it is deleted without its resources (a non-cascade delete), which would leave staging's database and pods, with the restore key's Secret, running in `wordpress-staging`. So the finalizer is not removed without the operator. Record what `kubectl -n argocd get applications.argoproj.io wordpress-staging mariadb-staging -o yaml` shows under `status` and `metadata.deletionTimestamp`, and the pods still in `wordpress-staging`, in the incident thread, and bring it to the operator.
