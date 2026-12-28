@@ -11,6 +11,7 @@ The project's documentation, plans and architecture decisions are published at [
 - `apps/<component>/`: the applications, laid out the same way.
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
 - `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/kind_platform.py` and `ci/kind/`: CI's `kind-platform` job, which checks that changed platform components start in a kind cluster.
 
 To check a change locally, render it and run the same checks as CI:
 
@@ -18,6 +19,15 @@ To check a change locally, render it and run the same checks as CI:
 python3 tools/render_manifests.py --out rendered
 kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 1.36.8 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' rendered
 checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
+```
+
+CI's `kind-platform` job (step 5.4) also installs changed platform components into a throwaway kind cluster, `rl-ci`, to check they start: `tools/kind_platform.py` installs a base layer (the Prometheus Operator's CRDs, cert-manager, External Secrets without an AWS store, and the self-signed ClusterIssuer `internal-ca` in `ci/kind/`), then trust-manager, Valkey or MariaDB Operator when a change touches them, each with its Application's chart, version and values; its plan names the components left out and why. To run it locally, from a branch:
+
+```bash
+python3 tools/kind_platform.py plan --base origin/main
+kind create cluster --config ci/kind/kind.yaml
+python3 tools/kind_platform.py install --base origin/main
+kind delete cluster --name rl-ci
 ```
 
 ## Working in this repo
