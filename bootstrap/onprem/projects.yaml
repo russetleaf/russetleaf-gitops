@@ -76,6 +76,10 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # The forensics namespace and its binding; the quarantine policy is cluster-wide
+    # (step 7.13).
+    - server: https://kubernetes.default.svc
+      namespace: forensics
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

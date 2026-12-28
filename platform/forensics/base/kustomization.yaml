@@ -1,0 +1,19 @@
+# The forensics component (step 7.13, ADR 1045): the empty privileged namespace, the
+# platform-admin binding, and the cluster-wide quarantine policy. The toolkit pod
+# (../toolkit/) is created by hand during an incident, never by Argo CD; the Kyverno
+# exception (../kyverno-exception/) belongs to the kyverno-policies Application. README.md
+# describes both. No namespace transformer: Kustomize does not know that a
+# CiliumClusterwideNetworkPolicy is cluster-scoped and would give it one, so rbac.yaml
+# names its namespace itself.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: forensics
+      app.kubernetes.io/part-of: forensics
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - quarantine.yaml

@@ -1,0 +1,68 @@
+# The forensics toolkit pod (step 7.13, ADR 1045), created by hand by the compromised
+# container runbook (docs/runbooks/compromised-container.md, Capture), never by Argo CD:
+# no Application syncs this folder. The runbook replaces NODE_NAME with the affected node
+# (sed, as it creates the pod), so the pod runs beside the suspect container without the
+# scheduler, on a cordoned node too.
+#
+# What it may do, and why: hostPID, to see the suspect container's processes and attach
+# gdb to them (gcore); a privileged container, for ptrace across user namespaces, nsenter
+# into the container's network namespace and the host's mount namespace (runsc for gVisor
+# pods); /var from the host, read-only, for the container's writable layer and its
+# emptyDir volumes; and an emptyDir for the evidence, copied out with kubectl exec and tar
+# before the pod is deleted. No service account token, no host network, and no write to
+# the host. Kyverno admits it only with this image digest (the PolicyException
+# forensics-toolkit), and only platform-admin can create it (base/rbac.yaml).
+#
+# PENDING: the digest of the first rl-forensics release. Where the image is built is
+# decision 1 of spec 7.13; until its first signed release, the digest of zeros below means
+# the pod cannot start.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: forensics-toolkit
+  namespace: forensics
+  labels:
+    app.kubernetes.io/name: forensics-toolkit
+    app.kubernetes.io/part-of: forensics
+    env: prod
+spec:
+  nodeName: NODE_NAME
+  hostPID: true
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  # A cordoned node carries the unschedulable taint, and the affected node may carry
+  # others; the toolkit must run there whatever they are.
+  tolerations:
+    - operator: Exists
+  containers:
+    - name: toolkit
+      image: ghcr.io/russetleaf/rl-forensics@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      command: ["sleep", "infinity"]
+      # Everything the toolkit writes goes to /evidence; its own file system stays
+      # read-only (Kyverno's require-ro-rootfs needs no exception).
+      securityContext:
+        privileged: true
+        readOnlyRootFilesystem: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 2Gi
+      volumeMounts:
+        - name: host-var
+          mountPath: /host/var
+          readOnly: true
+        - name: evidence
+          mountPath: /evidence
+  volumes:
+    - name: host-var
+      hostPath:
+        path: /var
+        type: Directory
+    # Core files of the WordPress processes are the largest part (one per process); the
+    # drill measures the real size and adjusts the limit.
+    - name: evidence
+      emptyDir:
+        sizeLimit: 20Gi
