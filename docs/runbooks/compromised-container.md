@@ -1,7 +1,7 @@
 # Runbook: compromised container
 
 > [!IMPORTANT]
-> **Not yet checked by the verifier again since its first pass, not rehearsed.** Drafted ahead of Phase 1 [step 7.13](https://docs.russetleaf.dev/specs/phase-1/7.13-compromised-container/) from the vendors' documentation, and corrected after the first passes of the verifier and the reviewer (2026-12-28); the commands run on nothing that exists yet (the toolkit image, the evidence bucket, the two permission sets, and the `forensics` component itself, which is not deployed until the step's deploy pull request: `platform/forensics/README.md`). The step's drill in staging checks every command and fixes this runbook where it is wrong. Several names wait on decisions of the step's spec and are marked where they appear: the label key `rl/quarantine` (decision 2), the policy `quarantine` and its folder (decision 3), the AWS CLI profiles (decision 4), the evidence prefix `rl-onprem-incident-` (decision 5); so do the upload permission set's KMS actions (decision 6), the gVisor capture's write to the host (decision 7) and the Talos role used (decision 8). The parts left for other steps are listed in [Left for other steps](#left-for-other-steps).
+> **Checked by the verifier twice; the second pass's findings are applied, and the changed blocks have not been checked again. Not rehearsed.** Drafted ahead of Phase 1 [step 7.13](https://docs.russetleaf.dev/specs/phase-1/7.13-compromised-container/) from the vendors' documentation, and corrected after the first passes of the verifier and the reviewer (2026-12-28); the commands run on nothing that exists yet (the toolkit image, the evidence bucket, the two permission sets, and the `forensics` component itself, which is not deployed until the step's deploy pull request: `platform/forensics/README.md`). The step's drill in staging checks every command and fixes this runbook where it is wrong. Several names wait on decisions of the step's spec and are marked where they appear: the label key `rl/quarantine` (decision 2), the policy `quarantine` and its folder (decision 3), the AWS CLI profiles (decision 4), the evidence prefix `rl-onprem-incident-` (decision 5); so do the upload permission set's KMS actions (decision 6), the gVisor capture's write to the host (decision 7) and the Talos role used (decision 8). The parts left for other steps are listed in [Left for other steps](#left-for-other-steps).
 
 > [!NOTE]
 > The commands and click paths come from each vendor's documentation, checked on the dates in [References](#references). Vendors change their tools and consoles without notice, and their own documentation can lag behind. Where a command's output or a screen differs, follow what it shows, and correct this runbook afterwards.
@@ -30,7 +30,7 @@ A confirmed compromise is **SEV1**: personal data may be exposed (commenters' em
 
 Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/russetleaf-infra`), whose `.mise.toml` pins `kubectl`, `talosctl` and the AWS CLI. Every block below starts by moving there and loading the incident's variables from `~/.local/state/russetleaf/forensics/`, so it can be pasted on its own. Steps 1 to 3 change nothing; step 4 is the first change (joining `platform-admin`).
 
-1. **Declare the incident** as [`incident-response.md`](incident-response.md) describes: a new message in `#rl-critical`, `SEV<n> declared <time, New York>: possible compromised container <namespace>/<pod>.`, with `Following: compromised-container.md`. Record each step's result in its thread, with the time.
+1. **Declare the incident** as [`incident-response.md`](incident-response.md) describes: a new message in `#rl-critical`, `SEV<n> declared <time, New York>: possible compromised container <namespace>/<pod>.`, with `Following: compromised-container.md`. Record each step's result in its thread, with the time. **Expected:** the message posted in `#rl-critical`, with its thread open for the steps below.
 2. **The WireGuard tunnel** to the on-premises network:
 
     ```bash
@@ -44,21 +44,31 @@ Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/ru
     ```bash
     {
       cd ~/GitHub/russetleaf-infra
-      for t in kubectl talosctl aws logcli tcpdump jq direnv; do command -v "${t}" > /dev/null && echo "${t}: found" || echo "${t}: MISSING"; done
-      direnv exec envs/security true > /dev/null 2>&1 && echo "envs/security: allowed" || echo "envs/security: NOT ALLOWED (run direnv allow envs/security)"
-      aws sts get-caller-identity --profile rl-logs-forensic-upload --query Arn --output text 2>&1 | tail -n 1
+      for t in kubectl talosctl aws logcli tcpdump jq direnv tofu bw; do command -v "${t}" > /dev/null && echo "${t}: found" || echo "${t}: MISSING"; done
+      for pr in rl-logs-forensic-upload rl-shared-admin; do
+        arn="$(aws sts get-caller-identity --profile "${pr}" --query Arn --output text 2> /dev/null)"
+        echo "${pr}: ${arn:-NO SESSION}"
+      done
+      direnv exec envs/security sh -c '[ -n "${TF_VAR_state_passphrase}" ]' > /dev/null 2>&1 && echo "envs/security: state passphrase set" || echo "envs/security: passphrase NOT SET"
     }
     ```
 
-    **Expected:** every tool `found`, `envs/security: allowed`, and an ARN containing `AWSReservedSSO_forensic-upload_`. `tcpdump` builds the packet filter in step 4 (`sudo apt install tcpdump` if missing; `sudo` asks for the workstation login password, from the Bitwarden item `rl-onprem-ws01 - login`). `NOT ALLOWED`: run `direnv allow envs/security` in the clone, then this block again. An error instead of the ARN means the AWS session has expired: sign in with this block on its own, since it prompts:
+    **Expected:** every tool `found`; `rl-logs-forensic-upload:` an ARN containing `AWSReservedSSO_forensic-upload_`, the permission set `forensic-upload` in the **Log Archive** account, used for the upload in step 6; `rl-shared-admin:` an ARN containing `AWSReservedSSO_admin_`, the permission set `admin` in the **Shared Services** account, whose session `envs/security`'s `.envrc` uses to read the state passphrase for step 6's `tofu output`; and `envs/security: state passphrase set`. `passphrase NOT SET` means either `direnv allow envs/security` has not been given in this clone (run it, then this block again) or the `rl-shared-admin` session has expired (`NO SESSION` above). `tcpdump` builds the packet filter in step 4 (`sudo apt install tcpdump` if missing; `sudo` asks for the workstation login password, from the Bitwarden item `rl-onprem-ws01 - login`). `NO SESSION` for either profile means the AWS session has expired (one sign-in covers both, since they share the SSO session `russetleaf`): sign in with this block on its own, since it prompts, and is not logged:
 
     ```bash
     aws sso login --sso-session russetleaf
     ```
 
-    It opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. If an approval screen follows for a client whose name begins with `botocore-client-` (AWS: "On the approval screen, the client name begins with `botocore-client-`"), select the button on that screen that allows the access; AWS does not document its label, so recognize it as the one that grants the client access, not the one that denies it. **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then run the block above again. The profile names are pending decision 4 of the step's spec.
+    It opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. If an approval screen follows for a client whose name begins with `botocore-client-` (AWS: "On the approval screen, the client name begins with `botocore-client-`"), select the button on that screen that allows the access; AWS does not document its label or position, so recognize it as the one that grants the client access, not the one that denies it, and the drill records its label and where it sits so this step can name it. **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then run the block above again. The profile names are pending decision 4 of the step's spec.
 
-4. **The cluster identity, as `platform-admin`.** The daily kubeconfig signs in through kubelogin to Dex, which signs in with Google on russetleaf.dev and gives the operator the `operator` role only ([step 4.7](https://docs.russetleaf.dev/specs/phase-1/4.7-cluster-access/)). Labeling pods, patching Argo CD's Applications, cordoning a node and creating the toolkit pod all need `platform-admin`, which the operator reaches by joining its Google Workspace group for the incident (step 4.7, decision 3B):
+4. **The cluster identity, as `platform-admin`.** The daily kubeconfig signs in through kubelogin to Dex, which signs in with Google on russetleaf.dev and gives the operator the `operator` role only ([step 4.7](https://docs.russetleaf.dev/specs/phase-1/4.7-cluster-access/)). Labeling pods, patching Argo CD's Applications, cordoning a node and creating the toolkit pod all need `platform-admin`, which the operator reaches by joining its Google Workspace group for the incident (step 4.7, decision 3B). First check, read-only, whether the daily account already holds it:
+
+    ```bash
+    { cd ~/GitHub/russetleaf-infra && kubectl auth whoami; }
+    ```
+
+    **Expected:** `oidc:<name>@russetleaf.dev` and its groups. If they already include `oidc:russetleaf-platform-admin@russetleaf.dev`, skip sub-steps 1 to 3 below and record in the thread that the membership was already in place. If the browser opens for a Google sign-in, Dex's token has expired: choose the daily account `<name>@russetleaf.dev`; Google asks for its password, from the Bitwarden item `Google Workspace russetleaf - operator login`, then a touch of a YubiKey. The same sign-in can appear at any later `kubectl` command once Dex's one-hour token expires during the incident; answer it the same way and run the block again.
+
     1. In a browser, open the Google Admin console, `https://admin.google.com`, and sign in as the admin-only account `<name>-admin@russetleaf.dev`: the sign-in page asks for the account's password, from the Bitwarden item `Google Workspace russetleaf - super admin login`, then a touch of a YubiKey.
     2. Go to **Menu → Directory → Groups**, select the group's name `russetleaf-platform-admin@russetleaf.dev`, then **Members**. Select **Add members**, enter the first few characters of the operator's daily account `<name>@russetleaf.dev` and choose it, then select **Add To Group**. **Expected:** the daily account is listed among the members, with the role **Member**.
     3. Clear kubelogin's cached token, so the next command signs in again and receives the new group, and check the identity:
@@ -79,7 +89,14 @@ Commands run from the workstation, in the `russetleaf-infra` clone (`~/GitHub/ru
     }
     ```
 
-    `project vault: NO` means this data folder is not signed in to the project's account: stop and sign in with the account sign-in guide before going on. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:` (the prompt in the CLI's `apps/cli/src/utils.ts`; the screen shows it with its own styling): the Bitwarden master password of the project's account, typed from memory:
+    `project vault: NO` means this data folder is not signed in to the project's account. Sign the CLI in with the account's personal API key, kept only in the break-glass kit (the account sign-in guide's Bitwarden entry), in a block of its own, not logged, since `bw login --apikey` prompts for `client_id:` and then `client_secret:` (the prompts in the CLI's `apps/cli/src/auth/commands/login.command.ts`), both read from the kit:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    bw login --apikey
+    ```
+
+    **Expected:** `You are logged in!`; then run the check block above again, which prints `project vault: yes` and `Bitwarden LOCKED`. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:` (the prompt in the CLI's `apps/cli/src/utils.ts`; the screen shows it with its own styling): the Bitwarden master password of the project's account, typed from memory:
 
     ```bash
     export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
@@ -221,7 +238,7 @@ Turn off automated sync, and with it self-heal, on the root Application first, t
 
 ### Step 2: Contain the pod without killing it
 
-Label the pod for the quarantine policy (`CiliumClusterwideNetworkPolicy` `quarantine`, in `platform/forensics/`; the label key and the policy's name and folder are pending decisions 2 and 3 of the step's spec), which denies all its traffic except the kubelet's probes from its own node; remove one label that both its ReplicaSet and its Service select on, so the ReplicaSet starts a clean replacement and the Service stops sending it requests ("You can remove Pods from a ReplicaSet by changing their labels"); and cordon the node, without draining it. **Risk:** low; the replacement serves while the pod is cut off. **Reversible:** yes, but the pod is deleted in step 8 rather than returned to service.
+Label the pod for the quarantine policy (`CiliumClusterwideNetworkPolicy` `quarantine`, in `platform/forensics/`; the label key and the policy's name and folder are pending decisions 2 and 3 of the step's spec), which denies all its traffic except the kubelet's probes from its own node; remove one label that both its ReplicaSet and its Service select on, so the ReplicaSet starts a clean replacement ("You can remove Pods from a ReplicaSet by changing their labels") and the Service stops sending it requests ("The controller for that Service continuously scans for Pods that match its selector, and then makes any necessary updates to the set of EndpointSlices for the Service"); and cordon the node, without draining it. **Risk:** low; the replacement serves while the pod is cut off. **Reversible:** yes, but the pod is deleted in step 8 rather than returned to service.
 
 ```bash
 {
@@ -314,7 +331,7 @@ All of the suspect pod's containers are captured (the application and its sideca
 
 **Expected:** one line per container, its name and a 64-character ID.
 
-**Memory, network, processes and files** in one run inside the toolkit pod, with the container IDs on its standard input. For each container: its processes (those whose cgroup names the container's ID); a space check, since `/evidence` is an `emptyDir` of at most 20 GiB and a pod over that limit is evicted with its `emptyDir`, evidence included ("If a Pod is using more ephemeral storage than you allow it to, the kubelet sets an eviction signal that triggers Pod eviction"), so a container whose processes' resident memory, doubled, does not fit in what is left is skipped with a line saying so; a core file of each process with `gcore`, which leaves the process running ("unlike after a crash, after gcore finishes its job the program remains running without any change"); then, from the first process's network namespace, its sockets, addresses and routes; the process list with command lines, each process's environment, open files, memory maps and executable; and the container's writable layer (the overlay's `upperdir`, read from the container's own mount table). `gcore` needs `ptrace` to be allowed by the node's kernel and reads the process's libraries from the host's view, which the drill checks under Talos. The environment files hold the container's secrets (database and cache passwords), which is why the evidence is kept as personal data and secrets are rotated in step 7.
+**Memory, network, processes and files** in one run inside the toolkit pod, with the container IDs on its standard input. For each container: its processes (those whose cgroup names the container's ID); a space check, since `/evidence` is an `emptyDir` with a size limit of 20 GiB ("A size limit can be specified for the default medium, which limits the capacity of the `emptyDir` volume"), and its data is lost if the pod leaves the node ("When a Pod is removed from a node for any reason, the data in the `emptyDir` is deleted permanently"); what the kubelet does when the limit is passed is not stated on that page, so the block never lets it get there: a container whose processes' resident memory, doubled, does not fit in what is left is skipped with a line saying so. A core file follows the process's mapped memory, not its resident memory, so it can be larger than the estimate; the drill records the real ratio; a core file of each process with `gcore`, which leaves the process running ("unlike after a crash, after gcore finishes its job the program remains running without any change"); then, from the first process's network namespace, its sockets, addresses and routes; the process list with command lines, each process's environment, open files, memory maps and executable; and the container's writable layer (the overlay's `upperdir`, read from the container's own mount table). `gcore` needs `ptrace` to be allowed by the node's kernel and reads the process's libraries from the host's view, which the drill checks under Talos. The environment files hold the container's secrets (database and cache passwords), which is why the evidence is kept as personal data and secrets are rotated in step 7.
 
 ```bash
 {
@@ -388,7 +405,14 @@ All of the suspect pod's containers are captured (the application and its sideca
 }
 ```
 
-`project vault: NO`: stop and sign in to the project's account first. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:`, the Bitwarden master password of the project's account, typed from memory:
+`project vault: NO`: sign the CLI in with the account's personal API key from the break-glass kit, in a block of its own, not logged, since `bw login --apikey` prompts for `client_id:` and then `client_secret:`, both read from the kit:
+
+```bash
+export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+bw login --apikey
+```
+
+**Expected:** `You are logged in!`; then run the check block again. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:`, the Bitwarden master password of the project's account, typed from memory:
 
 ```bash
 export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
@@ -409,17 +433,27 @@ Then:
     if [ -d \"\${d}\" ]; then tar -C \"\${d}\" -cpf /evidence/emptydir-volumes.tar . && echo 'emptyDir volumes copied'; else echo 'no emptyDir volumes'; fi
   "
   first_cid="$(head -n 1 "${RL_EVIDENCE}/containers.txt" | cut -d' ' -f2)"
-  ifname="$(kubectl -n forensics exec forensics-toolkit -- sh -c "
-    p=\$(grep -l '${first_cid}' /proc/[0-9]*/cgroup | head -n 1 | cut -d/ -f3)
-    i=\$(nsenter -t \"\${p}\" -n cat /sys/class/net/eth0/iflink)
-    nsenter -t 1 -n ip -o link | awk -F': ' -v i=\"\${i}\" '\$1 == i { print \$2 }' | cut -d@ -f1
+  link="$(kubectl -n forensics exec forensics-toolkit -- sh -c "
+    p=\$(grep -l '${first_cid}' /proc/[0-9]*/cgroup 2>/dev/null | head -n 1 | cut -d/ -f3)
+    [ -n \"\${p}\" ] || p=\$(grep -l -e '${uid}' -e \"\$(echo '${uid}' | tr - _)\" /proc/[0-9]*/cgroup 2>/dev/null | head -n 1 | cut -d/ -f3)
+    [ -n \"\${p}\" ] || exit 0
+    peer=\$(nsenter -t \"\${p}\" -n ip -o link show eth0 | sed -n 's/^[0-9]*: eth0@if\\([0-9]*\\):.*/\\1/p')
+    host=\$(nsenter -t 1 -n ip -o link | awk -F': ' -v i=\"\${peer}\" '\$1 == i { print \$2 }' | cut -d@ -f1)
+    echo \"\${peer} \${host}\"
   ")"
-  echo "node interface for the pod: ${ifname}"
+  peer="${link%% *}"
+  ifname="${link#* }"
+  [ "${ifname}" = "${link}" ] && ifname=''
+  echo "pod eth0 peer index: ${peer:-NONE}; node interface for the pod: ${ifname:-NOT FOUND}"
   bw sync > /dev/null
   bw get notes 'rl-onprem - talosconfig' > /dev/shm/rl-forensics-talosconfig
   [ -s /dev/shm/rl-forensics-talosconfig ] && echo "talosconfig written" || echo "talosconfig EMPTY"
-  talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n "${RL_NODE_IP}" pcap -i "${ifname}" --duration 60s \
-    --bpf-filter "$(tcpdump -dd -y EN10MB 'not port 50000')" -o "${RL_EVIDENCE}/${RL_NODE}-${ifname}.pcap"
+  if [ -n "${ifname}" ]; then
+    talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n "${RL_NODE_IP}" pcap -i "${ifname}" --duration 60s \
+      --bpf-filter "$(tcpdump -dd -y EN10MB 'not port 50000')" -o "${RL_EVIDENCE}/${RL_NODE}-${ifname}.pcap"
+  else
+    echo "packet capture SKIPPED: the pod's node interface was not found"
+  fi
   talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n "${RL_NODE_IP}" dmesg > "${RL_EVIDENCE}/${RL_NODE}-dmesg.txt"
   talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n "${RL_NODE_IP}" containers --namespace cri > "${RL_EVIDENCE}/${RL_NODE}-containers.txt"
   rm -f /dev/shm/rl-forensics-talosconfig
@@ -431,9 +465,9 @@ Then:
 }
 ```
 
-**Expected:** `emptyDir volumes copied` (or `no emptyDir volumes`), an interface name beginning `lxc`, `talosconfig written`, `talosctl pcap` running for 60 seconds, and the folder listing the `.pcap` file (larger than a few bytes if the pod tried to connect), the `dmesg` and containers files, `pod.yaml`, `pod-events.yaml` and `images.txt`. The talosconfig is deleted in the same block. `--namespace cri` lists the Kubernetes workloads' containers (Talos v1.14: `system`, the default, `cri` or `taloscontainers`).
+**Expected:** `emptyDir volumes copied` (or `no emptyDir volumes`), then the peer index of the suspect pod's `eth0` and the node interface whose index it is, a name beginning `lxc`. The index is read with `ip -o link show eth0` inside the pod's network namespace, which prints `eth0@if<index>` from the kernel's link table of that namespace; reading `/sys/class/net/eth0/iflink` there instead would show the toolkit pod's own interface, since `nsenter -n` does not change the `/sys` mounted in the toolkit pod. The process is found by the container's ID in its cgroup, or, for a gVisor pod, where no host process carries the container's ID, by the pod's UID (the sandbox process runs in the pod's network namespace; the drill confirms it on a gVisor runner). `NOT FOUND` and `packet capture SKIPPED` are recorded in the timeline; the capture is never started on an empty interface. Then `talosconfig written`, `talosctl pcap` running for 60 seconds, and the folder listing the `.pcap` file (larger than a few bytes if the pod tried to connect), the `dmesg` and containers files, `pod.yaml`, `pod-events.yaml` and `images.txt`. The talosconfig is deleted in the same block. `--namespace cri` lists the Kubernetes workloads' containers (Talos v1.14: `system`, the default, `cri` or `taloscontainers`).
 
-**The object cache,** only if the pod could write to it (a production WordPress pod can; staging runs without Valkey, so the block is skipped there): a dump of Valkey with the `admin` ACL user kept for recovery and forensics, whose password is read from the Secret `valkey-users` and given to `valkey-cli` on its standard input, so it never appears on a command line or in the audit log (`VALKEYCLI_AUTH`, and `REDISCLI_AUTH`, the name older releases read). Reading that Secret raises `KubeUnexpectedSecretRead` (expected; say so in the thread).
+**The object cache,** only if the pod could write to it (a production WordPress pod can; staging runs without Valkey, so the block is skipped there): a dump of Valkey with the `admin` ACL user kept for recovery and forensics, whose password is read from the Secret `valkey-users` and given to `valkey-cli` on its standard input, so it never appears on a command line or in the audit log. Valkey's page gives both halves: `--user` "Used to send ACL style 'AUTH username pass'. Needs `-a`", and "use the `VALKEYCLI_AUTH` environment variable to pass this password more safely"; whether `--user` takes the password from the variable without `-a` is what the drill settles. `REDISCLI_AUTH` is set as well, for releases that read the older name (from Valkey's source, `OLD_CLI_AUTH_ENV`; not on that page). Reading that Secret raises `KubeUnexpectedSecretRead` (expected; say so in the thread).
 
 ```bash
 {
@@ -449,7 +483,7 @@ Then:
 }
 ```
 
-**Expected:** `valkey.rdb` with a size above zero, and its first bytes `REDIS` or `VALKEY` (the dump's magic string; anything else means `valkey-cli` wrote status text into the file, which the drill checks). Valkey has no persistence here, so this file is the only copy of what the cache held. Whether `--user` takes its password from the environment variable without `-a` is settled by the drill.
+**Expected:** `valkey.rdb` with a size above zero, and its first bytes `REDIS` or `VALKEY` (the dump's magic string; anything else means `valkey-cli` wrote status text into the file, which the drill checks). Valkey has no persistence here, so this file is the only copy of what the cache held.
 
 **Copy the evidence from the toolkit pod to the workstation,** with its manifest made in the pod and checked on the workstation:
 
@@ -470,7 +504,7 @@ Then:
 
 ### Step 5: Export the logs before they expire
 
-Loki keeps 7 days of application logs, and the `security` tenant (Falco's events, the audit log) 90 days; the audit log is also archived for a year in the Log Archive account (`rl-org-k8s-audit-<suffix>`). The export runs `logcli` from the workstation through a port-forward to Loki, for each tenant's whole retention window up to now: the pod's namespace for 7 days (application logs, `apps` tenant), and every Falco event and audit event that names the pod for 90 days (`security` tenant). the LogCLI page from Grafana asks for "RFC3339Nano time format, but without timezone at the end" while its own examples end in `Z`; this block follows the examples, and the drill settles it. **Risk:** none (read-only).
+Loki keeps 7 days of application logs, and the `security` tenant (Falco's events, the audit log) 90 days; the audit log is also archived for a year in the Log Archive account (`rl-org-k8s-audit-<suffix>`). The export runs `logcli` from the workstation through a port-forward to Loki, for each tenant's whole retention window up to now: the pod's namespace for 7 days (application logs, `apps` tenant), and every Falco event and audit event that names the pod for 90 days (`security` tenant). the LogCLI page from Grafana asks for "RFC3339Nano time format, but without timezone at the end" while its own examples end in `Z`; this block follows the examples, and the drill settles it. One query may not span the 90 days: Loki's `max_query_length` is "The limit to length of chunk store queries. 0 to disable.", with a default of `30d1h`, and step 4.6 does not raise it; so the `security` tenant is read in three windows of 30 days, appended in order. **Risk:** none (read-only).
 
 ```bash
 {
@@ -480,22 +514,29 @@ Loki keeps 7 days of application logs, and the `security` tenant (Falco's events
   kubectl -n logging port-forward svc/logging-loki 3100:3100 > /dev/null 2>&1 &
   pf=$!
   sleep 3
-  apps_from="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-  sec_from="$(date -u -d '90 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-  to="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  now="$(date -u +%s)"
+  to="$(date -u -d "@${now}" +%Y-%m-%dT%H:%M:%SZ)"
+  apps_from="$(date -u -d "@$((now - 7 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
+  sec_from="$(date -u -d "@$((now - 90 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
   logcli query --addr=http://localhost:3100 --org-id=apps --from="${apps_from}" --to="${to}" --limit=0 --forward --quiet -o jsonl \
     "{namespace=\"${RL_NS}\"}" > "${RL_EVIDENCE}/logs-apps-${RL_NS}.jsonl"
-  logcli query --addr=http://localhost:3100 --org-id=security --from="${sec_from}" --to="${to}" --limit=0 --forward --quiet -o jsonl \
-    "{job=\"kube-audit\"} |= \"${RL_POD}\"" > "${RL_EVIDENCE}/logs-audit-${RL_POD}.jsonl"
-  logcli query --addr=http://localhost:3100 --org-id=security --from="${sec_from}" --to="${to}" --limit=0 --forward --quiet -o jsonl \
-    "{priority=~\".+\"} |= \"${RL_POD}\"" > "${RL_EVIDENCE}/logs-falco-${RL_POD}.jsonl"
+  : > "${RL_EVIDENCE}/logs-audit-${RL_POD}.jsonl"
+  : > "${RL_EVIDENCE}/logs-falco-${RL_POD}.jsonl"
+  for w in 3 2 1; do
+    wf="$(date -u -d "@$((now - w * 30 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
+    wt="$(date -u -d "@$((now - (w - 1) * 30 * 86400))" +%Y-%m-%dT%H:%M:%SZ)"
+    logcli query --addr=http://localhost:3100 --org-id=security --from="${wf}" --to="${wt}" --limit=0 --forward --quiet -o jsonl \
+      "{job=\"kube-audit\"} |= \"${RL_POD}\"" >> "${RL_EVIDENCE}/logs-audit-${RL_POD}.jsonl" || echo "audit window ${wf} to ${wt} FAILED"
+    logcli query --addr=http://localhost:3100 --org-id=security --from="${wf}" --to="${wt}" --limit=0 --forward --quiet -o jsonl \
+      "{priority=~\".+\"} |= \"${RL_POD}\"" >> "${RL_EVIDENCE}/logs-falco-${RL_POD}.jsonl" || echo "Falco window ${wf} to ${wt} FAILED"
+  done
   kill "${pf}"
   wc -l "${RL_EVIDENCE}"/logs-*.jsonl
   echo "$(date -u +%H:%M:%SZ) logs exported: apps ${apps_from} to ${to}, security ${sec_from} to ${to}" >> "${RL_EVIDENCE}/notes.txt"
 }
 ```
 
-**Expected:** three files, each with a line count; the application logs above zero. The Hubble flows and DNS records are added once step 6.3 sends them to Loki (see [Left for other steps](#left-for-other-steps)).
+**Expected:** no `FAILED` line, then three files, each with a line count; the application logs above zero. A `FAILED` window (for example a query-length error) is recorded in the timeline with the message `logcli` prints. The Hubble flows and DNS records are added once step 6.3 sends them to Loki (see [Left for other steps](#left-for-other-steps)).
 
 ### Step 6: Hash and upload the evidence
 
@@ -545,6 +586,8 @@ In this order, each recorded in the thread:
 3. **The database and content,** if the pod could change them: the WordPress compromise runbook (`wordpress-compromise.md`, step 7.14).
 4. **A postmortem** for every SEV1 and SEV2 ([`incident-response.md`](incident-response.md), Related), from the thread's timeline and `notes.txt`.
 
+**Expected:** a line in the thread for each of the four, naming the runbook started (or "not needed", with the reason) and its time.
+
 ### Step 8: Clean up and turn the automation back on
 
 Only after step 7 has started the rotations, since the replacement pod still runs with the old Secrets until then, and only after step 6's reader check passed. **Risk:** low. **Reversible:** no (the quarantined pod and the copy of the evidence in the toolkit pod are deleted; the uploaded copy stays).
@@ -592,7 +635,17 @@ Only after step 7 has started the rotations, since the replacement pod still run
 
     **Expected:** `0`, then `Deleted the token cache at …`. Then, in a browser, open the Google Admin console, `https://admin.google.com`, and sign in as `<name>-admin@russetleaf.dev` (the password from the Bitwarden item `Google Workspace russetleaf - super admin login`, then a touch of a YubiKey). Go to **Menu → Directory → Groups**, select `russetleaf-platform-admin@russetleaf.dev`, then **Members**. Point to the daily account's row and select **Remove**, then **Remove Members** to confirm. **Expected:** the daily account is no longer listed. With Dex's one-hour tokens, the role ends within the hour, and at once for this workstation since its cache was cleared. If the break-glass kubeconfig was used, its copy is already deleted by the block above; record its use in the thread for the postmortem, which decides whether the break-glass credential is replaced (its procedure, `lost-access.md`, is written by step 4.7).
 
-4. **Close the incident** in the thread, as [`incident-response.md`](incident-response.md) describes.
+4. **Lock the Bitwarden CLI** if it was unlocked during the incident, in a block of its own, not logged, since `unset` must act on the terminal itself:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    bw lock
+    unset BW_SESSION
+    ```
+
+    **Expected:** `Your vault is locked.`
+
+5. **Close the incident:** reply in its thread, and post the same line in `#rl-critical`: `SEV<n> resolved <time, New York>: compromised container <namespace>/<pod>; evidence <incident> uploaded (manifest <hash>, the line posted in step 6); handed off: <runbooks from step 7>; postmortem due <date>.` ([`incident-response.md`](incident-response.md)). **Expected:** the message posted; the postmortem is then written from the thread.
 
 ## gVisor pods
 
@@ -653,7 +706,14 @@ When the node itself may be compromised (a container escape), capture first, the
     }
     ```
 
-    `project vault: NO`: stop and sign in to the project's account first. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:`, the Bitwarden master password of the project's account, typed from memory:
+    `project vault: NO`: sign the CLI in with the account's personal API key from the break-glass kit, in a block of its own, not logged, since `bw login --apikey` prompts for `client_id:` and then `client_secret:`, both read from the kit:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    bw login --apikey
+    ```
+
+    **Expected:** `You are logged in!`; then run the check block again. Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own, since `bw unlock` asks for `Master password:`, the Bitwarden master password of the project's account, typed from memory:
 
     ```bash
     export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
@@ -668,19 +728,25 @@ When the node itself may be compromised (a container escape), capture first, the
       cd ~/GitHub/russetleaf-infra
       export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
       umask 077
+      bw sync
       bw get notes 'rl-onprem - talosconfig' > /dev/shm/rl-forensics-talosconfig
-      t="talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n ${RL_NODE_IP}"
-      ${t} processes > "${RL_EVIDENCE}/${RL_NODE}-processes.txt"
-      ${t} netstat -a -p -k > "${RL_EVIDENCE}/${RL_NODE}-netstat.txt"
-      ${t} services > "${RL_EVIDENCE}/${RL_NODE}-services.txt"
-      ${t} support --no-encryption --output "${RL_EVIDENCE}/${RL_NODE}-support.zip"
+      if [ -s /dev/shm/rl-forensics-talosconfig ]; then
+        echo "talosconfig written"
+        t="talosctl --talosconfig /dev/shm/rl-forensics-talosconfig -n ${RL_NODE_IP}"
+        ${t} processes > "${RL_EVIDENCE}/${RL_NODE}-processes.txt"
+        ${t} netstat -a -p -k > "${RL_EVIDENCE}/${RL_NODE}-netstat.txt"
+        ${t} service > "${RL_EVIDENCE}/${RL_NODE}-services.txt"
+        ${t} support --no-encryption --output "${RL_EVIDENCE}/${RL_NODE}-support.zip"
+      else
+        echo "talosconfig EMPTY: node state not captured"
+      fi
       rm -f /dev/shm/rl-forensics-talosconfig
       ls -la "${RL_EVIDENCE}" | grep "${RL_NODE}"
       echo "$(date -u +%H:%M:%SZ) node state captured" >> "${RL_EVIDENCE}/notes.txt"
     }
     ```
 
-    **Expected:** the four files listed, the support bundle the largest. `netstat -a -p -k` lists every socket with its program and the pods' sockets too (`-n` is `--nodes` in `talosctl`, not "numeric"). `--no-encryption` writes the bundle as it is: by default it "will only be decryptable by the Sidero Labs team".
+    **Expected:** `Syncing complete.`, `talosconfig written`, then the four files listed, the support bundle the largest. `talosctl service` with no name lists every service ("Retrieve the state of a service (or all services)"). `netstat -a -p -k` lists every socket with its program and the pods' sockets too (`-n` is `--nodes` in `talosctl`, not "numeric"). `--no-encryption` writes the bundle as it is: by default it "will only be decryptable by the Sidero Labs team".
 
 2. **Upload** the node's files with the evidence, with the same block as step 6, run again after these files are in the folder:
 
@@ -688,7 +754,10 @@ When the node itself may be compromised (a container escape), capture first, the
     {
       . "${HOME}/.local/state/russetleaf/forensics/current.env"
       cd ~/GitHub/russetleaf-infra
-      bucket="$(direnv exec envs/security tofu -chdir=envs/security output -raw forensic_evidence_bucket)"
+      aws sts get-caller-identity --profile rl-logs-forensic-upload --query Arn --output text
+      direnv exec envs/security sh -c '[ -n "${TF_VAR_state_passphrase}" ]' && echo "state passphrase set"
+      bucket="$(cat "${HOME}/.local/state/russetleaf/forensics/bucket.txt")"
+      echo "bucket: ${bucket}"
       (cd "${RL_EVIDENCE}" && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k 2 > SHA256SUMS && wc -l SHA256SUMS)
       aws s3 cp "${RL_EVIDENCE}" "s3://${bucket}/${RL_INCIDENT}/" --recursive --only-show-errors --profile rl-logs-forensic-upload &&
         echo "uploaded to s3://${bucket}/${RL_INCIDENT}/"
@@ -696,7 +765,7 @@ When the node itself may be compromised (a container escape), capture first, the
     }
     ```
 
-    **Expected:** the number of files, `uploaded to s3://...` and the new manifest line, posted in the thread; then step 6's reader check again.
+    **Expected:** an ARN containing `AWSReservedSSO_forensic-upload_`, `state passphrase set`, `bucket:` the bucket step 6 recorded, the number of files, `uploaded to s3://...` and the new manifest line, posted in the thread; then step 6's reader check again. An error instead of the ARN: run Checks, step 3's `aws sso login` block, then this block again.
 
 3. **Disconnect the node's network cable** at the node (`rl-onprem-cp0<n>`'s only network port). etcd keeps its quorum with the other two nodes ([ADR 1020](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1020-three-node-ha-onprem-cluster/)), and the cluster marks the node `NotReady` within about a minute. **Expected:** `kubectl get nodes` shows the node `NotReady` and the other two `Ready`. Record the time in the thread.
 4. **Hand off** to the cluster compromise runbook (`cluster-compromise.md`, step 7.14), which decides between reinstalling the node and rebuilding the cluster; the node stays disconnected until then.
@@ -733,18 +802,20 @@ Declare SEV1 as soon as the capture shows the compromise is real ([`incident-res
 ## References
 
 - GDB: ["gcore"](https://sourceware.org/gdb/current/onlinedocs/gdb.html/gcore-man.html), checked 2026-12-28
-- Sidero Labs: ["talosctl" CLI reference, v1.14](https://docs.siderolabs.com/talos/v1.14/reference/cli) (`pcap`, its `--bpf-filter` example and the port 50000 advice; `dmesg`; `containers --namespace`; `processes`; `netstat -a -p -k`, and `-n` as `--nodes`; `support --no-encryption`), checked 2026-12-28
+- Sidero Labs: ["talosctl" CLI reference, v1.14](https://docs.siderolabs.com/talos/v1.14/reference/cli) (`pcap`, its `--bpf-filter` example and the port 50000 advice; `dmesg`; `containers --namespace`; `processes`; `netstat -a -p -k`, and `-n` as `--nodes`; `service`; `support --no-encryption`), checked 2026-12-28
 - Sidero Labs: Talos source, [`machined.go`](https://raw.githubusercontent.com/siderolabs/talos/main/internal/app/machined/pkg/system/services/machined.go) (the roles allowed each API call: `PacketCapture` admin and operator, `Read` admin only, `Dmesg`, `Containers`, `Processes` and `Netstat` reader too), checked 2026-12-28
-- Sidero Labs: ["Role-based access control (RBAC)"](https://docs.siderolabs.com/talos/v1.13/security/rbac), checked 2026-12-28
+- Sidero Labs: ["Role-based access control (RBAC)"](https://docs.siderolabs.com/talos/v1.14/security/rbac), checked 2026-12-28
 - Cilium: ["Deny Policies"](https://docs.cilium.io/en/stable/security/policy/deny/) (deny over allow; "Pods will enter default-deny mode as soon a single policy selects it"), checked 2026-12-28
 - Cilium: ["Layer 3 Policies"](https://docs.cilium.io/en/stable/security/policy/layer3/) (the entities), checked 2026-12-28
 - Cilium: pull request [#17823](https://github.com/cilium/cilium/pull/17823) (the local host running the API server labeled "reserved:host,reserved:kube-apiserver"), checked 2026-12-28
 - Cilium: ["Kubernetes concepts"](https://docs.cilium.io/en/latest/network/kubernetes/concepts/) ("Cilium will always allow all ingress traffic from the local host to each pod"), checked 2026-12-28
 - Cilium: ["Policy Enforcement"](https://docs.cilium.io/en/stable/security/network/policyenforcement/) (replies allowed for allow rules), checked 2026-12-28
-- Kubernetes: ["ReplicaSet"](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/) ("You can remove Pods from a ReplicaSet by changing their labels") and ["Ephemeral storage"](https://kubernetes.io/docs/concepts/storage/ephemeral-storage/) (eviction over the limit), checked 2026-12-28
+- Kubernetes: ["ReplicaSet"](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/) ("You can remove Pods from a ReplicaSet by changing their labels"), ["Service"](https://kubernetes.io/docs/concepts/services-networking/service/) (the controller updates the Service's EndpointSlices from its selector) and ["Volume types"](https://kubernetes.io/docs/reference/storage/volume-types/) (the `emptyDir` size limit, and its data deleted when the pod leaves the node), checked 2026-12-28
+- Grafana Loki: ["Configuration"](https://grafana.com/docs/loki/latest/configure/) (`max_query_length`, default `30d1h`), checked 2026-12-28
 - Argo CD: ["Automated Sync Policy"](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) (`automated.enabled`), checked 2026-12-28
 - gVisor: ["Debugging"](https://gvisor.dev/docs/user_guide/debugging/) and ["Checkpoint/Restore"](https://gvisor.dev/docs/user_guide/checkpoint_restore/), checked 2026-12-28
-- Valkey: ["valkey-cli"](https://valkey.io/topics/cli/) (`--rdb -` to standard output, `VALKEYCLI_AUTH`), checked 2026-12-28
+- Valkey: ["valkey-cli"](https://valkey.io/topics/cli/) (`--rdb -` to standard output, `--user` "Needs `-a`", `VALKEYCLI_AUTH`), checked 2026-12-28
+- Bitwarden: CLI source, `apps/cli/src/auth/commands/login.command.ts` (the `client_id:` and `client_secret:` prompts) and `apps/cli/src/utils.ts` (`Master password:`), checked 2026-12-28
 - Grafana Loki: ["LogCLI getting started"](https://grafana.com/docs/loki/latest/query/logcli/getting-started/) (`--org-id`, `--limit` 0 "will fetch all entries", `-o jsonl`, the time format), checked 2026-12-28
 - kubelogin: ["Usage"](https://github.com/int128/kubelogin/blob/master/docs/usage.md) (the `clean` command), checked 2026-12-28
 - Google: ["Add or invite users to a group"](https://knowledge.workspace.google.com/admin/groups/add-or-invite-users-to-a-group) and ["Remove or ban users from a group"](https://knowledge.workspace.google.com/admin/groups/remove-or-ban-users-from-a-group), checked 2026-12-28
