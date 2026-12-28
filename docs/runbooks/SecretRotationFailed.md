@@ -7,7 +7,7 @@
 
 ## Summary
 
-A run of the password rotation job failed, or no run has succeeded for 100 days. The job rotates, in order, the MariaDB users `wordpress_a` and `wordpress_b`, MariaDB's root and Valkey's ACL users, and stops at its first failed check ([`platform/secret-rotation/README.md`](../../platform/secret-rotation/README.md)).
+A run of the password rotation job failed, or no run has succeeded for 100 days. The job rotates, in order, the MariaDB users `wordpress_a` and `wordpress_b`, MariaDB's root, Valkey's ACL users and WordPress's keys and salts, and stops at its first failed check ([`platform/secret-rotation/README.md`](../../platform/secret-rotation/README.md)).
 
 ## Symptoms
 

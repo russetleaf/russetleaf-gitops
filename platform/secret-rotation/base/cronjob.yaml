@@ -27,7 +27,7 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 0
-      # The script's 14 waits, each at most --timeout 300 seconds, fit in 90 minutes; a
+      # The script's 16 waits, each at most --timeout 300 seconds, fit in 90 minutes; a
       # normal run takes a few minutes.
       activeDeadlineSeconds: 5400
       template:
