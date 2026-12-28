@@ -22,6 +22,9 @@ set -Eeuo pipefail
 #   3. Valkey's ACL users: new passwords through External Secrets, a Valkey restart (its
 #      init container hashes the new passwords into the ACL file), a login as
 #      wordpress, then a WordPress restart once it exists.
+#   4. WordPress's keys and salts (step 5.2, decision 2A), once their ExternalSecret
+#      exists: new values through External Secrets (the force-sync annotation on
+#      wordpress-salts), then a WordPress restart, which signs everyone out.
 #   It posts nothing itself: Alertmanager reports a successful run to #rl-deploys
 #   (SecretRotationSucceeded) and a failed one, or none successful for 100 days, to
 #   #rl-security (SecretRotationFailed), both from kube-state-metrics' Job metrics.
@@ -62,7 +65,7 @@ function init_script() {
   valkey_host="valkey.wordpress.svc.cluster.local"
   ca_file="/etc/russetleaf/internal-ca/ca.crt"
   # Each wait ends after this many seconds of the clock, or as many polls; the CronJob
-  # gives 300, and a run's 14 waits then fit its activeDeadlineSeconds.
+  # gives 300, and a run's 16 waits then fit its activeDeadlineSeconds.
   timeout_seconds=600
   only=""
   done_parts=()
@@ -117,8 +120,8 @@ function parse_params() {
     die "${ERR_USAGE}" "--timeout needs a number of seconds"
   fi
   case "${only}" in
-    "" | wordpress-users | root | valkey) ;;
-    *) die "${ERR_USAGE}" "--only takes wordpress-users, root or valkey" ;;
+    "" | wordpress-users | root | valkey | salts) ;;
+    *) die "${ERR_USAGE}" "--only takes wordpress-users, root, valkey or salts" ;;
   esac
 }
 
@@ -134,7 +137,8 @@ function usage() {
 Usage: ${SCRIPT_NAME} [options]
 
 Rotates the MariaDB users wordpress_a and wordpress_b (alternately, with no
-downtime), MariaDB's root and Valkey's ACL users, in that order. Runs inside the
+downtime), MariaDB's root, Valkey's ACL users and WordPress's keys and salts, in
+that order. Runs inside the
 cluster as the CronJob secret-rotation; Alertmanager reports its result.
 
 Available options:
@@ -146,7 +150,7 @@ Available options:
   --ca-file FILE           The internal CA's root certificate, to verify MariaDB's
                            server certificate (default: /etc/russetleaf/internal-ca/ca.crt)
   --timeout SECONDS        How long to wait for each change to take effect (default: 600)
-  --only PART              Rotate one part only: wordpress-users, root or valkey
+  --only PART              Rotate one part only: wordpress-users, root, valkey or salts
   -n|--no-color            Turn off text colors (also off when NO_COLOR is set, or the
                            output is not a terminal)
   -v|--verbose             Trace every command. The trace shows the values the
@@ -500,6 +504,29 @@ function rotate_valkey() {
 }
 
 ########################################
+# Rotate WordPress's keys and salts, once their ExternalSecret exists
+# Globals:
+#   namespace (read); done_parts (changed)
+# Arguments:
+#   None
+########################################
+function rotate_salts() {
+  local old_value
+
+  log_step "Rotating WordPress's keys and salts"
+  if [[ -z "$(kubectl "${KUBECTL_TIMEOUT}" -n "${namespace}" get externalsecret wordpress-salts --ignore-not-found -o name)" ]]; then
+    log_warn "no ExternalSecret wordpress-salts in ${namespace}: nothing to rotate"
+    return 0
+  fi
+  old_value="$(secret_value wordpress-salts AUTH_KEY)"
+  force_sync wordpress-salts
+  wait_secret_changed wordpress-salts AUTH_KEY "${old_value}"
+  log_ok "wordpress-salts has new keys and salts"
+  restart_deployment wordpress
+  done_parts+=("salts")
+}
+
+########################################
 # Main function
 # Arguments:
 #   $@ (optional): Options passed to the script
@@ -524,6 +551,9 @@ function main() {
   fi
   if [[ -z "${only}" || "${only}" == "valkey" ]]; then
     rotate_valkey
+  fi
+  if [[ -z "${only}" || "${only}" == "salts" ]]; then
+    rotate_salts
   fi
 
   log_step "Done"

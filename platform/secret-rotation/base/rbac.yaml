@@ -24,9 +24,10 @@ rules:
       - mariadb-root
       - valkey-users
       - wordpress-db-active
+      - wordpress-salts
     verbs: [get]
-  # Written only through these two: the users' and Valkey's Secrets get new values from
-  # External Secrets, never from the job.
+  # Written only through these two: the users', Valkey's and WordPress's keys' Secrets get
+  # new values from External Secrets, never from the job.
   - apiGroups: [""]
     resources: [secrets]
     resourceNames:
@@ -39,6 +40,7 @@ rules:
       - mariadb-wordpress-a
       - mariadb-wordpress-b
       - valkey-users
+      - wordpress-salts
     verbs: [get, patch]
   - apiGroups: [apps]
     resources: [deployments]
