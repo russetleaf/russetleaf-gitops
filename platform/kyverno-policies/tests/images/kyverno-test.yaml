@@ -3,7 +3,9 @@
 # rotation image is the project's only published image today; it holds its signature, SBOM
 # and provenance as Sigstore bundles in OCI referrers (cosign v3 and GitHub's attestation
 # action), so its result shows whether Kyverno v1.20 reads that format (spec 6.1). The
-# WordPress policy gets the same test once step 5.1 publishes an image.
+# WordPress policy's failing case runs its attestors against the rotation image
+# (test-wordpress-policy-on-rotation.yaml); its passing case waits for step 5.1's first
+# published image.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -13,6 +15,7 @@ policies:
   - ../../base/project/images-external-secrets.yaml
   - ../../base/project/images-cert-manager.yaml
   - test-wrong-identity.yaml
+  - test-wordpress-policy-on-rotation.yaml
 resources:
   - resources.yaml
 results:
@@ -36,3 +39,8 @@ results:
     kind: Pod
     resources: [cert-manager]
     result: pass
+  - isImageValidatingPolicy: true
+    policy: test-wordpress-policy-on-rotation
+    kind: Pod
+    resources: [rotation]
+    result: fail

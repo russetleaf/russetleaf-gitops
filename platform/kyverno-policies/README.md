@@ -28,7 +28,13 @@ kyverno test platform/kyverno-policies --remove-color
 
 ## Before the first sync
 
-The two `MutatingPolicy` objects act from their first sync, since a mutation has no audit mode. `pod-service-account-token` turns off the service-account token of every new Pod whose ServiceAccount is not on its allow-list, so check the list against the running cluster first: every ServiceAccount whose pods mount a token, outside the namespaces Kyverno never sees, should either be on the list or not need the Kubernetes API.
+Merging the branch that adds these Applications is the apply: the root Application syncs `bootstrap/onprem` automatically, so the merge is a production change ([ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/)), merged only as the operator decides and in its change window. Audit mode does not make the first sync harmless. These take effect at once:
+
+- **The two `MutatingPolicy` objects**, since a mutation has no audit mode: `pod-service-account-token` turns off the token of new Pods whose ServiceAccount is not on its allow-list, and `pod-default-labels` adds the `env` label.
+- **The `GeneratingPolicy` `namespace-quota`**, with `generateExisting`, creates a `ResourceQuota` and a `LimitRange` in every application namespace that already exists, `wordpress` included: a new Pod that would pass the quota's totals is refused, and a container with no requests gets the LimitRange's defaults.
+- **`failurePolicy: Fail` on every webhook**, Audit or not: when Kyverno cannot answer in time, the request is refused. The image policies call the registries and Sigstore's public services with a 15-second timeout, so a slow registry or transparency log refuses the Pod even though the policy only audits.
+
+The two `MutatingPolicy` objects need the most care. `pod-service-account-token` turns off the service-account token of every new Pod whose ServiceAccount is not on its allow-list, so check the list against the running cluster first: every ServiceAccount whose pods mount a token, outside the namespaces Kyverno never sees, should either be on the list or not need the Kubernetes API.
 
 ```bash
 kubectl get pods --all-namespaces -o json \

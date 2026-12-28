@@ -33,6 +33,16 @@ results:
     resources: ["system:aggregate-to-edit"]
     result: skip
   - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: ["system:impersonate-anyone"]
+    result: fail
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: ["system:aggregate-to-admin"]
+    result: fail
+  - isValidatingPolicy: true
     policy: restrict-wildcard-resources
     kind: ClusterRole
     resources: [mariadb-operator-view]

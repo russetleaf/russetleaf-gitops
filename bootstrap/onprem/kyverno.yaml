@@ -1,7 +1,9 @@
 # Kyverno (Phase 1 step 6.1; russetleaf-docs spec 6.1, ADR 1035): the admission engine,
-# from Kyverno's OCI chart in ghcr.io/kyverno/charts (3.10.0, Kyverno v1.20.0; the
-# manifest digest sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2
-# when pinned), its values in platform/kyverno/. The policies are the kyverno-policies
+# from Kyverno's OCI chart in ghcr.io/kyverno/charts, pinned by version (3.10.0, Kyverno
+# v1.20.0) as every chart in this repository is (Cilium, cert-manager and the rest); the
+# chart's manifest digest on 2026-12-28 was
+# sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2. Its images are
+# pinned by digest in its values in platform/kyverno/. The policies are the kyverno-policies
 # Application, a wave later, so the engine's webhooks and CRDs exist before any policy.
 #
 # Wave -4, with Argo CD and before every component it governs: the policies fail closed,

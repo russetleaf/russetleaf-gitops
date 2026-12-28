@@ -29,11 +29,36 @@ rules:
     verbs: ["impersonate"]
 ---
 # Kubernetes' own edit role grants impersonate on ServiceAccounts; the exception
-# kubernetes-rbac allows it.
+# kubernetes-rbac allows it, by name and with the API server's label.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: system:aggregate-to-edit
+  labels:
+    kubernetes.io/bootstrapping: rbac-defaults
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["impersonate"]
+---
+# A look-alike: a system: name that is not one of Kubernetes' defaults, even with the
+# label, is not covered by the exception.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:impersonate-anyone
+  labels:
+    kubernetes.io/bootstrapping: rbac-defaults
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["impersonate"]
+---
+# One of Kubernetes' default names without the API server's label is not covered either.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: system:aggregate-to-admin
 rules:
   - apiGroups: [""]
     resources: ["serviceaccounts"]

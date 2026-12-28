@@ -8,9 +8,11 @@
 #
 # The list is the image references of every Application's rendered manifests outside the
 # namespaces Kyverno never sees (step 6.1), plus Loki, Alloy and the audit archive's AWS
-# CLI image from step 4.6. A chart upgrade that adds a registry fails this policy's test
-# in CI (tests/restrict-image-registries/). backstop-allowed-registries (base/backstop/)
-# holds a wider copy that also covers the excluded namespaces.
+# CLI image from step 4.6. A chart upgrade that brings an image from a registry not on the
+# list fails CI's verify-upstream-images job (tools/check_image_registries.py, on the
+# rendered manifests); the policy's own pass and fail cases are in tests/workloads/.
+# backstop-allowed-registries (base/backstop/) holds a wider copy that also covers the
+# excluded namespaces; the same tool checks that this list stays inside it.
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:

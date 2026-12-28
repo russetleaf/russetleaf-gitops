@@ -8,7 +8,7 @@
 # with no CPU limit (ADR 1026). The ResourceQuota caps the namespace's totals: 4 CPUs and
 # 8Gi of memory requested, 12Gi of memory limits, 10Gi of ephemeral storage requested and
 # 20Gi in limits, and 40 pods. The totals were chosen for the wordpress namespace (MariaDB's
-# three replicas, Valkey, the rotation job, and WordPress's pods with their rollout surge)
+# two replicas, Valkey, the rotation job, and WordPress's pods with their rollout surge)
 # with room to spare, and are checked against the requests in the audit week (spec 6.1); a
 # staging namespace (step 5.6) gets the same.
 apiVersion: policies.kyverno.io/v1

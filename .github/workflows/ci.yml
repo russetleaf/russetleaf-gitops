@@ -114,7 +114,9 @@ jobs:
     # The images Kyverno never checks at admission (kube-system, kyverno and argocd:
     # Cilium, Kyverno and Policy Reporter, Argo CD), verified with cosign against each
     # publisher's identity on every pull request (step 6.1;
-    # tools/verify_upstream_images.py).
+    # tools/verify_upstream_images.py), and every rendered image checked against the two
+    # allowed-registry lists, restrict-image-registries and backstop-allowed-registries
+    # (tools/check_image_registries.py).
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -130,3 +132,5 @@ jobs:
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
       - name: Verify the publishers' signatures
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/verify_upstream_images.py --rendered rendered
+      - name: Check the images against the allowed-registry lists
+        run: python3 tools/check_image_registries.py --rendered rendered

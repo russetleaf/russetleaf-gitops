@@ -12,7 +12,8 @@
 # - env: prod or staging (naming standard's environment codes, ci and test for throwaway
 #   clusters).
 # Namespaces created outside Git without these labels (default, kube-node-lease,
-# kube-public) have the exception kubernetes-namespaces (base/exceptions/).
+# kube-public, and Cilium's cilium-secrets) have the exception kubernetes-namespaces
+# (base/exceptions/).
 apiVersion: policies.kyverno.io/v1
 kind: ValidatingPolicy
 metadata:
