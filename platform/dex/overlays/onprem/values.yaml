@@ -99,6 +99,14 @@ config:
     skipApprovalScreen: true
     responseTypes:
       - code
+    # Only the two grants the clients use (kubelogin, Argo CD and Grafana: the
+    # authorization code, then refresh). Dex's default also enables the device code,
+    # token exchange and client credentials grants ("If the grantTypes field is not
+    # specified, Dex enables these default grant types", Dex's OAuth2 page;
+    # server/config.go's supportedTypes in v2.46.1).
+    grantTypes:
+      - authorization_code
+      - refresh_token
 
   # ID tokens for an hour, refreshed with offline_access, so a change of group in
   # Workspace takes effect at the next refresh, within the hour (spec 4.7, decision 3).

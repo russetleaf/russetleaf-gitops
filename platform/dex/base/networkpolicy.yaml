@@ -1,11 +1,11 @@
 # Who may reach Dex, and what Dex may reach (spec 4.7; ADR 1035). Ingress: the Gateway's
 # Envoy (Cilium's ingress identity), which carries every request from the tunnel, and
 # the node, for the kubelet's probes on the telemetry port. Egress, which this policy
-# closes to everything else: DNS through CoreDNS, with Cilium's DNS proxy, so the
-# names below resolve to addresses it admits; Google's endpoints over HTTPS (sign-in,
-# tokens and keys at accounts.google.com, oauth2.googleapis.com and
-# www.googleapis.com; the groups at admin.googleapis.com); and the API server, for
-# Dex's custom resources.
+# closes to everything else: DNS through CoreDNS for the four names below only, with
+# Cilium's DNS proxy, so they resolve to addresses it admits and nothing else
+# resolves; Google's endpoints over HTTPS (sign-in, tokens and keys at
+# accounts.google.com, oauth2.googleapis.com and www.googleapis.com; the groups at
+# admin.googleapis.com); and the API server, for Dex's custom resources.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -40,7 +40,10 @@ spec:
               protocol: ANY
           rules:
             dns:
-              - matchPattern: "*"
+              - matchName: accounts.google.com
+              - matchName: oauth2.googleapis.com
+              - matchName: www.googleapis.com
+              - matchName: admin.googleapis.com
     - toFQDNs:
         - matchName: accounts.google.com
         - matchName: oauth2.googleapis.com
