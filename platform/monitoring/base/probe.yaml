@@ -1,8 +1,10 @@
-# The blackbox exporter's probe of the site (steps 4.4 and 5.2): WordPress through the
-# gateway, with the site's Host header, as Cloudflare sends it (the http_russetleaf
-# module), on the three targets the Phase 1 design lists: the home page, the sign-in page
-# and the REST API's index. SiteDown (rules/starter.yaml) fires on any of them; it is the
-# design's WordPressSyntheticProbeFailing, so no second alert reads this probe.
+# The blackbox exporter's first probe (step 4.4): the smoke page through the gateway,
+# with the site's Host header, as Cloudflare sends it (the http_russetleaf module).
+# SiteDown (rules/starter.yaml) fires on it. It stays on the smoke page while smoke's
+# older HTTPRoute still answers russetleaf.dev: WordPress's three targets (/,
+# /wp-login.php, /wp-json/) and SiteDown's runbook for WordPress come in step 5.2's
+# follow-up pull request that removes smoke, since until then the probe would reach
+# smoke, not WordPress.
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
@@ -20,7 +22,5 @@ spec:
     staticConfig:
       static:
         - http://cilium-gateway-ingress-public.ingress.svc.cluster.local/
-        - http://cilium-gateway-ingress-public.ingress.svc.cluster.local/wp-login.php
-        - http://cilium-gateway-ingress-public.ingress.svc.cluster.local/wp-json/
       labels:
         site: dev

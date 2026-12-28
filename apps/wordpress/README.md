@@ -26,9 +26,19 @@ The test Application `smoke` (step 4.3, `bootstrap/onprem/smoke.yaml`) stays in 
 
 ## Before the first sync
 
-- The Secrets Manager entries `rl/onprem/wordpress/media-access-key` and `rl/onprem/wordpress/ses-smtp`, from `russetleaf-infra/envs/onprem` (step 5.2's OpenTofu part).
-- The chart's digest in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`), from the first release's notes in `russetleaf-wordpress`; both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
-- The Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator.
+The pull request that adds this Application stays a draft until the chart and the image are published and pinned, in this order:
+
+1. **Published:** step 5.1's release workflow in `russetleaf-wordpress` publishes both packages, the image `ghcr.io/russetleaf/russetleaf-wordpress` and the chart `oci://ghcr.io/russetleaf/charts/russetleaf-wordpress`, and its release notes give both digests.
+2. **Public:** the operator makes both packages public, since Argo CD and the nodes pull them without a credential: on GitHub, the organization's **Packages** tab, the package, **Package settings**, and under **Danger Zone**, **Change visibility**, **Public** (GitHub: "Once you make a package public, you cannot make it private again."). Checked with `gh api /orgs/russetleaf/packages/container/russetleaf-wordpress --jq .visibility` and `gh api /orgs/russetleaf/packages/container/charts%2Frussetleaf-wordpress --jq .visibility`, each printing `public`.
+3. **Pinned:** both digests filled in, the chart's in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`); both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
+4. **Checkov's baseline regenerated:** with the real chart rendered, `.checkov-manifests.baseline`'s entry for `/rendered/wordpress.yaml` is regenerated from it and checked against the findings it lists today.
+5. **Out of draft:** only then does the pull request leave draft for review.
+
+The sync also needs:
+
+- the Secrets Manager entries `rl/onprem/wordpress/media-access-key` and `rl/onprem/wordpress/ses-smtp`, from `russetleaf-infra/envs/onprem` (step 5.2's OpenTofu part);
+- the Google group `russetleaf-wordpress-admin@russetleaf.dev`, which receives WordPress's notices to its administrator;
+- the operator's answer to step 5.2's decision 8 in `overlays/onprem/values.yaml` (`privacyExports.location`), since the chart has no default and refuses to render without it.
 
 ## Rotation
 
@@ -36,11 +46,16 @@ The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-r
 
 ## Decisions still open
 
-These are built as recommended and marked `PENDING` in the files, until the operator answers them in the spec:
+These are marked `PENDING` in the files until the operator answers them in the spec:
 
-- **Decision 8, personal-data exports:** `privacyExports.location: bucket-root` (option A), which the image's must-use plugin `privacy-exports` reads; `uploads` keeps WordPress's own folder.
-- **The administrator's user name** `rl-admin`, from the proposed naming rule for WordPress users (`rl-<role>`).
+- **Decision 8, personal-data exports:** no value yet. `privacyExports.location` is `bucket-root` for option A (the image's must-use plugin `privacy-exports` moves the exports out of `uploads/`) or `uploads` for option B (WordPress's own folder, with a Deny in the bucket policy). The chart has no default, so the Application does not render until the overlay sets the answer, and the plugin refuses every export without it.
 - **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
+
+The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.
+
+## Left for the follow-up pull request
+
+The pull request that removes `smoke` also moves the blackbox Probe `site` ([`probe.yaml`](../../platform/monitoring/base/probe.yaml)) from the smoke page to WordPress's three targets (`/`, `/wp-login.php`, `/wp-json/`, as the Phase 1 design lists) and rewrites [`SiteDown.md`](../../docs/runbooks/SiteDown.md) for WordPress. Until then, `smoke`'s older Route answers russetleaf.dev, so a probe on WordPress's paths would reach `smoke` and `SiteDown` would fire.
 
 ## References
 
