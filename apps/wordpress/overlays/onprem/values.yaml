@@ -17,7 +17,7 @@ site:
   title: RussetLeaf
 
 install:
-  # PENDING: the WordPress user naming rule (rl-<role>), proposed to the operator.
+  # The naming standard's rule for WordPress users, rl-<role> (decided 2026-12-27).
   adminUser: rl-admin
   # A Google group (step 5.2; named as step 5.12's decision on group names settles).
   adminEmail: russetleaf-wordpress-admin@russetleaf.dev
@@ -35,9 +35,9 @@ mail:
   # verifies.
   fromName: RussetLeaf
 
-# PENDING: decision 8; bucket-root is option A, the recommendation.
-privacyExports:
-  location: bucket-root
+# PENDING: decision 8 (where personal-data exports are kept). privacyExports.location is
+# set here to the operator's answer, bucket-root (option A) or uploads (option B); the
+# chart has no default and refuses to render until it is set.
 
 replicaCount: 2
 
