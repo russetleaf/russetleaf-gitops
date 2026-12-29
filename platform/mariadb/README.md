@@ -239,14 +239,14 @@ primary_ip="$(kubectl get node "${primary_node}" -o jsonpath='{.status.addresses
 echo "stopping ${primary_node} (${primary_ip}), which runs ${primary}"
 date -u +%T
 talosctl -n "${primary_ip}" shutdown --force --wait=false
-until [ "$(kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}')" != "${primary}" ]; do sleep 1; done; date -u +%T
+until p="$(kubectl --request-timeout=5s -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}' 2>/dev/null)" && [ -n "${p}" ] && [ "${p}" != "${primary}" ]; do sleep 1; done; date -u +%T
 kubectl -n wordpress get mariadb mariadb
 echo "stopped node: ${primary_node}"
 ```
 
-Expected: the node, its address and the primary; the start time; the shutdown accepted; a second time when the other member became primary, and `PRIMARY` naming it; then the stopped node's name, for the next step. The difference between the two times is the failover time; record it in the spec's outcome. In the second terminal, the failed writes stop once the new primary serves.
+Expected: the node, its address and the primary; the start time; the shutdown accepted; a second time when the other member became primary, and `PRIMARY` naming it; then the stopped node's name, for the next step. The wait ends only on a non-empty primary other than the stopped one: while the Kubernetes API's address moves to another node, `kubectl` can fail for a few seconds, and an empty answer must not count as a failover. The difference between the two times is the failover time; record it in the spec's outcome. In the second terminal, the failed writes stop once the new primary serves.
 
-**Bring the node back** by its power button. Once it has started, check that it is not left cordoned: `--force` skips the cordon, but a shutdown started without it would leave one. Enter the stopped node's name, from the last step, at the prompt of `read`, in a block of its own:
+**Bring the node back** by its power button. Once it has started, check that it is not left cordoned: `--force` skips Talos's cordon and drain, but in the failover test of 2026-12-27 the node was still cordoned at the shutdown, and made schedulable again at boot. Enter the stopped node's name, from the last step, at the prompt of `read`, in a block of its own:
 
 ```bash
 read -r node
