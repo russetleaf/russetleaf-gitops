@@ -1,0 +1,4 @@
+apiVersion: v2
+name: argo-cd
+version: 10.20.12
+appVersion: v3.4.2
