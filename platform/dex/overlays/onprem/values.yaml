@@ -113,6 +113,15 @@ config:
   expiry:
     idTokens: 1h
 
+  # The token-signing keys rotate every 6 hours, stated rather than left to the
+  # default (spec 4.7, decision 13): Dex's tokens page marks keysRotationPeriod
+  # "(required)" and gives 6h as its example; v2.46.1 (cmd/dex/serve.go) falls back
+  # to 6h only when no signer is configured.
+  signer:
+    type: local
+    config:
+      keysRotationPeriod: 6h
+
   connectors:
     - type: google
       id: google
