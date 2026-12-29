@@ -59,3 +59,49 @@ jobs:
           rendered
       - name: Scan the manifests
         run: checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
+  network-policies:
+    # Each changed Cilium network policy applied in a throwaway kind cluster running
+    # Cilium at the chart version of bootstrap/onprem/cilium.yaml, with the connections
+    # in its test file run against it: allowed ones must pass, denied ones must be
+    # dropped (improvement I1-53; step 6.3; ADR 1033's "tested in CI";
+    # tools/kind_network_policies.py). On every pull request, with no path filter, so it
+    # can be a required check; it creates no cluster when no policy, its test file, the
+    # tool, ci/network-policies/ or the Cilium version changed. kind, kubectl and helm
+    # come from .mise.toml, so no outside action is used.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv kind kubectl helm
+      - name: Which policies changed
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          uv run --no-project --with 'pyyaml==6.0.5' python3 tools/kind_network_policies.py plan
+          --base "${BASE_SHA}" --github-output "${GITHUB_OUTPUT}"
+      - name: Create the kind cluster rl-ci
+        if: steps.plan.outputs.run == 'true'
+        run: |
+          kind create cluster --config ci/network-policies/kind.yaml
+          kind get clusters
+      - name: Install Cilium and test the changed policies
+        if: steps.plan.outputs.run == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/kind_network_policies.py run --base "${BASE_SHA}"
+      - name: Pods, events and dropped flows on failure
+        if: ${{ failure() && steps.plan.outputs.run == 'true' }}
+        run: |
+          kubectl --context kind-rl-ci get pods --all-namespaces -o wide || true
+          kubectl --context kind-rl-ci get events --all-namespaces --sort-by=.lastTimestamp || true
+          kubectl --context kind-rl-ci get ciliumnetworkpolicies,ciliumclusterwidenetworkpolicies --all-namespaces -o yaml || true
+          kubectl --context kind-rl-ci -n kube-system exec daemonset/cilium -c cilium-agent -- hubble observe --last 200 --verdict DROPPED || true
