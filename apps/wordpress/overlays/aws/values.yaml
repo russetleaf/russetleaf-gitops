@@ -1,0 +1,142 @@
+# The russetleaf-wordpress chart's values on rl-use1, aws.russetleaf.dev (Phase 3 step
+# 3.1): values only; the chart is pinned by digest in bootstrap/aws/wordpress.yaml. The
+# chart's defaults are the production settings that do not depend on the site (its
+# values.yaml says so), so this file alone sets the site's values, as
+# overlays/onprem/values.yaml does on rl-onprem; it does not layer over the on-premises
+# file, whose hostnames, bucket, node roles and SMTP settings are all russetleaf.dev's.
+#
+# Every value below is one the chart's values.schema.json accepts today. What the chart
+# cannot yet express on AWS is listed under "Chart extensions" at the end, as comments,
+# since the schema refuses unknown keys; each is a change to the chart in
+# russetleaf-wordpress, sent through Phase 1's environments before this overlay uses it
+# (the plan's "Change the AWS overlay only").
+#
+# PENDING marks a value waiting on the operator or on another step; the README beside
+# this file lists each.
+
+# The Service, the ServiceAccount and every object take this name. The ServiceAccount
+# wordpress is the one russetleaf-infra's Pod Identity association names for the role
+# rl-aws-wordpress-app (step 1.7: "The service accounts are wordpress and seed-job,
+# both in the wordpress namespace").
+fullnameOverride: wordpress
+
+image:
+  # PENDING: the first release's digest (Phase 1 step 5.1), the same image as
+  # russetleaf.dev's, promoted by pull request (step 5.3).
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+site:
+  # WP_HOME and WP_SITEURL. Visitors reach the site through CloudFront; the ALB answers
+  # CloudFront on origin.aws.russetleaf.dev (the Ingresses in this folder).
+  url: https://aws.russetleaf.dev
+  environmentType: production
+  title: RussetLeaf
+  # HTTPS always (RUSSETLEAF_FORCE_HTTPS): CloudFront and the ALB speak only HTTPS to
+  # visitors, as Cloudflare does on premises.
+  forceHttps: true
+
+install:
+  adminUser: rl-admin
+  adminEmail: russetleaf-wordpress-admin@russetleaf.dev
+
+database:
+  # IAM tokens to RDS Proxy, no password (ADR 3007; step 1.6 decision 2, answered A:
+  # end-to-end IAM from the proxy to MariaDB). The image refuses "iam" until step 1.6
+  # builds the iam mode of db.php, and the plan's fallback is "password" from a synced
+  # secret if the step 1.6 spike fails.
+  auth: iam
+  # PENDING: the proxy endpoint of rl-aws-wordpress (step 1.6 output db_proxy_endpoint),
+  # whose host name carries a value AWS assigns; how a per-account endpoint reaches this
+  # file without being written by hand is listed in the README.
+  host: rl-aws-wordpress.proxy-pending.us-east-1.rds.amazonaws.com
+  name: wordpress
+  # Unused under iam: no Secret wordpress-db-active exists on AWS, and the chart must
+  # stop mounting it under iam (chart extension 1 below).
+  secretName: wordpress-db-active
+
+cache:
+  # PENDING: the Valkey replication group's primary endpoint (step 1.6), assigned by
+  # AWS; see database.host.
+  host: master.rl-aws-wordpress.pending.use1.cache.amazonaws.com
+  port: 6379
+  # ElastiCache's AUTH token, with no ACL user: the token is the default user's password.
+  user: default
+  # The ExternalSecret wordpress-valkey-auth in this folder, from rl/aws/wordpress/valkey-auth.
+  secretName: wordpress-valkey-auth
+  secretKey: token
+
+media:
+  enabled: true
+  # PENDING: rl-aws-media-<suffix> from step 1.2 (envs/aws-edge's output); the suffix
+  # is fixed when the bucket is created.
+  bucket: rl-aws-media-pending
+  region: us-east-1
+  # Media served through CloudFront on the site's own domain (ADR 3009).
+  bucketUrl: https://aws.russetleaf.dev
+  # Unused on AWS: S3 access comes from Pod Identity (rl-aws-wordpress-app), so the
+  # chart must stop mounting a key Secret there (chart extension 2 below).
+  secretName: wordpress-media-access-key
+
+mail:
+  # Step 1.7 decision 1 (pending; recommended A): the SES API through Pod Identity, no
+  # SMTP credential. The chart sends through SMTP only, so mail stays off until chart
+  # extension 3 exists; the password-reset test of step 3.1 needs it.
+  enabled: false
+  fromName: RussetLeaf
+
+# Three replicas, the HorizontalPodAutoscaler in this folder (hpa.yaml) scales 3 to 10.
+replicaCount: 3
+
+# PENDING (step 1.4 decision 2, recommended C): a dedicated Karpenter pool rl-use1-web
+# with a taint only WordPress tolerates. The chart's placement selects nodes by one
+# label and spreads the pods over that label's values with DoNotSchedule; on AWS the
+# spread is over zones with ScheduleAnyway, and the pool's taint needs a toleration
+# (chart extension 4 below), so the node selection is off here until then.
+placement:
+  nodeLabel: karpenter.sh/nodepool
+  nodeLabelValues: []
+
+apache:
+  # PENDING with chart extension 1: 10 workers x 10 pods at the HPA's maximum is 100
+  # client connections to RDS Proxy, which pools them; the proxy's
+  # max_connections_percent (step 1.6) is checked against this before the first demo.
+  maxRequestWorkers: 10
+
+hostUsers: null
+
+exporter:
+  image:
+    digest: sha256:c263c10192bed7dfaff8dcfc20fd219c8016e85b9dc0e6347a1686aab4174144
+
+# No HTTPRoute on AWS: the ALB Ingresses in this folder replace it.
+httpRoute:
+  enabled: false
+
+# The chart's CiliumNetworkPolicy is the on-premises one (the Gateway, MariaDB and Valkey
+# as pods, SMTP); the AWS policy is networkpolicy.yaml in this folder.
+networkPolicy:
+  enabled: false
+
+# Two of three pods stay up through voluntary disruptions (Karpenter's consolidation, a
+# node update).
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+# Chart extensions (russetleaf-wordpress, through Phase 1's environments), each needed
+# before the first demo:
+#
+# 1. database.auth iam: no wordpress-db-active mount; the region (us-east-1) and the RDS
+#    CA bundle (/etc/ssl/rds/global-bundle.pem, already in the image, improvement I1-45)
+#    passed to db.php's iam mode, which step 1.6 builds.
+# 2. media without a key Secret: S3-Uploads takes the SDK's default credential chain
+#    (Pod Identity) when no secretName is given.
+# 3. mail through the SES API with Pod Identity, under step 1.7 decision 1 A.
+# 4. placement by zone: topologySpreadConstraints on topology.kubernetes.io/zone with
+#    whenUnsatisfiable ScheduleAnyway, and tolerations for the rl-use1-web pool's taint.
+# 5. cache.tls: Valkey over TLS (ElastiCache requires it), verified against the system
+#    CAs; the object-cache drop-in's scheme tls://.
+# 6. A TLS port on the pods (8443, a cert-manager certificate from the internal CA) and a
+#    Service port https, under decision 3 A of the step 3.1 spec (pending).
+# 7. The Rollout with the wordpress-cloudwatch AnalysisTemplate (Phase 1 step 6.2 and
+#    Phase 3 step 2.4); tracing as step 2.4 decision 1 sets.

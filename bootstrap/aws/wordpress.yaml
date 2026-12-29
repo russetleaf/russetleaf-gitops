@@ -1,0 +1,79 @@
+# aws.russetleaf.dev (Phase 3 step 3.1): the russetleaf-wordpress chart, the same chart
+# and image as russetleaf.dev's, through Argo CD's native OCI source pinned by digest,
+# with its values in apps/wordpress/overlays/aws; that folder's own objects (the ALB
+# Ingresses, the ExternalSecrets, the HorizontalPodAutoscaler, the network policy); and
+# apps/db-setup, the PreSync Job that creates the database user before every sync.
+# Wave 1, last on rl-use1 (bootstrap/aws/README.md's table, Phase 3 step 2.1), after
+# the Load Balancer Controller and ExternalDNS (wave -2) and monitoring (wave -1).
+#
+# The root Application, the AppProjects and the apps project's destination for the
+# namespace wordpress come from Phase 3 step 2.1 (russetleaf-gitops #95); until then
+# this file is rendered and checked by CI only, since no cluster syncs this folder. The
+# pull request that adds it stays a draft while the PENDING values in
+# apps/wordpress/overlays/aws are open, and CI's placeholder check refuses the chart's
+# placeholder digest on any pull request that is not a draft.
+#
+# Inside the Application: the PreSync hooks of apps/db-setup (its service account,
+# policy and ConfigMaps in wave -1, the Job in wave 0); then the ExternalSecrets, the
+# network policy and the ServiceAccount in wave -1; the chart's Deployment, Service,
+# CronJob and first-run Job in wave 0; the Ingresses in wave 0 too, since the readiness
+# check keeps pods out of the target groups until WordPress is installed.
+#
+# Argo CD ignores the Deployment's replicas, which the HorizontalPodAutoscaler owns. The
+# chart's version and the image are promoted together by pull request (Phase 1 step
+# 5.3), with russetleaf.dev's: targetRevision below and image.digest in the values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wordpress
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  sources:
+    - repoURL: oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
+      path: .
+      # PENDING: the digest of the first release's chart (Phase 1 step 5.1's release
+      # notes give it), set by the promotion pull request from then on (step 5.3).
+      targetRevision: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      helm:
+        releaseName: wordpress
+        valueFiles:
+          - $values/apps/wordpress/overlays/aws/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: apps/wordpress/overlays/aws
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      path: apps/db-setup
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: wordpress
+      jsonPointers:
+        - /spec/replicas
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        russetleaf.dev/external-secrets: "true"
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

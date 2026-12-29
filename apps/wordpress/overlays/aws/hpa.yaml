@@ -1,0 +1,24 @@
+# WordPress's HorizontalPodAutoscaler on rl-use1 (Phase 3 step 3.1): 3 to 10 pods on CPU,
+# from the Metrics Server that EKS provides. The Application ignores the Deployment's
+# replicas (bootstrap/aws/wordpress.yaml), so a sync never undoes a scaling decision.
+# 70% of the request (100m) is this build's starting target; step 5.4's load tests
+# measure it. The target becomes the Rollout once Phase 1 step 6.2 replaces the
+# Deployment (chart extension 7 in values.yaml).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: wordpress
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: wordpress
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

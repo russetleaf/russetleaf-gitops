@@ -1,0 +1,89 @@
+# WordPress's CiliumNetworkPolicy on rl-use1 (Phase 3 step 3.1, spec approach 10), in
+# place of the chart's on-premises policy (networkPolicy.enabled false in values.yaml),
+# for every WordPress pod: the Deployment's, the CronJob's and the first-run Job's. A
+# policy with an ingress or an egress section makes the selected pods default-deny for
+# that direction, so both lists are complete.
+#
+# - Ingress: the site's port only from the VPC, 10.30.0.0/16 (Phase 3 step 1.3), where
+#   the ALB's nodes are (target type ip: the ALB connects to the pod addresses); the
+#   metrics ports (9117, 9118) only from Prometheus, so they answer neither through
+#   CloudFront nor through the ALB, which has no target group for them. The port is
+#   8443, the TLS port of decision 3's recommendation A (PENDING); under option B it is
+#   8080.
+# - Egress: DNS through kube-dns; RDS Proxy on 3306 and Valkey on 6379 by name; S3 and
+#   the SES API on 443 by name; and the EKS Pod Identity Agent on the node
+#   (169.254.170.23, port 80), from which the AWS SDK takes the role's credentials.
+#   Nothing else, as on premises.
+#
+# The names follow step 1.6's resource names (rl-aws-wordpress, decision 1 A) and step
+# 1.2's bucket (rl-aws-media-<suffix>), with Cilium's "*" (any DNS characters but the
+# dot) where AWS assigns the part. The SES API's name is under step 1.7 decision 1's
+# recommendation A (PENDING); under its other options it changes to the SMTP endpoint.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: wordpress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: wordpress
+      app.kubernetes.io/instance: wordpress
+  ingress:
+    - fromCIDR:
+        - 10.30.0.0/16
+      toPorts:
+        - ports:
+            - port: "8443"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9118"
+              protocol: TCP
+            - port: "9117"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchPattern: rl-aws-wordpress.proxy-*.us-east-1.rds.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: master.rl-aws-wordpress.*.use1.cache.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: rl-aws-media-*.s3.amazonaws.com
+        - matchPattern: rl-aws-media-*.s3.us-east-1.amazonaws.com
+        - matchName: email.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toCIDR:
+        - 169.254.170.23/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
