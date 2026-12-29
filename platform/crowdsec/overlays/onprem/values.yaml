@@ -92,7 +92,9 @@ config:
   # is compared with that page at the quarterly review (platform/crowdsec/README.md).
   # PENDING the operator: the workstation's egress address, which the step 7.9 spec
   # lists here, is left out, since this public repository would publish the main
-  # network's address (README, "Not yet built").
+  # network's address; how it is added is step 7.9 decision 6 (russetleaf-docs pull
+  # request #736; recommendation B, a second parser file from a Secret synced from
+  # Secrets Manager) (README, "Not yet built").
   parsers:
     s02-enrich:
       rl-allowlist.yaml: |
