@@ -1,0 +1,10 @@
+# llm-serving, from the folder's name (naming standard), at the restricted Pod Security
+# level (Phase 2 step 3.1 spec, "Placement").
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-serving
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    env: prod
