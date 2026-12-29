@@ -14,7 +14,7 @@ No one can sign in to WordPress's admin area. Admins sign in only with their Goo
 
 ## Symptoms
 
-- `/wp-admin/` sends the browser to Google, and back to `/wp-login.php` with `login-error=` in the address and the message "This account is not allowed to sign in to this site." (the allow-list refused the account), "Can not authorize." (no account could be created or linked) or another of the plugin's errors.
+- `/wp-admin/` sends the browser to Google, and back to `/wp-login.php` with `login-error=` in the address and one of these messages: "This account is not allowed to sign in to this site." (from the must-use plugin `oidc-admins`: the account is not on the allow-list, its address is not verified, or it is outside the Workspace domain); "Can not authorize." (from OpenID Connect Generic Client: `oidc-admins` refused to let an account be created); "Your login could not be linked to an existing account. Contact the site administrator." (from OpenID Connect Generic Client: an existing account could not be linked); or another of the plugin's errors.
 - The admin signs in but sees only the profile page: the plugin created a new account with the default role, instead of linking the existing administrator.
 - Google's sign-in page fails, or Cloudflare Access refuses the account before WordPress is reached.
 
@@ -26,7 +26,7 @@ The public site keeps serving; only content changes and administration stop. **S
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Every check is read-only.
 
-1. **The cluster and the objects:** `kubectl config current-context`, then `kubectl -n wordpress get deployment wordpress cronjob wordpress-cron`. Expected: the on-premises context, the Deployment with its replicas ready, the CronJob present.
+1. **The cluster and the objects:** `kubectl config current-context`, then `kubectl -n wordpress get deployment/wordpress cronjob/wordpress-cron`. Expected: the on-premises context, the Deployment with its replicas ready, the CronJob present.
 2. **The edge:** `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://russetleaf.dev/wp-admin/`. Expected: `302` to the team's `cloudflareaccess.com` sign-in page. A `200` or a WordPress redirect means the Access application is missing (a security problem: go to Escalation).
 3. **The sign-in settings the pods have:** `kubectl -n wordpress exec deploy/wordpress -c wordpress -- printenv RL_OIDC_ALLOWED_EMAILS RL_OIDC_HOSTED_DOMAIN WORDPRESS_OIDC_ISSUER`. Expected: the admins' addresses, `russetleaf.dev` and `https://accounts.google.com`.
 4. **The Secret with the Google client:** `kubectl -n wordpress get externalsecret wordpress-oidc-client` and `kubectl -n wordpress get secret wordpress-oidc-client -o jsonpath='{.data}' | jq 'keys'`. Expected: the ExternalSecret `SecretSynced`, and the keys `client_id` and `client_secret` only (never print the values).

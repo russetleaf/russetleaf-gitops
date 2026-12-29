@@ -35,8 +35,27 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-1. **Add a new secret to the client** (risk low, reversible: delete the new secret). In the [Google Cloud console](https://console.cloud.google.com/), with the project `russetleaf` selected: **Google Auth Platform** > **Clients** > `rl-onprem-wordpress` > **Add secret**. Google shows the new secret once: save it at once as the password of the Bitwarden item `Google Workspace russetleaf - rl-onprem-wordpress OAuth client`, keeping the old value in the item's password history, and check the item as in Check 3. The client now has two enabled secrets.
-2. **Store it in Secrets Manager** (risk low, reversible: put the old value back from Bitwarden's history), in the operator's own terminal, with Bitwarden unlocked there, so the value never passes through a coding agent's session:
+1. **Add a new secret to the client** (risk low, reversible: delete the new secret). In the [Google Cloud console](https://console.cloud.google.com/), signed in as the operator's Workspace account, with the project `russetleaf` selected: **Navigation menu** > **Google Auth Platform** > **Clients** > `rl-onprem-wordpress` > **Add Secret**. Google shows the new secret once: save it at once as the password of the Bitwarden item `Google Workspace russetleaf - rl-onprem-wordpress OAuth client` (the app's **Save** button), which keeps the old value in the item's password history. Then check the item as in Check 3. Expected: the client's page lists two enabled secrets.
+2. **Store it in Secrets Manager** (risk low, reversible: put the old value back from Bitwarden's history), in the operator's own terminal, so the value never passes through a coding agent's session. First check that Bitwarden is unlocked in this terminal, with the project's CLI data folder:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    [ "$(bw status | jq -r .status)" = unlocked ] && echo "Bitwarden unlocked" || echo "Bitwarden LOCKED"
+    ```
+
+    Only if it prints `Bitwarden LOCKED`, unlock it in a block of its own; `bw unlock` prompts for the Bitwarden master password, from memory:
+
+    ```bash
+    export BW_SESSION="$(bw unlock --raw)"
+    ```
+
+    Then sign in to AWS. The profile `rl-shared-admin` is the account russetleaf-shared-services with the permission set `admin`, through the AWS access portal (its address is in the Bitwarden item `AWS Identity Center russetleaf - operator login`). Check for an open session first:
+
+    ```bash
+    aws sts get-caller-identity --profile rl-shared-admin --query Arn --output text | cut -d/ -f2
+    ```
+
+    Expected: a role name beginning with `AWSReservedSSO_admin_`. If it prints an error instead, run `aws sso login --sso-session russetleaf` and the same check again. The portal asks, in order, for the IAM Identity Center user's name and then its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then for a YubiKey touch, then for approval of the client whose name begins with `botocore-client-`. Then store the value:
 
     ```bash
     jq -n --arg id "$(bw get username 'Google Workspace russetleaf - rl-onprem-wordpress OAuth client')" \
@@ -46,11 +65,25 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
         --secret-id rl/onprem/wordpress/oidc-client --secret-string file:///dev/stdin --query Name --output text
     ```
 
-    Expected: `rl/onprem/wordpress/oidc-client`.
+    Expected: `rl/onprem/wordpress/oidc-client`. Not documented: the AWS CLI documents `file://` for reading a parameter from a file, but not `/dev/stdin` as that file; the rehearsal confirms it.
 
-3. **Sync it into the cluster** (risk low, command): `kubectl -n wordpress annotate externalsecret wordpress-oidc-client force-sync="$(date +%s)" --overwrite`, then Check 2. The Deployment mounts the Secret as files and WordPress reads them on every request, so the pods take the new secret within about a minute, with no restart.
-4. **Test it:** sign in at `https://russetleaf.dev/wp-admin/` in a private browser window with the admin's Workspace account. Expected: the dashboard, with no password prompt.
-5. **Disable, then delete the old secret** (risk low; deleting is not reversible): in the same client, the old secret > **Disable**; sign in again as in step 4; then the old secret > **Delete**. For a leak, do this at once after step 4, and treat any sign-in error as the admin access runbook's ([`wordpress-admin-access.md`](wordpress-admin-access.md)).
+3. **Sync it into the cluster** (risk low, command): `kubectl -n wordpress annotate externalsecret wordpress-oidc-client force-sync="$(date +%s)" --overwrite`, then Check 2. The chart mounts the Secret as files in a volume (not with `subPath`), and `wp-config.php` reads them on every request. Kubernetes updates such files once the kubelet next syncs the pod, after its sync period and its cache's delay, so the new secret reaches the pods without a restart, usually within a minute or two. A value passed as an environment variable would need the pods restarted; the client's ID and secret are not passed that way.
+4. **Test it:** sign in at `https://russetleaf.dev/wp-admin/` in a private browser window. Cloudflare Access sends the browser to Google. Google asks, in order, for the Workspace account's address and then its password, both from the Bitwarden item `Google Workspace russetleaf - operator login`, then for a YubiKey touch. Expected: the WordPress dashboard, with no WordPress password prompt.
+5. **Disable the old secret, and check it is refused** (risk low, reversible: enable it again). In the same client's page, select **Disable** beside the old secret. Expected: the old secret is shown as disabled. Then check, in the same terminal, that Google refuses the old secret and accepts the new one. Each request sends the secret on standard input, never on the command line; the old value comes from the item's password history:
+
+    ```bash
+    item='Google Workspace russetleaf - rl-onprem-wordpress OAuth client'
+    id="$(bw get username "${item}")"
+    for which in old new; do
+      if [ "${which}" = old ]; then secret="$(bw get item "${item}" | jq -r '.passwordHistory[0].password')"; else secret="$(bw get password "${item}")"; fi
+      printf 'client_id=%s&client_secret=%s&grant_type=client_credentials' "${id}" "${secret}" \
+        | curl -sS https://oauth2.googleapis.com/token --data @- | jq -r --arg which "${which}" '"\($which): \(.error)"'
+    done
+    unset secret
+    ```
+
+    Expected: `old: invalid_client`, and `new:` with any other error (the client has no use for this grant, but it was recognized). Not documented: Google's error codes for this request; the rehearsal confirms them. Then sign in again as in step 4.
+6. **Delete the old secret** (not reversible). In the same client's page, select the delete icon beside the disabled secret. Google documents no confirmation dialog for this. If one appears, select its button that deletes the secret, and record that button's label here. Expected: the client lists only the new secret. For a leak, do steps 5 and 6 straight after step 4, and treat any sign-in error as the admin access runbook ([`wordpress-admin-access.md`](wordpress-admin-access.md)) does.
 
 ## Escalation
 
