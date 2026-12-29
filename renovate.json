@@ -3,6 +3,12 @@
   "extends": [
     "github>russetleaf/russetleaf-docs//renovate/default"
   ],
+  "argocd": {
+    "description": "The Helm charts that Argo CD Applications install (their chart and targetRevision). Renovate's argocd manager matches no file until a pattern is set (I1-150); a matched file without an argoproj.io apiVersion is skipped.",
+    "managerFilePatterns": [
+      "/^(bootstrap|platform)/.+\\.ya?ml$/"
+    ]
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -68,7 +74,8 @@
       "groupName": "external-secrets"
     },
     {
-      "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names.",
+      "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names, so a major update of any member stays in the same pull request (separateMajorMinor otherwise splits majors out, even inside a group).",
+      "separateMajorMinor": false,
       "matchPackageNames": [
         "kube-prometheus-stack",
         "prometheus-operator-crds",
