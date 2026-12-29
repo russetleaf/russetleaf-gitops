@@ -1,0 +1,54 @@
+# The audit job's network policy (step 7.16; step 6.3's pattern, ADR 1033). Default-deny
+# in both directions from the start, since the namespace is new: nothing comes in, and
+# out only
+# - the cluster's DNS, for the Google names below;
+# - by DNS name on 443, admin.googleapis.com (the Reports API) and oauth2.googleapis.com
+#   (the token refresh);
+# - the API server, for the state ConfigMap;
+# - Loki's Service on 3100, for the push to the tenant security.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: workspace-audit
+  namespace: workspace-audit
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: workspace-audit
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: admin.googleapis.com
+        - matchName: oauth2.googleapis.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: logging
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/instance: logging
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP

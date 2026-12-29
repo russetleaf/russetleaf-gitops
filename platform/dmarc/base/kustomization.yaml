@@ -1,0 +1,20 @@
+# parsedmarc (step 7.16): its Deployment and ServiceAccount, its configuration (a
+# ConfigMap generated from parsedmarc.ini, with a hash suffix, so a change restarts the
+# pod), the reports mailbox's token from Secrets Manager, and its network policy. Its
+# alerts are Loki ruler rules in platform/detections (DmarcSpoofedSender, DmarcNewSource,
+# DmarcReportsStopped).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dmarc
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: dmarc
+    includeSelectors: false
+resources:
+  - deployment.yaml
+  - externalsecret.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: parsedmarc-config
+    files:
+      - parsedmarc.ini

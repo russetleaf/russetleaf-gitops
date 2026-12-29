@@ -1,0 +1,18 @@
+# The Workspace audit job (step 7.16): its CronJob, its identity and state ConfigMap, its
+# script (a ConfigMap from scripts/workspace-audit/), the reports mailbox's token from
+# Secrets Manager, and its network policy. Its alerts are Loki ruler rules in
+# platform/detections (WorkspaceSuspiciousSignIn, WorkspaceNewCountry,
+# WorkspaceAdminChange, WorkspaceSecondFactorChange).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: workspace-audit
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: workspace-audit
+    includeSelectors: false
+resources:
+  - ../../../scripts/workspace-audit
+  - rbac.yaml
+  - externalsecret.yaml
+  - cronjob.yaml
+  - networkpolicy.yaml

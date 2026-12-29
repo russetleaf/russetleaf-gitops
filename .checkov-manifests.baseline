@@ -367,6 +367,17 @@
             ]
         },
         {
+            "file": "/rendered/dmarc.yaml",
+            "findings": [
+                {
+                    "resource": "Pod.dmarc.parsedmarc.app.kubernetes.io/name-parsedmarc",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/external-secrets.yaml",
             "findings": [
                 {
@@ -806,6 +817,17 @@
                     "resource": "ServiceAccount.default.valkey",
                     "check_ids": [
                         "CKV_K8S_21"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/workspace-audit.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.workspace-audit.workspace-audit",
+                    "check_ids": [
+                        "CKV_K8S_38"
                     ]
                 }
             ]
