@@ -32,7 +32,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **Passwords out of step** (risk low, command): restart Valkey so its init container loads the passwords in `valkey-users`, `kubectl -n wordpress rollout restart deployment/valkey`, then restart WordPress so it reads its own (`kubectl -n wordpress rollout restart deployment/wordpress`, once it exists). The cache starts empty, as after any restart.
+- **Passwords out of step** (risk low, command): restart Valkey so its init container loads the passwords in `valkey-users`, through Argo CD's restart action, which the `operator` role may run while it may not patch workloads in Kubernetes (step 4.7, decision 16A): in `https://deploy.russetleaf.dev`, open the Application `valkey`, select the resource `Deployment` `valkey`, then **Restart** in its actions menu (the menu is checked in kind before step 4.7 merges), or `argocd app actions run valkey restart --kind Deployment --resource-name valkey --namespace wordpress`, then restart WordPress the same way so it reads its own (the Deployment `wordpress` in namespace `wordpress`, once it exists). The cache starts empty, as after any restart.
 - **A bad change** (risk low, reversible, Git): revert it.
 
 ## Escalation

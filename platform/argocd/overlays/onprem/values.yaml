@@ -145,13 +145,22 @@ configs:
       end
       return hs
   # Roles from the token's groups (spec 4.7, decision 5A): platform-admin is Argo CD's
-  # admin, operator reads and syncs, read-only reads. No default policy, so a user in
-  # none of the groups sees nothing (Dex refuses such a user before Argo CD does).
+  # admin, operator reads, syncs and runs Argo CD's built-in restart action on
+  # Deployments, StatefulSets and DaemonSets (decision 16A, which takes patch on them
+  # away from the Kubernetes role operator), read-only reads. The action lines follow
+  # Argo CD's action/<group>/<kind>/<action-name> format; TO TEST IN KIND before the
+  # merge: as a member of the operator group, `argocd app actions run <app> restart
+  # --kind Deployment` (and StatefulSet, DaemonSet) is allowed, and as a member of
+  # read-only it is refused. No default policy, so a user in none of the groups sees
+  # nothing (Dex refuses such a user before Argo CD does).
   rbac:
     policy.default: ""
     scopes: "[groups]"
     policy.csv: |
       p, role:operator, applications, sync, */*, allow
+      p, role:operator, applications, action/apps/Deployment/restart, */*, allow
+      p, role:operator, applications, action/apps/StatefulSet/restart, */*, allow
+      p, role:operator, applications, action/apps/DaemonSet/restart, */*, allow
       g, role:operator, role:readonly
       g, russetleaf-platform-admin@russetleaf.dev, role:admin
       g, russetleaf-operator@russetleaf.dev, role:operator

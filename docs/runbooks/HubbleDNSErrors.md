@@ -41,7 +41,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **CoreDNS unhealthy** (risk low, reversible, command): `kubectl -n kube-system rollout restart deployment/coredns`.
+- **CoreDNS unhealthy** (risk low, reversible, command): `kubectl -n kube-system rollout restart deployment/coredns`, as a member of `russetleaf-platform-admin@russetleaf.dev`: CoreDNS is Talos's, not an Argo CD Application, so Argo CD's restart action does not reach it, and the `operator` role may not patch Deployments (step 4.7, decision 16A).
 - **The upstream failing:** check the router's WAN and DNS settings (`rl-onprem-rt01`), and the status page of the internet provider.
 
 ## Escalation

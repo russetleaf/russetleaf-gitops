@@ -59,12 +59,15 @@ aggregationRule:
     - matchLabels:
         russetleaf.dev/aggregate-to-operator: "true"
 ---
-# Restart (kubectl rollout restart patches the pod template's annotation) and scale
-# (kubectl scale patches the scale subresource, or updates it with preconditions)
-# workloads, and delete pods. No Secrets, no RBAC, no exec, and no create on Jobs or
-# Pods: creating a pod "can be used to gain the API access levels of any
-# ServiceAccount in the namespace", and a pod can mount any Secret there, so running a
-# CronJob's Job by hand needs platform-admin.
+# Scale workloads (kubectl scale patches the scale subresource, or updates it with
+# preconditions) and delete pods. No patch on Deployments, StatefulSets or DaemonSets
+# (spec 4.7, decision 16A): patch rewrites the whole pod template, its ServiceAccount
+# and its volumes, so operator restarts workloads through Argo CD's restart action
+# (platform/argocd/overlays/onprem/values.yaml), not kubectl rollout restart. No
+# Secrets, no RBAC, no exec, and no create on Jobs or Pods: creating a pod "can be
+# used to gain the API access levels of any ServiceAccount in the namespace", and a
+# pod can mount any Secret there, so running a CronJob's Job by hand needs
+# platform-admin.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -72,9 +75,6 @@ metadata:
   labels:
     russetleaf.dev/aggregate-to-operator: "true"
 rules:
-  - apiGroups: ["apps"]
-    resources: ["deployments", "statefulsets", "daemonsets"]
-    verbs: ["patch"]
   - apiGroups: ["apps"]
     resources: ["deployments/scale", "statefulsets/scale"]
     verbs: ["get", "patch", "update"]

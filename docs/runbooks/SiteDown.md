@@ -55,7 +55,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **A recent change in Git caused it** (risk low, reversible, Git): revert the pull request; Argo CD applies the revert within minutes.
-- **Pods stuck after a node problem** (risk low, reversible, command): `kubectl -n smoke-test rollout restart deployment/smoke`, then check 2.
+- **Pods stuck after a node problem** (risk low, reversible, command): Argo CD's restart action, which the `operator` role may run while it may not patch workloads in Kubernetes (step 4.7, decision 16A): in `https://deploy.russetleaf.dev`, open the Application `smoke`, select the resource `Deployment` `smoke`, then **Restart** in its actions menu (the menu is checked in kind before step 4.7 merges), or `argocd app actions run smoke restart --kind Deployment --resource-name smoke --namespace smoke-test`, then check 2.
 - **The gateway is not programmed after a Cilium change** (risk medium, reversible, Git and command): follow the Cilium rollback runbook (`rollback-cilium.md` in russetleaf-docs).
 
 ## Escalation

@@ -57,14 +57,13 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept.
 
-4. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step):
+4. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step). Restart it through Argo CD's restart action, which the `operator` role may run while it may not patch workloads in Kubernetes (step 4.7, decision 16A): in `https://deploy.russetleaf.dev`, open the Application `monitoring`, select the resource `Deployment` `monitoring-grafana`, then **Restart** in its actions menu (the menu is checked in kind before step 4.7 merges), or `argocd app actions run monitoring restart --kind Deployment --resource-name monitoring-grafana --namespace monitoring`, then wait for the rollout:
 
     ```bash
-    kubectl -n monitoring rollout restart deployment/monitoring-grafana
     kubectl -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
     ```
 
-    **Expected:** `deployment.apps/monitoring-grafana restarted`, then `deployment "monitoring-grafana" successfully rolled out`; signed in again, **Administration** > **General** > **Organizations** lists **Security** with ID `2` (if Grafana gave it another ID, step 4.7's `org_mapping` must be changed to match).
+    **Expected:** the action reports no error, then `deployment "monitoring-grafana" successfully rolled out`; signed in again, **Administration** > **General** > **Organizations** lists **Security** with ID `2` (if Grafana gave it another ID, step 4.7's `org_mapping` must be changed to match).
 
 5. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last hour.
 
