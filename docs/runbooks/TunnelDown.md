@@ -40,9 +40,9 @@ kubectl config current-context
 
 2. **The token's Secret exists and is synced:** `kubectl -n cloudflared get externalsecret cloudflared-tunnel-token` shows `SecretSynced` and `READY` `True`, and `kubectl -n cloudflared get secret cloudflared-tunnel-token` lists the Secret. The `ExternalSecret` writes it from the Secrets Manager entry `rl/onprem/cloudflared/tunnel-token`, which OpenTofu keeps current; `SecretSyncedError` means External Secrets cannot read the entry (`kubectl -n cloudflared describe externalsecret cloudflared-tunnel-token` gives the reason; the store's own key is checked as in the credential leak runbook's External Secrets bootstrap key fix).
 
-    **Expected:** the `ExternalSecret` `SecretSynced` with `READY` `True`, and the Secret listed. `NotFound` for the Secret, or `SecretSyncedError`, means External Secrets has not written it: sync it as in the first fix.
+    **Expected:** the `ExternalSecret` `SecretSynced` with `READY` `True`, and the Secret listed. `SecretSyncedError` means External Secrets cannot read the entry, so a forced sync does not help: fix the cause that `describe` gives first. `NotFound` for the Secret with the `ExternalSecret` `SecretSynced` means it has not been written yet: sync it as in the first fix.
 
-3. **Cloudflare's view:** in the Cloudflare dashboard, **Networking → Tunnels** shows `rl-onprem` and its status; select it to open its overview page (in the Zero Trust dashboard, **Zero Trust → Networks → Connectors**).
+3. **Cloudflare's view:** in the Cloudflare dashboard, **Networking → Tunnels** shows `rl-onprem` and its status; select it to open its overview page.
 
     **Expected:** a working tunnel is `Healthy`, which Cloudflare's [tunnel observability page](https://developers.cloudflare.com/tunnel/observability/) defines as "active and serving traffic through four connections to the Cloudflare global network". While the alert fires, the status is `Down` (connected before, the `cloudflared` process now stopped) or `Degraded` (running, but at least one connection failed). The overview page's **Connectors** list, as the screen shows it, lists the replicas connected: none while the tunnel is `Down`, both once it works.
 
