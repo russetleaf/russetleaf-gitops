@@ -19,16 +19,27 @@ Legitimate traffic blocked (SEV3 to SEV2), or a probe from a pod that should not
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
 
-1. **What is dropped:**
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
+
+1. **What is dropped:** the agent on the alert's node is the `cilium` pod whose `NODE` is that node (`kubectl -n kube-system get pods -l k8s-app=cilium -o wide`):
 
     ```bash
     kubectl -n kube-system exec <agent on the node> -c cilium-agent -- hubble observe --verdict DROPPED --last 50
     ```
 
-    The source, destination and port of each drop. The Hubble UI (`https://network.russetleaf.dev`) shows the same, filtered by namespace.
+    **Expected:** the last 50 drops, each with its source, destination and port, and the reason (`Policy denied`). The Hubble UI (`https://network.russetleaf.dev`) shows the same, filtered by namespace.
+
 2. **A recent policy change:** `git -C ~/GitHub/russetleaf-gitops log --oneline -10 -- '*policy*'`.
+
+    **Expected:** the last ten commits that touched a policy file, newest first. A commit shortly before the alert, for the namespace of the dropped traffic, is the likely cause; none points to the workload instead.
 
 ## Likely causes
 
@@ -38,7 +49,12 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **A policy too narrow** (risk low, reversible, Git): widen it in a pull request.
+
+    **Expected:** once Argo CD has applied it, Check 1 no longer shows that flow among the drops, and the alert resolves.
+
 - **Unexpected traffic from a pod:** treat it as a security signal; preserve evidence first ([`incident-response.md`](incident-response.md)).
+
+    **Expected:** the incident declared and the evidence (the `hubble observe` output, the pod's details) recorded in its thread before the pod is changed.
 
 ## Escalation
 
