@@ -55,7 +55,8 @@ jobs:
         # promtool check rules and promtool test rules on every PrometheusRule and its
         # unit tests (step 4.4); a broken rule or a failed test fails the build.
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/test_alert_rules.py
-      - name: Test the render tool
+      - name: Test the tools
+        # The render tool's and tools/error_budget.py's unit tests (step 8.1)
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
