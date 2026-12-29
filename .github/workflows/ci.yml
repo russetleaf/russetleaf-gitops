@@ -94,7 +94,7 @@ jobs:
         run: >-
           docker run --rm -d --name rl-detections-loki -p 3100:3100
           -v "$PWD/platform/detections/tests/loki.yaml:/etc/loki/config.yaml:ro"
-          -v "$PWD/platform/detections/generated:/etc/loki/rules/security:ro"
+          -v "$PWD/platform/detections/generated/security-detections.yaml:/etc/loki/rules/security/security-detections.yaml:ro"
           docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
           -config.file=/etc/loki/config.yaml
       - name: Test the rules against their samples

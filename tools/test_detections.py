@@ -19,7 +19,7 @@ CI starts Loki in a container with platform/detections/tests/loki.yaml (the ci.y
 detections). Locally, the same:
   docker run --rm -d --name rl-detections-loki -p 3100:3100 \\
     -v "$PWD/platform/detections/tests/loki.yaml:/etc/loki/config.yaml:ro" \\
-    -v "$PWD/platform/detections/generated:/etc/loki/rules/security:ro" \\
+    -v "$PWD/platform/detections/generated/security-detections.yaml:/etc/loki/rules/security/security-detections.yaml:ro" \\
     grafana/loki:<tag> -config.file=/etc/loki/config.yaml
 
 Usage: tools/test_detections.py [--loki-url http://localhost:3100] [--root platform/detections]
@@ -41,6 +41,7 @@ import yaml
 GENERATED = Path('generated') / 'security-detections.yaml'
 SELECTOR = re.compile(r'\{([^{}]*)\}')
 MATCHER = re.compile(r'(\w+)\s*(=~|!~|!=|=)\s*(?:`([^`]*)`|"((?:[^"\\]|\\.)*)")')
+AGE = re.compile(r'(\d+)([smh])')
 READY_TIMEOUT = 120
 
 
@@ -60,13 +61,37 @@ def read_samples(path):
     return [line for line in path.read_text().splitlines() if line.strip() and not line.startswith('#')]
 
 
+def parse_sample(line):
+    """A sample line's age in seconds, extra stream labels and text.
+
+    A line may start with `@{"age": "30m", "labels": {"node": "a"}} `: the line is then
+    pushed that long before now (s, m or h), in a stream with those labels added to the
+    selector's, so a rule over several streams or a time window (an absence per node)
+    can be tested. Other lines are pushed just before now, in the selector's stream.
+    """
+    if not line.startswith('@{'):
+        return 0, {}, line
+    meta, end = json.JSONDecoder().raw_decode(line[1:])
+    unknown = set(meta) - {'age', 'labels'}
+    if unknown:
+        raise ValueError(f'unknown sample keys {sorted(unknown)} in {line!r}')
+    age = AGE.fullmatch(str(meta.get('age', '0s')))
+    if not age:
+        raise ValueError(f'bad sample age in {line!r}')
+    seconds = int(age.group(1)) * {'s': 1, 'm': 60, 'h': 3600}[age.group(2)]
+    return seconds, dict(meta.get('labels', {})), line[1 + end:].lstrip()
+
+
 def push_payload(labels, lines, now_ns):
-    """A push request with the lines a millisecond apart, the last one 30 seconds before now."""
-    if not lines:
-        return {'streams': []}
-    start = now_ns - 30_000_000_000 - len(lines) * 1_000_000
-    values = [[str(start + i * 1_000_000), line] for i, line in enumerate(lines)]
-    return {'streams': [{'stream': labels, 'values': values}]}
+    """A push request: each line a millisecond apart, 30 seconds plus its age before now."""
+    streams = {}
+    for i, raw in enumerate(lines):
+        age, extra, text = parse_sample(raw)
+        stamp = now_ns - 30_000_000_000 - age * 1_000_000_000 - (len(lines) - i) * 1_000_000
+        stream = {**labels, **extra}
+        streams.setdefault(tuple(sorted(stream.items())), (stream, []))[1].append([stamp, text])
+    return {'streams': [{'stream': stream, 'values': [[str(t), text] for t, text in sorted(values)]}
+                        for stream, values in streams.values()]}
 
 
 def fires(response):

@@ -1,8 +1,25 @@
-# Hand-written: Sigma has no rule for the absence of events (absent_over_time), so this
-# stays LogQL (ADR 1058). tools/build_detections.py drops `tags`, which
-# tools/attack_map.py reads.
+# Hand-written: Sigma has no rule for the absence of events, so this stays LogQL (ADR
+# 1058). tools/build_detections.py drops `tags`, which tools/attack_map.py reads.
+#
+# Per node: the API server on each control-plane node writes its own audit log, which
+# Alloy on that node sends with the label node (its spec.nodeName), so one silent node
+# fires for that node. absent_over_time over the whole stream fired only when all three
+# stopped. Each expected node is a constant series (label_replace of vector(1)), and the
+# nodes that sent an event in the last 15 minutes are removed from it: what is left is
+# the silent nodes. The list is the control-plane nodes; a node added, renamed or removed
+# changes it in the same change (a renamed node fires under its old name, so a stale
+# list is noticed rather than silent).
 alert: KubeAuditLogMissing
-expr: absent_over_time({job="kube-audit"}[15m])
+expr: |
+  (
+      label_replace(vector(1), "node", "rl-onprem-cp01", "", "")
+    or
+      label_replace(vector(1), "node", "rl-onprem-cp02", "", "")
+    or
+      label_replace(vector(1), "node", "rl-onprem-cp03", "", "")
+  )
+  unless on (node)
+    count by (node) (count_over_time({job="kube-audit"}[15m]))
 tags:
   - attack.defense-evasion
   - attack.t1562
@@ -10,6 +27,6 @@ labels:
   severity: warning
   team: security
 annotations:
-  summary: No Kubernetes audit events have reached Loki for 15 minutes
-  description: Alloy, Loki or the API server's audit log is broken, so the other audit alerts cannot fire.
+  summary: No Kubernetes audit events from {{ $labels.node }} have reached Loki for 15 minutes
+  description: Alloy on that node, Loki or the node's API server audit log is broken, so the audit alerts cannot see that node's requests.
   runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAuditLogMissing.md

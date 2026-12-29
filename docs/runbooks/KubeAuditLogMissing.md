@@ -7,7 +7,7 @@
 
 ## Summary
 
-No audit event has reached Loki's tenant `security` for 15 minutes. The API server logs requests every second, so the pipeline is broken somewhere, and every other audit alert is blind meanwhile.
+No audit event from the control-plane node in the alert's `node` label has reached Loki's tenant `security` for 15 minutes; it fires once for each silent node. Each node's API server logs requests every second, so that node's pipeline is broken somewhere, and every other audit alert is blind to the requests it serves meanwhile. The alert's node list is in `platform/detections/logql/KubeAuditLogMissing.yaml`; a node added, renamed or removed changes it.
 
 ## Symptoms
 

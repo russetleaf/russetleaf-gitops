@@ -44,6 +44,41 @@ class PushPayload(unittest.TestCase):
     def test_no_lines_is_no_stream(self):
         self.assertEqual(td.push_payload({'job': 'x'}, [], now_ns=1)['streams'], [])
 
+    def test_prefixed_lines_go_to_their_own_stream_at_their_age(self):
+        now = 10_000_000_000_000
+        payload = td.push_payload({'job': 'x'}, ['@{"age": "30m", "labels": {"node": "a"}} old', 'new'], now_ns=now)
+        streams = {tuple(sorted(s['stream'].items())): s['values'] for s in payload['streams']}
+        old = streams[(('job', 'x'), ('node', 'a'))]
+        new = streams[(('job', 'x'),)]
+        self.assertEqual(old[0][1], 'old')
+        self.assertEqual(new[0][1], 'new')
+        self.assertLessEqual(int(old[0][0]), now - 1800 * 10**9)
+        self.assertGreater(int(new[0][0]), now - 60 * 10**9)
+
+    def test_stream_values_are_in_time_order(self):
+        payload = td.push_payload({'job': 'x'}, ['b', '@{"age": "10m"} a'], now_ns=10_000_000_000_000)
+        values = payload['streams'][0]['values']
+        self.assertEqual([v[1] for v in values], ['a', 'b'])
+
+
+class ParseSample(unittest.TestCase):
+    def test_plain_line_has_no_age_and_no_labels(self):
+        self.assertEqual(td.parse_sample('{"a":1}'), (0, {}, '{"a":1}'))
+
+    def test_prefix_gives_the_age_and_extra_labels(self):
+        self.assertEqual(td.parse_sample('@{"age": "30m", "labels": {"node": "cp01"}} {"a":1}'),
+                         (1800, {'node': 'cp01'}, '{"a":1}'))
+
+    def test_ages_in_seconds_and_hours(self):
+        self.assertEqual(td.parse_sample('@{"age": "45s"} x')[0], 45)
+        self.assertEqual(td.parse_sample('@{"age": "2h"} x')[0], 7200)
+
+    def test_bad_prefix_is_an_error(self):
+        with self.assertRaises(ValueError):
+            td.parse_sample('@{"age": "soon"} x')
+        with self.assertRaises(ValueError):
+            td.parse_sample('@{"colour": "red"} x')
+
 
 class Fires(unittest.TestCase):
     def test_a_non_empty_vector_fires(self):
