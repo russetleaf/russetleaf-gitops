@@ -21,7 +21,12 @@ No `TalosAdminRoleUsed` alert for the silent nodes, and no Talos service logs in
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`), the operator's kubeconfig and the daily `os:reader` talosconfig (`~/.talos/config`, which may call `Logs` and `List`). Queries run in Grafana (`https://monitoring.russetleaf.dev`), signed in through Dex: **Explore**, the main organization, data source **Loki**.
 
-1. **Which nodes are silent:** the query `count by (node) (count_over_time({job="talos"} | node != "" [15m]))`: one row per node still sending; a missing `rl-onprem-cp0<n>` is the node to check in the next steps. No rows: every node is silent, so start with Loki.
+1. **Which nodes are silent:** this query gives one row per node still sending; a missing `rl-onprem-cp0<n>` is the node to check in the next steps. No rows: every node is silent, so start with Loki.
+
+    ```logql
+    count by (node) (count_over_time({job="talos"} | node != "" [15m]))
+    ```
+
 2. **Loki:** `kubectl -n logging get pods`: `logging-loki-0` `2/2` `Running`. If not, follow [`LokiIngestionErrors.md`](LokiIngestionErrors.md).
 3. **Alloy on each node:** `kubectl -n logging-host get pods -o wide`: one `Running` pod per node; its log names a listener error:
 
@@ -42,7 +47,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **Loki or Alloy:** fix the component; read any gap on the node with `talosctl logs <service>` if needed.
-- **Alloy's listener** (risk low, reversible, Git): restore `loki.source.syslog "talos"` and its host port 5170 in `platform/logging-host/overlays/onprem/values.yaml`.
+- **Alloy's listener** (risk low, reversible, Git): restore the `loki.source.syslog` component labelled `talos` and its host port 5170 in `platform/logging-host/overlays/onprem/values.yaml`.
 - **No log destination on the nodes:** restore the `machine.logging` destination `tcp://127.0.0.1:5170/` in `envs/onprem` (russetleaf-infra), applied through its pull request.
 
 ## Escalation
