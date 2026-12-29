@@ -19,6 +19,12 @@
 # - Every pod runs as UID 65534 within the restricted Pod Security profile, with images
 #   pinned by tag and digest; Renovate updates them with the chart's version.
 operator:
+  # The chart's default (true) adds to the operator's ClusterRole create, get and update
+  # on every Secret in the cluster and get on nodes/proxy, so that scan Jobs can use a
+  # workload's image pull secrets for private registries. Every image here is public
+  # (no workload has imagePullSecrets), so the rules are not granted; the operator keeps
+  # its Role for Secrets in its own namespace.
+  accessGlobalSecretsAndServiceAccount: false
   scanJobsConcurrentLimit: 2
   infraAssessmentScannerEnabled: false
   clusterComplianceEnabled: true

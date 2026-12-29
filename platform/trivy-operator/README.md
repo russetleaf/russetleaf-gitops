@@ -9,6 +9,7 @@ Trivy Operator scans every workload in the cluster and keeps its results as Kube
     - the metrics: the chart's `ServiceMonitor`, with `trivy_cluster_compliance` and the findings metrics, and the high-cardinality per-control and per-ID metrics off;
     - at most two scan Jobs at once, each within Trivy's 500M memory limit, and the operator and its scan Jobs kept off `rl-onprem-cp02`, the Phase 2 LLM node;
     - the infrastructure assessment off (see below);
+    - `operator.accessGlobalSecretsAndServiceAccount: false`, so the operator's ClusterRole has no rights on Secrets outside its namespace and no `nodes/proxy`: the chart grants them only to read workloads' image pull secrets for private registries, and every image here is public;
     - every pod as UID 65534 with the `RuntimeDefault` seccomp profile, every capability dropped and a read-only root file system; images by tag and digest from `mirror.gcr.io`, the chart's registry, which Renovate updates with the chart.
 - `overlays/onprem/kustomization.yaml`: the folder's own objects, from `base/`.
 - `base/rules/trivy-operator.yaml`: the alert `ComplianceFailuresIncreased` (team `security`, to `#rl-security`): a compliance report has more failing controls than 24 hours earlier; its runbook is [`docs/runbooks/ComplianceFailuresIncreased.md`](../../docs/runbooks/ComplianceFailuresIncreased.md) and its `promtool` test is in `base/rules/tests/`.
