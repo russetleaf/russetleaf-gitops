@@ -7,10 +7,11 @@ The project's documentation, plans and architecture decisions are published at [
 ## Layout
 
 - `bootstrap/onprem/`: the root Application, the AppProjects and one Application per component ([its README](bootstrap/onprem/README.md)).
-- `platform/<component>/`: cluster services (Cilium, Argo CD, storage, cert-manager, trust-manager, the internal CA, External Secrets and its AWS store, the Gateway API CRDs, the gateway `ingress`, cloudflared, the `prometheus-operator` CRDs, monitoring, MariaDB Operator, the database `mariadb`, the cache `valkey` and the password rotation `secret-rotation`, and later logging and the rest), with `base/` for what both sites share and `overlays/onprem/` for `rl-onprem`; a chart's values are in `overlays/onprem/values.yaml`.
+- `bootstrap/aws/`: the same for `rl-use1`, the EKS cluster of aws.russetleaf.dev (Phase 3); its root Application and AppProjects come from Phase 3 step 2.1, and until then it holds only Applications that CI renders and checks, such as ExternalDNS ([its README](platform/external-dns/README.md)).
+- `platform/<component>/`: cluster services (Cilium, Argo CD, storage, cert-manager, trust-manager, the internal CA, External Secrets and its AWS store, the Gateway API CRDs, the gateway `ingress`, cloudflared, the `prometheus-operator` CRDs, monitoring, MariaDB Operator, the database `mariadb`, the cache `valkey` and the password rotation `secret-rotation`, and later logging and the rest), with `base/` for what both sites share, `overlays/onprem/` for `rl-onprem` and `overlays/aws/` for `rl-use1`; a chart's values are in `overlays/<site>/values.yaml`. ExternalDNS, `platform/external-dns/`, runs on AWS only.
 - `apps/<component>/`: the applications, laid out the same way.
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
-- `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/render_manifests.py`: renders what Argo CD would apply, `rl-onprem`'s Applications into `rendered/` and `rl-use1`'s into `rendered/aws/`, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
 
 To check a change locally, render it and run the same checks as CI:
 

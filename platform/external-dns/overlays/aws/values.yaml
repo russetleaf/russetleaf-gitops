@@ -1,0 +1,66 @@
+# ExternalDNS's values on rl-use1, the EKS cluster of aws.russetleaf.dev (Phase 3 step 2.2).
+# It keeps the ALB's origin record in the public Route 53 zone aws.russetleaf.dev in step
+# with the Ingresses: --policy=sync, so deleting an Ingress deletes its record; only names
+# under origin.aws.russetleaf.dev, so it can never touch the apex, which CloudFront serves,
+# or any other record in the zone; and TXT ownership records with the owner ID rl-use1, so
+# it changes only the records it created. AWS access comes from EKS Pod Identity (the
+# association for external-dns/external-dns is in russetleaf-infra/envs/aws, Phase 3
+# step 1.7), which needs no service account annotation. The chart has no digest value, so
+# the image's tag carries the digest; Renovate updates it with the chart's version.
+image:
+  repository: registry.k8s.io/external-dns/external-dns
+  tag: v0.24.0@sha256:a80a146d2540fa138565e404f0625157271071a06093021f27ae19d8316d10f9
+
+provider:
+  name: aws
+
+# Ingresses only: the ALB's records come from the Load Balancer Controller's Ingresses,
+# and Services of type LoadBalancer are refused by Kyverno, so the ClusterRole needs no
+# read access to Services, Pods or Nodes.
+sources:
+  - ingress
+
+policy: sync
+registry: txt
+txtOwnerId: rl-use1
+
+# The zone is aws.russetleaf.dev; the filter is the narrower origin.aws.russetleaf.dev, so
+# --aws-zone-match-parent lets ExternalDNS use the parent zone for it. Public zones only.
+domainFilters:
+  - origin.aws.russetleaf.dev
+extraArgs:
+  - --aws-zone-type=public
+  - --aws-zone-match-parent
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# The ServiceMonitor waits for monitoring on EKS (Phase 3 step 2.4), since the Prometheus
+# Operator's CRDs do not exist on rl-use1 before then.
+serviceMonitor:
+  enabled: false

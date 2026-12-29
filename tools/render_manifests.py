@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # This program is licensed under the terms of the GNU General Public License v3.0.
-"""Render what Argo CD would apply on rl-onprem, one file per Application.
+"""Render what Argo CD would apply on each cluster, one file per Application.
 
-Reads the Applications in bootstrap/onprem/ and renders each source the way Argo CD
-does, joining the sources of a multi-source Application in one file:
+Reads the Applications in each site's bootstrap folder (bootstrap/onprem/ for rl-onprem,
+written to the output folder itself; bootstrap/aws/ for rl-use1, written to its aws/
+subfolder, and skipped while the folder does not exist) and renders each source the way
+Argo CD does, joining the sources of a multi-source Application in one file:
   - a Helm chart: `helm template` with the chart's repository, version and release
     name, and its value files, where `$<ref>/` points at this repository (the source
     with that `ref`); a repository URL without a scheme is an OCI registry, as Argo CD
@@ -25,7 +27,12 @@ from pathlib import Path
 import yaml
 
 REPO_URL = 'https://github.com/russetleaf/russetleaf-gitops.git'
-BOOTSTRAP = Path('bootstrap/onprem')
+# Each site's bootstrap folder and its subfolder of the output folder. rl-onprem's files
+# stay at the top of the output folder, where .checkov-manifests.baseline names them.
+SITES = (
+    (Path('bootstrap/onprem'), Path('.')),
+    (Path('bootstrap/aws'), Path('aws')),
+)
 
 
 def applications(folder):
@@ -101,26 +108,37 @@ def render(app, repo_root, kube_version):
     return '\n---\n'.join(parts)
 
 
+def render_site(folder, out, repo_root, kube_version):
+    """Every Application of one bootstrap folder, and the folder's own files; False on a failure."""
+    out.mkdir(parents=True, exist_ok=True)
+    ok = True
+    for name, app in applications(folder).items():
+        if name == 'root':
+            continue
+        try:
+            (out / f'{name}.yaml').write_text(render(app, repo_root, kube_version=kube_version))
+            print(f'rendered {folder.name}/{name}')
+        except (ValueError, subprocess.CalledProcessError) as error:
+            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
+            print(f'{folder.name}/{name}: {detail}', file=sys.stderr)
+            ok = False
+    bootstrap = sorted(folder.glob('*.yaml'))
+    (out / 'bootstrap.yaml').write_text('\n---\n'.join(p.read_text() for p in bootstrap))
+    return ok
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', default='rendered', type=Path)
     parser.add_argument('--kube-version', default='1.36.8')
     args = parser.parse_args(argv)
     repo_root = Path.cwd()
-    args.out.mkdir(parents=True, exist_ok=True)
     failed = False
-    for name, app in applications(repo_root / BOOTSTRAP).items():
-        if name == 'root':
+    for folder, subfolder in SITES:
+        if not (repo_root / folder).is_dir():
             continue
-        try:
-            (args.out / f'{name}.yaml').write_text(render(app, repo_root, kube_version=args.kube_version))
-            print(f'rendered {name}')
-        except (ValueError, subprocess.CalledProcessError) as error:
-            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
-            print(f'{name}: {detail}', file=sys.stderr)
+        if not render_site(repo_root / folder, args.out / subfolder, repo_root, args.kube_version):
             failed = True
-    bootstrap = sorted((repo_root / BOOTSTRAP).glob('*.yaml'))
-    (args.out / 'bootstrap.yaml').write_text('\n---\n'.join(p.read_text() for p in bootstrap))
     return 1 if failed else 0
 
 

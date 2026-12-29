@@ -127,6 +127,14 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "ExternalDNS's chart and its image in one pull request, so the values' image tag moves with the chart's version (Phase 3 step 2.2).",
+      "matchPackageNames": [
+        "external-dns",
+        "registry.k8s.io/external-dns/external-dns"
+      ],
+      "groupName": "external-dns"
     }
   ]
 }
