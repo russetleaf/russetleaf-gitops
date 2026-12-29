@@ -1,0 +1,172 @@
+# The database's network policies (step 6.3; ADR 1033), in WordPress's namespace.
+#
+# The MariaDB members (the operator's selector labels) answer on 3306 only their known
+# clients: each other (replication), the operator (in mariadb-operator, which also calls
+# the replication agent on 5555), the exporter, the backup Job, the rotation job, and
+# WordPress (step 5.2); and the acceptance tests' client pod (tests/client-test.yaml)
+# when it is applied by hand. The kubelet's probes on the agent's probe port (5566) come
+# from the node, which Cilium admits by default. Out, the members reach each other and
+# the API server (the agent's Kubernetes authentication of the operator's calls).
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mariadb
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb
+      app.kubernetes.io/instance: mariadb
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+        - matchLabels:
+            app.kubernetes.io/name: exporter
+            app.kubernetes.io/instance: mariadb-metrics
+        - matchLabels:
+            app.kubernetes.io/name: mariadb-backup
+        - matchLabels:
+            app.kubernetes.io/name: secret-rotation
+        - matchLabels:
+            app.kubernetes.io/name: wordpress
+        - matchLabels:
+            app.kubernetes.io/name: mariadb-client-test
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mariadb-operator
+            app.kubernetes.io/name: mariadb-operator
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+            - port: "5555"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+---
+# mysqld_exporter, which the operator runs as the Deployment mariadb-metrics: Prometheus
+# scrapes it on 9104, and it queries the members.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mariadb-metrics
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: exporter
+      app.kubernetes.io/instance: mariadb-metrics
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9104"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+---
+# The backup Job (backup.yaml gives its pods the label app.kubernetes.io/name:
+# mariadb-backup): it dumps from the members and uploads to the backup bucket at the
+# path-style endpoint backup.yaml names (s3.us-east-1.amazonaws.com), which a pattern
+# such as *.s3.us-east-1.amazonaws.com would not match.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mariadb-backup
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb-backup
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: s3.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

@@ -1,0 +1,39 @@
+# The smoke page's network policy (step 6.3; ADR 1033): nginx answers only the public
+# Gateway's Envoy (the ingress entity) on 8080, behind the HTTPRoute smoke, and the
+# kubelet's probes, which come from the node and which Cilium admits by default. It
+# calls nothing; the DNS rule only makes its egress section non-empty, so that the
+# enforced policy denies everything else.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: smoke
+  namespace: smoke-test
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: smoke
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"

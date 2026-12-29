@@ -1,0 +1,108 @@
+# MariaDB Operator's network policies (step 6.3; ADR 1033). The controller talks to the
+# API server and to the MariaDB members in wordpress, on 3306 (SQL, for replication and
+# the users and grants) and on 5555, the replication agent's API (the operator's
+# default, api/v1alpha1/base_types.go); the webhook (port 9443 in the pod) answers the
+# API server, admitted from the kube-apiserver, host and remote-node entities until the
+# rollout's hubble observe shows which one the calls carry (spec 6.3); Prometheus
+# scrapes both on 8080 (the chart's ServiceMonitors).
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mariadb-operator
+  namespace: mariadb-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb-operator
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: wordpress
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+            - port: "5555"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mariadb-operator-webhook
+  namespace: mariadb-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb-operator-webhook
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "9443"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

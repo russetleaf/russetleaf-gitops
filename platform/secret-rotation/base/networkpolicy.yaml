@@ -1,0 +1,56 @@
+# The rotation job's network policy (step 6.3; ADR 1033): it reads and patches Secrets,
+# annotates ExternalSecrets and restarts WordPress through the API server, and changes
+# the passwords on MariaDB's primary (3306) and Valkey (6379)
+# (scripts/secret-rotation/rotate-secrets.sh). Nothing comes in.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: secret-rotation
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: secret-rotation
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: valkey
+            app.kubernetes.io/instance: valkey
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP

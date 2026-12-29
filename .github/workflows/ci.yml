@@ -57,5 +57,11 @@ jobs:
           -schema-location default
           -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           rendered
+      - name: Check the network policies
+        # Step 6.3's decision 1A: no Cilium cluster in CI, so beside the schemas above,
+        # tools/check_network_policies.py checks what a schema cannot: every pod outside
+        # the host network is under a policy, every policy selects a pod, toFQDNs rules
+        # are well formed and every DNS lookup goes through Cilium's DNS proxy.
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/check_network_policies.py --rendered rendered
       - name: Scan the manifests
         run: checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline

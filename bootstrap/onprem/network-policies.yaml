@@ -1,0 +1,28 @@
+# The network policies that belong to no other component (step 6.3): the cluster-wide
+# ones, kube-system's ordinary pods and the kubelet serving-certificate approver. After
+# Cilium, whose agents create the policies' CRDs, and before the other services, so a
+# component's sources exist before its own policies are enforced.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: network-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/network-policies/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

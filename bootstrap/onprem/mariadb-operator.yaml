@@ -25,6 +25,8 @@ spec:
     - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
       targetRevision: main
       ref: values
+      # MariaDB Operator's network policies (step 6.3).
+      path: platform/mariadb-operator/overlays/onprem
   destination:
     server: https://kubernetes.default.svc
     namespace: mariadb-operator

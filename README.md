@@ -7,16 +7,18 @@ The project's documentation, plans and architecture decisions are published at [
 ## Layout
 
 - `bootstrap/onprem/`: the root Application, the AppProjects and one Application per component ([its README](bootstrap/onprem/README.md)).
-- `platform/<component>/`: cluster services (Cilium, Argo CD, storage, cert-manager, trust-manager, the internal CA, External Secrets and its AWS store, the Gateway API CRDs, the gateway `ingress`, cloudflared, the `prometheus-operator` CRDs, monitoring, MariaDB Operator, the database `mariadb`, the cache `valkey` and the password rotation `secret-rotation`, and later logging and the rest), with `base/` for what both sites share and `overlays/onprem/` for `rl-onprem`; a chart's values are in `overlays/onprem/values.yaml`.
+- `platform/<component>/`: cluster services (Cilium, Argo CD, storage, cert-manager, trust-manager, the internal CA, External Secrets and its AWS store, the Gateway API CRDs, the gateway `ingress`, cloudflared, the `prometheus-operator` CRDs, monitoring, MariaDB Operator, the database `mariadb`, the cache `valkey`, the password rotation `secret-rotation`, and `network-policies`, the network policies that belong to no other component, and later logging and the rest), with `base/` for what both sites share and `overlays/onprem/` for `rl-onprem`; a chart's values are in `overlays/onprem/values.yaml`. Each component's Cilium network policies are in its `base/networkpolicy.yaml` (step 6.3).
 - `apps/<component>/`: the applications, laid out the same way.
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
 - `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/check_network_policies.py`: checks the rendered network policies for what their schemas cannot express: every pod outside the host network under a policy, every policy selecting a pod, well-formed `toFQDNs` rules, and a DNS rule on every lookup (step 6.3).
 
 To check a change locally, render it and run the same checks as CI:
 
 ```bash
 python3 tools/render_manifests.py --out rendered
 kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 1.36.8 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' rendered
+python3 tools/check_network_policies.py --rendered rendered
 checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
 ```
 

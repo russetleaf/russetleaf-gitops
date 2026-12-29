@@ -1,5 +1,6 @@
-# Valkey's own objects beside its chart (step 4.5): the generated ACL passwords and the
-# alerts (their promtool tests are in rules/tests/). A change to the labels below
+# Valkey's own objects beside its chart (step 4.5): the generated ACL passwords, the
+# network policy (step 6.3) and the alerts (their promtool tests are in rules/tests/).
+# A change to the labels below
 # regenerates the passwords (refreshPolicy OnChange): run the rotation job's Valkey part
 # straight after such a change (platform/secret-rotation/README.md).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -13,4 +14,5 @@ labels:
     includeSelectors: false
 resources:
   - externalsecret.yaml
+  - networkpolicy.yaml
   - rules/valkey.yaml

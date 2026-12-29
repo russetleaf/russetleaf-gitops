@@ -8,6 +8,8 @@ The root Application of the on-premises cluster `rl-onprem` syncs this folder ([
 
 Cilium syncs only by hand, since a broken networking change would stop Argo CD from syncing its revert; everything else syncs automatically. The Cilium and Argo CD values files are also what `envs/onprem` renders for a fresh bootstrap, so the two never differ.
 
+Each component's Cilium network policies come with its own Application, from `platform/<component>/base/networkpolicy.yaml`; a chart's Application adds `platform/<component>/overlays/onprem` as the `path` of its `values` source. The Application `network-policies` (wave -4) holds the cluster-wide policies and those of the pods that come from Talos or the Cilium chart: kube-system's ordinary pods and the kubelet serving-certificate approver, whose namespace the `platform` project lists for that reason (step 6.3).
+
 ## The monitoring secrets made by hand
 
 Alertmanager and Grafana read three Secrets in `monitoring` that are not in Git until External Secrets has its AWS store (step 4.2's AWS half; Grafana's until Dex, step 4.7). Create them before the `monitoring` Application's first sync, from the operator's terminal with the WireGuard tunnel up and the operator's kubeconfig, each value piped from Bitwarden so it never reaches a command line, a file or the screen. The Bitwarden items come from the Slack and monitoring setup guide (the bot token, Part 2; the heartbeat URL, Part 6) and the step 4.4 spec (Grafana's admin password, 24 characters as an account password).

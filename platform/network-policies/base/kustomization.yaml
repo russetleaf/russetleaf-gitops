@@ -1,0 +1,14 @@
+# The network policies that belong to no other component (step 6.3; ADR 1033): the
+# cluster-wide ones (named network-policies-<purpose>, naming standard, "Network
+# policies"), and the per-component policies of what Argo CD does not deploy from its
+# own folder here: kube-system's ordinary pods and the kubelet serving-certificate
+# approver. Every other component keeps its policies in its own base/networkpolicy.yaml.
+#
+# Still to come in step 6.3: the default-deny baseline network-policies-baseline
+# (decision 4A), the node-port deny network-policies-node-ports (decision 5A), and
+# network-policies-node-control-ports, taken over from Talos (decision 6A).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - gateway.yaml
+  - kube-system.yaml

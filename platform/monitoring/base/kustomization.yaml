@@ -1,7 +1,8 @@
 # platform/monitoring's own objects (step 4.4), beside the kube-prometheus-stack and
 # blackbox exporter charts in the same Application: the privileged namespace for host access, the
 # control-plane Prometheus agent, the ServiceMonitors of the platform's components, the alert rules (their promtool tests
-# are in rules/tests/), the blackbox probe, and Cilium's and Hubble's dashboards.
+# are in rules/tests/), the blackbox probe, Cilium's and Hubble's dashboards, and the
+# network policies of the components in monitoring (step 6.3).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -10,6 +11,7 @@ resources:
   - control-plane-agent.yaml
   - servicemonitors.yaml
   - probe.yaml
+  - networkpolicy.yaml
   - rules/platform.yaml
   - rules/cilium.yaml
   - rules/starter.yaml
