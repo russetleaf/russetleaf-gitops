@@ -4,9 +4,9 @@ parsedmarc reads the DMARC aggregate reports for russetleaf.dev and sends each r
 
 ## What is here
 
-- `base/deployment.yaml`: the ServiceAccount and the Deployment `parsedmarc`, one replica in watch mode, from the project's own image `ghcr.io/domainaware/parsedmarc` pinned by digest. An init container copies the Gmail token into a writable `emptyDir`, since mailsuite writes the refreshed token back; the probes pass once that file holds an access token.
+- `base/deployment.yaml`: the ServiceAccount and the Deployment `parsedmarc`, one replica in watch mode, from the project's own image `ghcr.io/domainaware/parsedmarc` pinned by digest. An init container copies the Gmail token into a writable `emptyDir`, since `mailsuite` (parsedmarc's mail library) writes the refreshed token back; the probes pass once that file holds an access token.
 - `base/parsedmarc.ini`: the configuration, a ConfigMap with a hash suffix, so a change restarts the pod. It reads the inbox of `russetleaf-dmarc-reports@russetleaf.dev` through the Gmail API, moves each processed message to the label `parsedmarc-processed` (never deleting it), uses the bundled IP and reverse DNS data with the cluster's DNS for lookups, and pushes to `http://logging-loki.logging.svc:3100` with the tenant `security` and the labels `job=parsedmarc`, `host=rl-onprem`, `report_type` and `domain`.
-- `base/externalsecret.yaml`: the Secret `parsedmarc-gmail-token` from `rl/onprem/dmarc/reports-mailbox-token` (the reports mailbox's refresh token and the OAuth client `rl-onprem-dmarc-reports`; decision 3 D), as the two files mailsuite reads.
+- `base/externalsecret.yaml`: the Secret `parsedmarc-gmail-token` from `rl/onprem/dmarc/reports-mailbox-token` (the reports mailbox's refresh token and the OAuth client `rl-onprem-dmarc-reports`; decision 3 D), as the two files `mailsuite` reads.
 - `base/networkpolicy.yaml`: nothing in; out only the cluster's DNS, `gmail.googleapis.com` and `oauth2.googleapis.com` on 443, and Loki on 3100.
 
 ## Before the first sync

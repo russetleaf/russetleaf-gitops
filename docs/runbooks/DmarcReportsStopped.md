@@ -28,7 +28,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n dmarc logs deployment/parsedmarc --tail=100
     ```
 
-    `1/1` `Running` with no errors means parsedmarc runs and the reports are missing upstream (step 3). `invalid_grant` in the log means the refresh token was revoked or expired, or the reports mailbox's password changed (step 2). `Please visit this URL` means the same: the refresh failed and mailsuite fell back to a browser flow.
+    `1/1` `Running` with no errors means parsedmarc runs and the reports are missing upstream (step 3). `invalid_grant` in the log means the refresh token was revoked or expired, or the reports mailbox's password changed (step 2). `Please visit this URL` means the same: the refresh failed and `mailsuite` fell back to a browser flow.
 2. **The token's Secret:** `kubectl -n dmarc get externalsecret parsedmarc-gmail-token`: `SecretSynced` and `True`.
 3. **The mail:** signed in to Gmail as `russetleaf-dmarc-reports@russetleaf.dev` in a private window (the reports mailbox's password and a security key), check that reports arrive in the inbox or under the label `parsedmarc-processed` within the last three days. None: check the `_dmarc` TXT record (`dig +short TXT _dmarc.russetleaf.dev`, which shows `rua=mailto:` with the `dmarc-reports` group), and that the reports mailbox is still a member of `dmarc-reports` (Admin console, **Menu → Directory → Groups** → `dmarc-reports` → **Members**).
 4. **Loki:** `kubectl -n logging get pods`: `logging-loki-0` `2/2` `Running`.
