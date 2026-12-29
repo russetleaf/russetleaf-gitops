@@ -50,7 +50,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Likely causes
 
 - **The address is not on the allow-list,** or the overlay's `oidc.allowedEmails` or `oidc.hostedDomain` has a typing error.
-- **The administrator was not linked:** the plugin links an existing account only when its address equals the Google account's verified address; the first-run Job installs `rl-admin` with the address in `install.adminEmail` (a Google group), so the first Google sign-in creates a new account with the default role instead.
+- **The administrator was not linked:** the plugin links an existing account only when its address equals the Google Account's verified address; the first-run Job installs `rl-admin` with the address in `install.adminEmail` (a Google group), so the first Google sign-in creates a new account with the default role instead.
 - **Google is down,** or the OAuth client `rl-onprem-wordpress` was deleted, disabled or its secret changed without the Secrets Manager secret `rl/onprem/wordpress/oidc-client` being updated (see [`wordpress-oidc-client-rotation.md`](wordpress-oidc-client-rotation.md)).
 - **The network policy** lacks one of Google's hostnames, so the token or key request from the pod times out.
 - **Cloudflare Access** refuses the account (its policy), before WordPress is reached.
@@ -59,10 +59,20 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 Every fix below is a **command** run as a one-off Job like Check 5, with only the `command` changed, unless it says otherwise; each is recorded in the incident thread. None turns password logins on.
 
-- **Link the administrator to the admin's Google address** (risk low, reversible: set the old address back). When Check 5 shows a `subscriber` account with the admin's Google address, delete it first, since it holds the link to the Google identity (it has no posts): command `["wp", "user", "delete", "<subscriber ID>", "--yes"]`. Then set the administrator's address to the Google account's: `["wp", "user", "update", "<administrator ID>", "--user_email=<name>@russetleaf.dev"]`. The next sign-in links the account by its verified address. Check with Check 5 again, then sign in.
+- **Link the administrator to the admin's Google address** (risk low, reversible: set the old address back). When Check 5 shows a `subscriber` account with the admin's Google address, delete it first, since it holds the link to the Google identity (it has no posts): command `["wp", "user", "delete", "<subscriber ID>", "--yes"]`. Then set the administrator's address to the Google Account's: `["wp", "user", "update", "<administrator ID>", "--user_email=<name>@russetleaf.dev"]`. The next sign-in links the account by its verified address. Check with Check 5 again, then sign in.
 - **Correct the allow-list** (risk low, reversible, **Git change**): fix `oidc.allowedEmails` or `oidc.hostedDomain` in the site's values in this repository; Argo CD rolls the pods.
 - **Correct the network policy or the client secret** (risk low, reversible): a Git change to the chart's values for the policy; for the client, [`wordpress-oidc-client-rotation.md`](wordpress-oidc-client-rotation.md).
 - **An urgent change while Google is down** (risk medium): make it with `wp-cli` in a one-off Job, such as `["wp", "post", "update", "<ID>", "--post_status=draft"]` to take a post down, or `["wp", "option", "update", "<option>", "<value>"]`. A script that needs the REST API gets an application password with `wp user application-password create <user ID> <name> --porcelain`, run with `kubectl -n wordpress exec deploy/wordpress -c wordpress --` and never in a Job, since a Job's log reaches Loki and the command prints the password; save it in Bitwarden at once and revoke it with `wp user application-password delete <user ID> <uuid>` when the outage ends.
+
+## Before step 5.8: the interim password
+
+Until Google sign-in is built (step 5.8), the first-run Job installs `rl-admin` with a generated password that nobody is shown ([step 5.2 spec](https://docs.russetleaf.dev/specs/phase-1/5.2-wordpress-deployment/), "First run"). To sign in, the operator sets a temporary password in an interactive session, never on the command line and never in a Job, whose log reaches Loki:
+
+```bash
+kubectl -n wordpress exec -it deploy/wordpress -c wordpress -- wp user update rl-admin --prompt=user_pass
+```
+
+WP-CLI prompts for `user_pass`: enter an **Account password** generated as the account sign-in guide's table of generated passwords and passphrases sets (`https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#generated-passwords-and-passphrases`). Expected: `Success: Updated user <ID>.`, the administrator's ID. The password is used for that one sign-in and is not saved in Bitwarden, so there is no item to check. Afterwards, replace it with a random one nobody keeps by running the same command and entering a newly generated password that is not recorded. Step 5.8 removes this procedure once password logins for people are turned off.
 
 ## Escalation
 
