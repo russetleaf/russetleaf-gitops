@@ -1,5 +1,5 @@
 # WordPress's own objects on rl-use1 beside its chart in the Application wordpress
-# (Phase 3 step 3.1): the two ALB Ingresses, the Secrets the chart and the controller
+# (Phase 3 step 3.1): the three ALB Ingresses, the Secrets the chart and the controller
 # read, the HorizontalPodAutoscaler and the network policy. The chart
 # (russetleaf-wordpress, pinned by digest in bootstrap/aws/wordpress.yaml) makes the
 # rest, with values.yaml; apps/db-setup adds the PreSync Job. The labels are
@@ -16,6 +16,7 @@ labels:
 resources:
   - externalsecrets.yaml
   - hpa.yaml
+  - ingress-admin-ajax.yaml
   - ingress-admin.yaml
   - ingress-public.yaml
   - networkpolicy.yaml

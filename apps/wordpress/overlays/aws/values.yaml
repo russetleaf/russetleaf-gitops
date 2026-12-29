@@ -26,8 +26,9 @@ image:
   digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
 
 site:
-  # WP_HOME and WP_SITEURL. Visitors reach the site through CloudFront; the ALB answers
-  # CloudFront on origin.aws.russetleaf.dev (the Ingresses in this folder).
+  # WP_HOME and WP_SITEURL. Visitors reach the site through CloudFront, which connects
+  # to the ALB at origin.aws.russetleaf.dev and passes the viewer's Host,
+  # aws.russetleaf.dev, on which the Ingresses in this folder match.
   url: https://aws.russetleaf.dev
   environmentType: production
   title: RussetLeaf

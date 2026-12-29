@@ -1,0 +1,58 @@
+# The admin-ajax Ingress of aws.russetleaf.dev (Phase 3 step 3.1, spec approach 7): a
+# rule for /wp-admin/admin-ajax.php alone, with no authenticate action, ahead of the
+# admin Ingress's /wp-admin rule that signs the visitor in with Google at the ALB.
+#
+# - Why: "All WordPress AJAX requests must be sent to wp-admin/admin-ajax.php", and "For
+#   a page from the public area, you will need to establish the correct URL yourself"
+#   (https://developer.wordpress.org/plugins/javascript/ajax/), so front-end requests
+#   from visitors who never sign in reach this address, and the ALB's sign-in in front of
+#   it would break them. WordPress's own sign-in still guards what each AJAX action
+#   allows.
+# - Order: the controller evaluates the group's Ingresses by group.order, "The smaller
+#   the order, the rule will be evaluated first"
+#   (https://kubernetes-sigs.github.io/aws-load-balancer-controller/latest/guide/ingress/annotations/),
+#   and the listener "evaluates the request against each rule in priority order, starting
+#   with the lowest numbered rule"
+#   (https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-rules.html):
+#   order 5 here, before the admin Ingress (10) and the public Ingress (20). The auth
+#   annotations apply per Ingress ("most annotations defined on an Ingress only apply to
+#   the paths defined by that Ingress"), so this rule needs an Ingress of its own.
+# - Match: pathType Exact gives a path-pattern condition on /wp-admin/admin-ajax.php,
+#   which "is applied only to the path of the URL, not to its query parameters" and "is
+#   case-sensitive"
+#   (https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html),
+#   so /wp-admin/admin-ajax.php?action=... matches and no other /wp-admin path does.
+# - The same X-Origin-Verify condition as the other two rules (PENDING value, as there),
+#   and the same backend protocol and health check (decision 3's recommendation A,
+#   PENDING).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wordpress-admin-ajax
+  annotations:
+    alb.ingress.kubernetes.io/group.name: rl-aws-wordpress
+    alb.ingress.kubernetes.io/group.order: "5"
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/backend-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/conditions.wordpress: >-
+      [{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["PENDING-origin-verify-value"]}}]
+spec:
+  ingressClassName: alb
+  tls:
+    - hosts:
+        - aws.russetleaf.dev
+  rules:
+    - host: aws.russetleaf.dev
+      http:
+        paths:
+          - path: /wp-admin/admin-ajax.php
+            pathType: Exact
+            backend:
+              service:
+                name: wordpress
+                port:
+                  name: https

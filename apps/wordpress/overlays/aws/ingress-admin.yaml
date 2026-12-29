@@ -9,7 +9,12 @@
 # - The client is aws.russetleaf.dev's own Google OAuth client (step 1.7,
 #   rl/aws/wordpress/google-oauth-client), its ID and secret synced by External Secrets
 #   into the Secret wordpress-alb-oidc (externalsecrets.yaml), with the keys clientID and
-#   clientSecret the controller reads.
+#   clientSecret the controller reads. The only redirect URL registered in the client is
+#   https://aws.russetleaf.dev/oauth2/idpresponse: the ALB sees the viewer's Host,
+#   aws.russetleaf.dev, which CloudFront forwards (ingress-public.yaml).
+# - /wp-admin/admin-ajax.php is not signed in here: the admin-ajax Ingress
+#   (ingress-admin-ajax.yaml, order 5) matches it first and forwards it, since WordPress
+#   sends every AJAX request, visitors' included, to that address.
 # - The same X-Origin-Verify condition as the public rule, so the admin paths are not a
 #   way round it (PENDING value, as there).
 # - Session timeout: 4 hours (14400 seconds), decision 4 of the step 3.1 spec's
@@ -42,9 +47,9 @@ spec:
   ingressClassName: alb
   tls:
     - hosts:
-        - origin.aws.russetleaf.dev
+        - aws.russetleaf.dev
   rules:
-    - host: origin.aws.russetleaf.dev
+    - host: aws.russetleaf.dev
       http:
         paths:
           - path: /wp-login.php

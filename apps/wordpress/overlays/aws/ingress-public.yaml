@@ -5,13 +5,20 @@
 # whole load balancer are set here only; the controller fails the whole group if two
 # Ingresses in it set an exclusive annotation to different values.
 #
-# - Host origin.aws.russetleaf.dev, CloudFront's origin: the edge's default behavior
-#   forwards every viewer header except Host, so the ALB sees the origin's name.
-# - HTTPS on 443 only: CloudFront connects to the origin with HTTPS only, so no HTTP
-#   listener exists (Security Hub ELB.1 does not apply). The certificate is found by the
-#   controller's certificate discovery from the tls host below (step 1.2's ACM
-#   certificate for origin.aws.russetleaf.dev), so no ARN, which carries the account ID,
-#   is written here.
+# - Host aws.russetleaf.dev: CloudFront connects to its origin, origin.aws.russetleaf.dev,
+#   and its default behavior must forward every viewer header including Host, every
+#   cookie and every query string (AWS's "Prepare to use Amazon CloudFront" for the ALB's
+#   sign-in; the step 1.2 spec's task), so the ALB sees the viewer's name and builds the
+#   sign-in's redirect on it. The origin record origin.aws.russetleaf.dev comes from
+#   ExternalDNS's hostname annotation below, the only source of names it reads here
+#   (annotation-only), so it never writes a record for aws.russetleaf.dev, CloudFront's.
+# - HTTPS on 443 only, end to end: CloudFront connects to the origin with HTTPS only on
+#   443, so no HTTP listener exists (Security Hub ELB.1 does not apply). The certificate
+#   is found by the controller's certificate discovery from the tls host below (step
+#   1.2's ACM certificate for aws.russetleaf.dev, in us-east-1 with the ALB), so no ARN,
+#   which carries the account ID, is written here; CloudFront accepts it, since the
+#   origin's certificate "must include a domain name that matches either the Origin
+#   Domain ... or the Host header of the origin request".
 # - TLS policy ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09, one of ELB.17's recommended
 #   policies, TLS 1.2 and 1.3 only.
 # - The web ACL rl-aws-alb (step 1.7) by name, which needs wafv2:ListWebACLs in the
@@ -47,8 +54,11 @@ kind: Ingress
 metadata:
   name: wordpress-public
   annotations:
+    external-dns.kubernetes.io/hostname: origin.aws.russetleaf.dev
+    external-dns.kubernetes.io/ingress-hostname-source: annotation-only
     alb.ingress.kubernetes.io/group.name: rl-aws-wordpress
-    # After the admin Ingress (order 10), so its paths are matched first.
+    # After the admin-ajax (order 5) and admin (order 10) Ingresses, so their paths are
+    # matched first.
     alb.ingress.kubernetes.io/group.order: "20"
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/ip-address-type: ipv4
@@ -77,9 +87,9 @@ spec:
         name: use-annotation
   tls:
     - hosts:
-        - origin.aws.russetleaf.dev
+        - aws.russetleaf.dev
   rules:
-    - host: origin.aws.russetleaf.dev
+    - host: aws.russetleaf.dev
       http:
         paths:
           - path: /
