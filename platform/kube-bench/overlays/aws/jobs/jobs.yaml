@@ -1,0 +1,250 @@
+# kube-bench's Jobs on rl-use1 (Phase 3 step 2.5; ADR 3001): the CIS Amazon EKS
+# Benchmark on one node of each node pool, applied by hand in step 2.5 and by demo-up
+# from step 5.1 (kubectl apply -k platform/kube-bench/overlays/aws/jobs), never synced
+# by Argo CD, since the cluster lives only for a demo.
+#
+# - --benchmark eks-1.8.0, the newest EKS benchmark in kube-bench v0.17.0's cfg/ and
+#   version_mapping (its platforms page still lists eks-1.0.1 to eks-1.5.0); the
+#   verifier confirms it covers the cluster's Kubernetes 1.37 (step 2.5 spec, tasks).
+# - --targets node,controlplane,managedservices: the worker node checks, and the
+#   control plane and managed services sections, which are manual on EKS and read
+#   nothing. The policies target is left out: its automated checks list RBAC objects
+#   and Secrets' metadata through the API, which needs a service account with
+#   cluster-wide read access, the same question as step 2.5's decision 1 (the
+#   Kubescape scan's identity), pending the operator. These Jobs have no token.
+# - The host paths of kube-bench's own job-eks.yaml, read-only: /var/lib/kubelet,
+#   /etc/systemd and /etc/kubernetes. Bottlerocket keeps the kubelet's files under
+#   /etc/kubernetes; step 1.4's spike shows whether its SELinux policy lets an
+#   unprivileged container read them (step 2.5 decision 2 if not).
+# - Two containers: kube-bench prints JSON (--json) to its log, which Alloy sends to
+#   Loki for the Compliance dashboard; kube-bench-text prints the same run as text,
+#   which demo-up keeps as a workflow artifact.
+# - The image by tag and digest in kustomization.yaml, from Docker Hub as on premises.
+# - Hardening beyond kube-bench's job-eks.yaml, as on premises: no service account
+#   token, no privilege escalation, every capability dropped, a read-only root file
+#   system and the RuntimeDefault seccomp profile; a memory limit and no CPU limit
+#   (ADR 1026). Never retried; deleted ten minutes after it finishes, its result kept
+#   in Loki.
+# kube-bench-sys: the managed node group rl-use1-sys.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kube-bench-sys
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kube-bench
+        app.kubernetes.io/instance: kube-bench-sys
+    spec:
+      nodeSelector:
+        eks.amazonaws.com/nodegroup: rl-use1-sys
+      hostPID: true
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+            - name: kube-bench
+              image: docker.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - node,controlplane,managedservices
+                - --benchmark
+                - eks-1.8.0
+                - --json
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: var-lib-kubelet
+                  mountPath: /var/lib/kubelet
+                  readOnly: true
+                - name: etc-systemd
+                  mountPath: /etc/systemd
+                  readOnly: true
+                - name: etc-kubernetes
+                  mountPath: /etc/kubernetes
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+            - name: kube-bench-text
+              image: docker.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - node,controlplane,managedservices
+                - --benchmark
+                - eks-1.8.0
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: var-lib-kubelet
+                  mountPath: /var/lib/kubelet
+                  readOnly: true
+                - name: etc-systemd
+                  mountPath: /etc/systemd
+                  readOnly: true
+                - name: etc-kubernetes
+                  mountPath: /etc/kubernetes
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+      volumes:
+        - name: var-lib-kubelet
+          hostPath:
+            path: /var/lib/kubelet
+        - name: etc-systemd
+          hostPath:
+            path: /etc/systemd
+        - name: etc-kubernetes
+          hostPath:
+            path: /etc/kubernetes
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+# kube-bench-general: Karpenter's NodePool general; a node still carrying Cilium's startup taint is not chosen.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kube-bench-general
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kube-bench
+        app.kubernetes.io/instance: kube-bench-general
+    spec:
+      nodeSelector:
+        karpenter.sh/nodepool: general
+      hostPID: true
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+            - name: kube-bench
+              image: docker.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - node,controlplane,managedservices
+                - --benchmark
+                - eks-1.8.0
+                - --json
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: var-lib-kubelet
+                  mountPath: /var/lib/kubelet
+                  readOnly: true
+                - name: etc-systemd
+                  mountPath: /etc/systemd
+                  readOnly: true
+                - name: etc-kubernetes
+                  mountPath: /etc/kubernetes
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+            - name: kube-bench-text
+              image: docker.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - node,controlplane,managedservices
+                - --benchmark
+                - eks-1.8.0
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: var-lib-kubelet
+                  mountPath: /var/lib/kubelet
+                  readOnly: true
+                - name: etc-systemd
+                  mountPath: /etc/systemd
+                  readOnly: true
+                - name: etc-kubernetes
+                  mountPath: /etc/kubernetes
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+      volumes:
+        - name: var-lib-kubelet
+          hostPath:
+            path: /var/lib/kubelet
+        - name: etc-systemd
+          hostPath:
+            path: /etc/systemd
+        - name: etc-kubernetes
+          hostPath:
+            path: /etc/kubernetes
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

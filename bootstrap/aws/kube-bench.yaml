@@ -1,0 +1,28 @@
+# kube-bench on rl-use1 (Phase 3 step 2.5; ADR 3001): the privileged namespace kube-bench
+# and its Kyverno exception, which Argo CD keeps; the Jobs themselves are applied by hand
+# and by demo-up (platform/kube-bench/overlays/aws/jobs), never synced. The root
+# Application and the AppProjects of bootstrap/aws/, and the final sync waves, come from
+# Phase 3 step 2.1; until then this file is rendered and checked by CI only. Wave 0,
+# after Kyverno (step 2.4), whose PolicyException kind the exception needs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-bench
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/kube-bench/overlays/aws
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-bench
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
