@@ -1,0 +1,102 @@
+# The site's service level objectives (step 8.1, design "SLOs and error budgets that
+# drive decisions", ADR 1021): availability and latency over a 28-day window, measured
+# at the gateway inside the cluster, so an outage of the internet connection does not
+# burn the budget. Sloth generates platform/sloth/base/rules/site.yaml from this file:
+#
+#   sloth generate --default-slo-period=28d -i platform/sloth/specs -o <folder>
+#
+# and CI fails when the committed rules differ from a fresh generation, so this file is
+# changed and the rules regenerated in the same pull request; the generated file is never
+# edited by hand. tools/error_budget.py reads the same queries for the error-budget check.
+#
+# The SLIs read the per-upstream counters of Cilium's Envoy (the ServiceMonitor
+# cilium-envoy) for the WordPress Service. The metric names and the cluster name
+# (envoy_cluster_name="wordpress:wordpress:80", Cilium's <namespace>:<service>:<port>)
+# are confirmed on the cluster once step 5.2 has deployed WordPress, before the
+# Application that syncs these rules is added (the spec's "For the build").
+apiVersion: sloth.slok.dev/v1
+kind: PrometheusServiceLevel
+metadata:
+  name: site
+  namespace: monitoring
+spec:
+  service: site
+  labels:
+    site: dev
+  slos:
+    # Non-5xx responses at the gateway for the WordPress Service, 99.5%. The 503 that
+    # Envoy returns itself when the Service has no ready endpoint is counted as an error.
+    - name: availability
+      objective: 99.5
+      description: Requests to russetleaf.dev answered without a 5xx error at the gateway.
+      sli:
+        events:
+          errorQuery: sum(rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}[{{.window}}]))
+          totalQuery: sum(rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80"}[{{.window}}]))
+      alerting:
+        name: SiteAvailabilityBudgetBurn
+        annotations:
+          summary: The site's availability is burning its 28-day error budget too fast
+          description: Non-5xx responses for WordPress at the gateway are failing fast enough to spend the 99.5% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+          runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetBurn.md
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning
+      plugins:
+        chain:
+          # After Sloth's default plugins (priority 0), which write the metadata rules
+          # the alert reads: "This plugin should run after metadata rules generation
+          # plugins" (the plugin's page).
+          - id: sloth.dev/contrib/error_budget_exhausted_alert/v1
+            priority: 100
+            config:
+              alert_name: SiteAvailabilityBudgetExhausted
+              alert_labels:
+                severity: notice
+                team: deploys
+              annotations:
+                summary: The site's availability budget looks exhausted; the error-budget check on the production pull request decides
+                runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetExhausted.md
+    # Requests served under 1 second, 95%: errors are the requests above 1,000 ms, a
+    # boundary of Envoy's default histogram buckets. Envoy's per-cluster histogram has
+    # no path, so every request WordPress serves counts (the spec's decision 4,
+    # pending the operator; its recommendation A is what is written here).
+    - name: latency
+      objective: 95
+      description: Requests to russetleaf.dev served by WordPress in under 1 second.
+      sli:
+        events:
+          errorQuery: |
+            (
+              sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}[{{.window}}]))
+              -
+              sum(rate(envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}[{{.window}}]))
+            )
+          totalQuery: sum(rate(envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}[{{.window}}]))
+      alerting:
+        name: SiteLatencyBudgetBurn
+        annotations:
+          summary: The site's latency is burning its 28-day error budget too fast
+          description: Requests over 1 second are spending the 95% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+          runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteLatencyBudgetBurn.md
+        pageAlert:
+          labels:
+            severity: critical
+        ticketAlert:
+          labels:
+            severity: warning
+      plugins:
+        chain:
+          - id: sloth.dev/contrib/error_budget_exhausted_alert/v1
+            priority: 100
+            config:
+              alert_name: SiteLatencyBudgetExhausted
+              alert_labels:
+                severity: notice
+                team: deploys
+              annotations:
+                summary: The site's latency budget looks exhausted; the error-budget check on the production pull request decides
+                runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteLatencyBudgetExhausted.md

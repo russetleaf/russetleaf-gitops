@@ -17,6 +17,10 @@ kubeconform = "0.8.0"
 # promtool, for the alert rules' unit tests (step 4.4), at the Prometheus version
 # kube-prometheus-stack runs
 "aqua:prometheus/prometheus" = "3.17.0"
+# Sloth, which generates the SLOs' recording rules and burn-rate alerts from
+# platform/sloth/specs (step 8.1); CI validates the specs and fails when the committed
+# rules differ from a fresh generation
+"aqua:slok/sloth" = "0.16.0"
 # The rotation job's image (step 4.5, .github/workflows/secret-rotation-image.yml):
 # Dockerfile linting, image scanning, signing and the SBOM
 "aqua:hadolint/hadolint" = "2.17.0"

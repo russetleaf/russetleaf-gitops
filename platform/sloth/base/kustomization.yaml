@@ -1,0 +1,7 @@
+# The SLOs' rules (step 8.1): the recording rules, burn-rate alerts and exhausted-budget
+# alerts that Sloth generates from platform/sloth/specs (never edited by hand; CI
+# regenerates them and fails on a difference). Their promtool tests are in rules/tests/.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rules/site.yaml
