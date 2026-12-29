@@ -1,0 +1,2 @@
+# One audit event in the last 15 minutes: the alert stays silent.
+{"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"sample","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/wordpress/pods/","verb":"get","user":{"username":"oidc:operator","groups":["system:authenticated"]},"objectRef":{"resource":"pods","namespace":"wordpress","apiVersion":"v1"},"responseStatus":{"metadata":{},"code":200},"requestReceivedTimestamp":"2026-12-29T12:00:00.000000Z"}

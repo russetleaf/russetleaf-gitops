@@ -1,0 +1,31 @@
+title: KubeExecIntoProdPod
+id: b2027a6b-4246-47fd-a8bd-06ec37bc993c
+status: stable
+description: An interactive session into a production or platform pod; outside a recorded test or break-glass, treat it as a possible intrusion.
+summary: "{{ $labels.user }} ran exec or attach in a pod in {{ $labels.namespace }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeExecIntoProdPod.md
+tags:
+  - attack.execution
+  - attack.t1609
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    objectRef.subresource:
+      - exec
+      - attach
+  filter_stage:
+    stage: RequestReceived
+  filter_staging:
+    objectRef.namespace|endswith: -staging
+  condition: selection and not 1 of filter_*
+fields:
+  - objectRef.namespace
+  - user.username
+falsepositives:
+  - A recorded test or a break-glass session
+level: medium

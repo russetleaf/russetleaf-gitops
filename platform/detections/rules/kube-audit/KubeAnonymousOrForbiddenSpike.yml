@@ -1,0 +1,51 @@
+title: KubeAnonymousOrForbiddenSpike
+id: 374bd0f6-d134-4c05-85e7-321a6af02bad
+status: stable
+description: A burst of anonymous, unauthenticated or forbidden requests to the API server, other than the kubelets' health checks; a probe, or a component with a broken credential.
+summary: "Over 20 anonymous or refused requests in 5 minutes ({{ $labels.user }})"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAnonymousOrForbiddenSpike.md
+tags:
+  - attack.discovery
+  - attack.t1613
+correlation:
+  type: event_count
+  rules:
+    - kube_anonymous_or_forbidden_request
+  group-by:
+    - user.username
+  timespan: 5m
+  condition:
+    gt: 20
+falsepositives:
+  - A component whose credential has expired
+level: medium
+---
+title: Anonymous or forbidden API server request
+name: kube_anonymous_or_forbidden_request
+id: f194e94b-ae38-49d6-a18c-8ab6ad33f678
+status: stable
+description: One anonymous, unauthenticated or forbidden request, counted by KubeAnonymousOrForbiddenSpike.
+author: RussetLeaf
+date: 2026-12-29
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  anonymous:
+    user.username: system:anonymous
+  refused:
+    responseStatus.code:
+      - 401
+      - 403
+  filter_stage:
+    stage: RequestReceived
+  filter_health:
+    requestURI|startswith:
+      - /livez
+      - /readyz
+      - /healthz
+  condition: (anonymous or refused) and not 1 of filter_*
+level: low

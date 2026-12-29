@@ -40,6 +40,18 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The Loki image the detections CI job tests the rules against (step 7.15), the same as rl-onprem's; it joins the loki group, so it moves with the chart and the values' image.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/"
+      ],
+      "matchStrings": [
+        "docker\\.io/grafana/loki:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "docker.io/grafana/loki"
     }
   ],
   "packageRules": [

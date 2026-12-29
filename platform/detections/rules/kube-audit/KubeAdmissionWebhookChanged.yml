@@ -1,0 +1,43 @@
+title: KubeAdmissionWebhookChanged
+id: b8f72cf0-eec4-4067-9d38-1aa8bf6383bc
+status: stable
+description: An admission webhook can see or change every object it matches; only Argo CD and the components that inject their own CA bundles change them.
+summary: "{{ $labels.user }} changed the {{ $labels.resource }} {{ $labels.name }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAdmissionWebhookChanged.md
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1546
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    objectRef.resource:
+      - validatingwebhookconfigurations
+      - mutatingwebhookconfigurations
+    verb:
+      - create
+      - update
+      - patch
+      - delete
+      - deletecollection
+  filter_stage:
+    stage: RequestReceived
+  filter_expected:
+    user.username:
+      - system:serviceaccount:argocd:argocd-application-controller
+      - system:serviceaccount:cert-manager:cert-manager-cainjector
+      - system:serviceaccount:external-secrets:external-secrets-cert-controller
+      - system:serviceaccount:monitoring:monitoring-kube-prometheus-admission
+  condition: selection and not 1 of filter_*
+fields:
+  - objectRef.resource
+  - objectRef.name
+  - user.username
+falsepositives:
+  - A new component that injects its own CA bundle, not yet on the expected list
+level: medium

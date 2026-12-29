@@ -177,7 +177,7 @@ def build(root):
         raise DetectionError(f'alert names used twice: {", ".join(twice)}')
     rules.sort(key=lambda r: r['alert'])
     body = {'groups': [{'name': GROUP, 'interval': '1m', 'rules': rules}]}
-    return HEADER + yaml.dump(body, Dumper=_Dumper, sort_keys=False, width=1000)
+    return HEADER + yaml.dump(body, Dumper=_Dumper, sort_keys=False, width=100_000)
 
 
 def main(argv):

@@ -1,0 +1,24 @@
+# The security detections (step 7.15; ADR 1058): Sigma rules in rules/<source>/, the
+# hand-written LogQL rules in logql/, the pipeline that maps them to this cluster's Loki
+# streams in pipelines/, and each rule's samples in tests/<Alert>/. tools/build_detections.py
+# converts them into generated/security-detections.yaml, and CI (the detections job)
+# fails if the committed file differs, then runs every rule's samples against a Loki in a
+# container. This kustomization wraps the generated file in a ConfigMap labeled
+# loki_rule, which Loki's chart sidecar writes under /rules/security/ (the annotation
+# loki_rule_folder), so the ruler evaluates the alerts on the tenant security. It is a
+# resource of platform/logging/base, in the logging Application.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: logging
+generatorOptions:
+  # A fixed name: the sidecar follows the label, and Argo CD replaces the ConfigMap in
+  # place rather than leaving the old one until it prunes.
+  disableNameSuffixHash: true
+  labels:
+    loki_rule: "1"
+  annotations:
+    loki_rule_folder: security
+configMapGenerator:
+  - name: logging-loki-rules-security-detections
+    files:
+      - generated/security-detections.yaml

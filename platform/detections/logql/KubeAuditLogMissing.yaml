@@ -1,0 +1,15 @@
+# Hand-written: Sigma has no rule for the absence of events (absent_over_time), so this
+# stays LogQL (ADR 1058). tools/build_detections.py drops `tags`, which
+# tools/attack_map.py reads.
+alert: KubeAuditLogMissing
+expr: absent_over_time({job="kube-audit"}[15m])
+tags:
+  - attack.defense-evasion
+  - attack.t1562
+labels:
+  severity: warning
+  team: security
+annotations:
+  summary: No Kubernetes audit events have reached Loki for 15 minutes
+  description: Alloy, Loki or the API server's audit log is broken, so the other audit alerts cannot fire.
+  runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAuditLogMissing.md
