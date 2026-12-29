@@ -54,10 +54,24 @@ class Command(unittest.TestCase):
         self.assertTrue(identity.endswith(r'mirror-images\.yml@refs/heads/main$'))
         self.assertEqual(env, {})
 
+    def test_mirrored_copy_checks_its_spdx_attestation(self):
+        cmd, env = vu.attestation_command('ghcr.io/russetleaf/redis:8.6.4-alpine@sha256:aa')
+        self.assertEqual(cmd[:4], ['cosign', 'verify-attestation', '--type', 'spdxjson'])
+        self.assertEqual(cmd[cmd.index('--certificate-github-workflow-repository') + 1],
+                         'russetleaf/russetleaf-gitops')
+        self.assertTrue(cmd[cmd.index('--certificate-identity-regexp') + 1]
+                        .endswith(r'mirror-images\.yml@refs/heads/main$'))
+        self.assertEqual(env, {})
+
+    def test_publisher_image_has_no_attestation_check(self):
+        self.assertIsNone(vu.attestation_command('quay.io/cilium/cilium:v1.20.5'))
+
     def test_every_unsigned_image_has_a_copy_in_the_mirror_list(self):
         listed = Path(__file__).resolve().parents[2].joinpath('.github', 'mirror-images.txt').read_text()
         for upstream, (_, copy) in vu.UNSIGNED.items():
-            self.assertRegex(listed, rf'(?m)^{re.escape(upstream)}:\S+@sha256:[0-9a-f]{{64}} {re.escape(copy)}$')
+            # Active, or paused with the list's "# pending: " prefix.
+            self.assertRegex(listed, rf'(?m)^(?:# pending: )?{re.escape(upstream)}:\S+@sha256:[0-9a-f]{{64}} '
+                                     rf'{re.escape(copy)}$')
 
 
 class Main(unittest.TestCase):
@@ -89,6 +103,23 @@ class Main(unittest.TestCase):
             verified = mock.Mock(returncode=0, stderr='')
             with mock.patch.object(vu.subprocess, 'run', return_value=verified):
                 self.assertEqual(vu.main(['--rendered', tmp]), 0)
+
+    def test_copy_fails_when_its_attestation_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.rendered(tmp, 'ghcr.io/russetleaf/certgen:v0.4.14@sha256:aa')
+            signed = mock.Mock(returncode=0, stderr='')
+            unattested = mock.Mock(returncode=1, stderr='Error: none of the attestations matched\n')
+            with mock.patch.object(vu.subprocess, 'run', side_effect=[signed, unattested]) as run:
+                self.assertEqual(vu.main(['--rendered', tmp]), 1)
+            self.assertEqual([c.args[0][1] for c in run.call_args_list], ['verify', 'verify-attestation'])
+
+    def test_copy_passes_with_signature_and_attestation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.rendered(tmp, 'ghcr.io/russetleaf/certgen:v0.4.14@sha256:aa')
+            verified = mock.Mock(returncode=0, stderr='')
+            with mock.patch.object(vu.subprocess, 'run', return_value=verified) as run:
+                self.assertEqual(vu.main(['--rendered', tmp]), 0)
+            self.assertEqual(run.call_count, 2)
 
 
 if __name__ == '__main__':

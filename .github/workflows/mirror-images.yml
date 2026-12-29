@@ -8,19 +8,28 @@ name: mirror-images
 # is authentic: a fixed digest, availability and one identity to check at admission (the
 # CNCF supply-chain paper's compensating mechanism, as decision 2A records).
 #
-# Three jobs, so that the signing credentials never meet the repository's files or an
-# image's contents:
-#   - check (pull requests, read-only token): the list's format, and that each source
-#     digest exists in its registry;
-#   - copy (main only; contents: read, packages: write): the same checks, a Syft SPDX
-#     SBOM of each source written before the job signs in to GHCR, then a
-#     registry-to-registry copy of each image by digest and a check that the copy has
-#     the source's digest; the digests are the job's output and the SBOMs its artifact;
+# While the list has no active entry (every entry is paused until the operator answers
+# the licence question; see the list's header), only the list job runs, and nothing is
+# published.
+#
+# Four jobs, so that the token that can write packages never parses an image's contents,
+# and the signing credentials never meet the repository's code or an image's contents
+# (the pattern of secret-rotation-image.yml):
+#   - list (every run, read-only token): the list's format, each copy's name on the
+#     MIRRORED allow-list below, and that each source digest exists in its registry; its
+#     output is the number of active entries, and the other jobs run only when it is not 0;
+#   - sbom (main only, read-only token): a Syft SPDX SBOM of each source, uploaded as an
+#     artifact, with each file's SHA-256 as the job's output. Syft parses the untrusted
+#     images here, with no credential that can write anything;
+#   - copy (main only; contents: read, packages: write): a registry-to-registry copy of
+#     each image by digest with cosign copy, and a check that the copy has the source's
+#     digest. It reads the list itself and runs no Syft;
 #   - sign (main only; packages: write, id-token: write, and contents: read for its
-#     checkout of .mise.toml alone, for cosign's version): checks every digest, name and
-#     SBOM it receives, then a keyless cosign signature on each copy, its SBOM attached
-#     as a signed attestation, and a verification of both against this workflow on main.
-#     It runs nothing from the repository and reads no image's contents.
+#     checkout of the list and .mise.toml, for cosign's version): reads the list itself,
+#     checks each SBOM against the sbom job's SHA-256 and each copy's digest in GHCR
+#     against the listed source digest, then a keyless cosign signature on each copy, its
+#     SBOM attached as a signed attestation, and a verification of both against this
+#     workflow on main. It runs nothing from the repository and reads no image's contents.
 # The image policy images-mirrored (platform/kyverno-policies/base/project/) admits the
 # copies only with this workflow's signature from refs/heads/main.
 #
@@ -54,13 +63,21 @@ defaults:
   run:
     shell: bash
 
+env:
+  # The only ghcr.io/russetleaf repositories this workflow may write, so a list entry can
+  # never overwrite one of the project's own images (rl-secret-rotation,
+  # russetleaf-wordpress). The same names as the glob pairs in images-mirrored.yaml and
+  # the list's entries (tools/tests/test_mirror_images.py checks all three).
+  MIRRORED: certgen hubble-ui hubble-ui-backend playwright redis
+
 jobs:
-  check:
-    if: github.event_name == 'pull_request'
+  list:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      count: ${{ steps.list.outputs.count }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -68,8 +85,11 @@ jobs:
           sparse-checkout: .github/mirror-images.txt
           sparse-checkout-cone-mode: false
       - name: Read and check the list
+        id: list
         # One line per image: <source repository>:<tag>@sha256:<digest> and
-        # ghcr.io/russetleaf/<name>, each name once.
+        # ghcr.io/russetleaf/<name>, <name> on the MIRRORED allow-list, each name once.
+        # Lines starting with # (the paused entries too) are skipped; an empty list is
+        # valid. The same step, word for word, in the list, sbom, copy and sign jobs.
         run: |
           mkdir -p work
           : >work/list.tsv
@@ -86,11 +106,18 @@ jobs:
               echo "::error::not a ghcr.io/russetleaf/<name> repository: ${target}"
               exit 1
             fi
-            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${BASH_REMATCH[1]}" >>work/list.tsv
+            name="${BASH_REMATCH[1]}"
+            if [[ " ${MIRRORED} " != *" ${name} "* ]]; then
+              echo "::error::${target} is not on the MIRRORED allow-list"
+              exit 1
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${name}" >>work/list.tsv
           done <.github/mirror-images.txt
-          [[ -s work/list.tsv ]] || { echo "::error::the list is empty"; exit 1; }
           duplicates="$(cut -f 4 work/list.tsv | sort | uniq -d)"
           [[ -z "${duplicates}" ]] || { echo "::error::copied twice: ${duplicates}"; exit 1; }
+          count="$(wc -l <work/list.tsv)"
+          echo "count=${count}" >>"${GITHUB_OUTPUT}"
+          echo "${count} active entries on the list"
       - name: Check each source digest exists
         run: |
           while IFS=$'\t' read -r repo tag digest _ _; do
@@ -98,15 +125,17 @@ jobs:
             echo "Found ${repo}:${tag}@${digest}"
           done <work/list.tsv
 
-  copy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  # The SBOMs: Syft parses the untrusted images with a read-only token and no other
+  # credential.
+  sbom:
+    needs: list
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.list.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: write # pushes the copies to ghcr.io/russetleaf
     outputs:
-      images: ${{ steps.copy.outputs.images }}
+      sha256: ${{ steps.sbom.outputs.sha256 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -117,12 +146,14 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
-          install_args: aqua:sigstore/cosign aqua:anchore/syft
-          # No cache: a cache entry written by another job could reach the packages
-          # token.
+          install_args: aqua:anchore/syft
           cache: false
       - name: Read and check the list
-        # The same checks as the check job.
+        id: list
+        # One line per image: <source repository>:<tag>@sha256:<digest> and
+        # ghcr.io/russetleaf/<name>, <name> on the MIRRORED allow-list, each name once.
+        # Lines starting with # (the paused entries too) are skipped; an empty list is
+        # valid. The same step, word for word, in the list, sbom, copy and sign jobs.
         run: |
           mkdir -p work
           : >work/list.tsv
@@ -139,52 +170,32 @@ jobs:
               echo "::error::not a ghcr.io/russetleaf/<name> repository: ${target}"
               exit 1
             fi
-            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${BASH_REMATCH[1]}" >>work/list.tsv
+            name="${BASH_REMATCH[1]}"
+            if [[ " ${MIRRORED} " != *" ${name} "* ]]; then
+              echo "::error::${target} is not on the MIRRORED allow-list"
+              exit 1
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${name}" >>work/list.tsv
           done <.github/mirror-images.txt
-          [[ -s work/list.tsv ]] || { echo "::error::the list is empty"; exit 1; }
           duplicates="$(cut -f 4 work/list.tsv | sort | uniq -d)"
           [[ -z "${duplicates}" ]] || { echo "::error::copied twice: ${duplicates}"; exit 1; }
+          count="$(wc -l <work/list.tsv)"
+          echo "count=${count}" >>"${GITHUB_OUTPUT}"
+          echo "${count} active entries on the list"
       - name: Write the SBOMs
-        # Before the job signs in to GHCR, so Syft reads the images with no credential
-        # on the runner. The SBOM describes linux/amd64, the nodes' platform (the Talos
-        # metal-amd64 image). Syft is the SBOM tool .mise.toml pins today; which tool
-        # writes the project's SBOMs waits on step 5.1's decision 11 (Syft or Trivy).
+        id: sbom
+        # The SBOM describes linux/amd64, the nodes' platform (the Talos metal-amd64
+        # image). Syft is the SBOM tool .mise.toml pins today; which tool writes the
+        # project's SBOMs waits on step 5.1's decision 11 (Syft or Trivy).
         run: |
           mkdir -p out
+          : >work/sha256.jsonl
           while IFS=$'\t' read -r repo _ digest _ name; do
             syft "registry:${repo}@${digest}" --platform linux/amd64 -o "spdx-json=out/${name}.spdx.json"
+            jq -n -c --arg name "${name}" --arg sha "$(sha256sum "out/${name}.spdx.json" | cut -d ' ' -f 1)" \
+              '{($name): $sha}' >>work/sha256.jsonl
           done <work/list.tsv
-      - name: Sign in to GHCR
-        env:
-          GH_ACTOR: ${{ github.actor }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
-      - name: Copy, and check each copy has the source's digest
-        id: copy
-        # cosign copy copies the image index as it is, so the digest stays the source's.
-        # cosign 3 marks the command deprecated (its help suggests oras copy -r, or cosign
-        # save and cosign load); it is kept because cosign is already pinned in
-        # .mise.toml and the check after it fails the job if the digest ever differs.
-        run: |
-          : >work/images.jsonl
-          while IFS=$'\t' read -r repo tag digest target name; do
-            current="$(docker buildx imagetools inspect "${target}:${tag}" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)"
-            if [[ "${current}" == "${digest}" ]]; then
-              echo "Already mirrored: ${target}:${tag}@${digest}"
-            else
-              cosign copy -f "${repo}@${digest}" "${target}:${tag}"
-              copied="$(docker buildx imagetools inspect "${target}:${tag}" --format '{{json .Manifest}}' | jq -r '.digest')"
-              if [[ "${copied}" != "${digest}" ]]; then
-                echo "::error::${target}:${tag} has digest ${copied}, not the source's ${digest}"
-                exit 1
-              fi
-              echo "Copied ${repo}:${tag}@${digest} to ${target}:${tag}" >>"${GITHUB_STEP_SUMMARY}"
-            fi
-            jq -n -c --arg target "${target}" --arg tag "${tag}" --arg digest "${digest}" \
-              --arg sbom "${name}.spdx.json" --arg sha "$(sha256sum "out/${name}.spdx.json" | cut -d ' ' -f 1)" \
-              '{target: $target, tag: $tag, digest: $digest, sbom: $sbom, sbom_sha256: $sha}' >>work/images.jsonl
-          done <work/list.tsv
-          echo "images=$(jq -s -c . work/images.jsonl)" >>"${GITHUB_OUTPUT}"
+          echo "sha256=$(jq -s -c 'add' work/sha256.jsonl)" >>"${GITHUB_OUTPUT}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sboms
@@ -192,11 +203,98 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The copies: registry to registry, by digest; nothing here reads an image's contents.
+  copy:
+    needs: list
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.list.outputs.count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # pushes the copies to ghcr.io/russetleaf
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/mirror-images.txt
+            .mise.toml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: aqua:sigstore/cosign
+          # No cache: a cache entry written by another job could reach the packages
+          # token.
+          cache: false
+      - name: Read and check the list
+        id: list
+        # One line per image: <source repository>:<tag>@sha256:<digest> and
+        # ghcr.io/russetleaf/<name>, <name> on the MIRRORED allow-list, each name once.
+        # Lines starting with # (the paused entries too) are skipped; an empty list is
+        # valid. The same step, word for word, in the list, sbom, copy and sign jobs.
+        run: |
+          mkdir -p work
+          : >work/list.tsv
+          while read -r source target rest; do
+            [[ -z "${source}" || "${source}" == \#* ]] && continue
+            if [[ -n "${rest}" || ! "${source}" =~ ^([a-z0-9.-]+(/[a-z0-9._-]+)+):([A-Za-z0-9._-]+)@(sha256:[0-9a-f]{64})$ ]]; then
+              echo "::error::not a source by tag and digest: ${source} ${rest}"
+              exit 1
+            fi
+            repo="${BASH_REMATCH[1]}"
+            tag="${BASH_REMATCH[3]}"
+            digest="${BASH_REMATCH[4]}"
+            if [[ ! "${target}" =~ ^ghcr\.io/russetleaf/([a-z0-9-]+)$ ]]; then
+              echo "::error::not a ghcr.io/russetleaf/<name> repository: ${target}"
+              exit 1
+            fi
+            name="${BASH_REMATCH[1]}"
+            if [[ " ${MIRRORED} " != *" ${name} "* ]]; then
+              echo "::error::${target} is not on the MIRRORED allow-list"
+              exit 1
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${name}" >>work/list.tsv
+          done <.github/mirror-images.txt
+          duplicates="$(cut -f 4 work/list.tsv | sort | uniq -d)"
+          [[ -z "${duplicates}" ]] || { echo "::error::copied twice: ${duplicates}"; exit 1; }
+          count="$(wc -l <work/list.tsv)"
+          echo "count=${count}" >>"${GITHUB_OUTPUT}"
+          echo "${count} active entries on the list"
+      - name: Sign in to GHCR
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
+      - name: Copy, and check each copy has the source's digest
+        # cosign copy copies the image index as it is, so the digest stays the source's.
+        # Without -f it leaves a destination that already has the source's digest as it
+        # is and refuses to overwrite one with any other digest, so a changed copy fails
+        # the job instead of being replaced. cosign 3 marks the command deprecated (its
+        # help suggests oras copy -r, or cosign save and cosign load); it is kept because
+        # cosign is already pinned in .mise.toml and the check after it fails the job if
+        # the digest ever differs.
+        run: |
+          while IFS=$'\t' read -r repo tag digest target _; do
+            current="$(docker buildx imagetools inspect "${target}:${tag}" --format '{{json .Manifest}}' 2>/dev/null | jq -r '.digest // empty' || true)"
+            if [[ "${current}" == "${digest}" ]]; then
+              echo "Already mirrored: ${target}:${tag}@${digest}"
+              continue
+            fi
+            cosign copy "${repo}@${digest}" "${target}:${tag}"
+            copied="$(docker buildx imagetools inspect "${target}:${tag}" --format '{{json .Manifest}}' | jq -r '.digest')"
+            if [[ "${copied}" != "${digest}" ]]; then
+              echo "::error::${target}:${tag} has digest ${copied}, not the source's ${digest}"
+              exit 1
+            fi
+            echo "Copied ${repo}:${tag}@${digest} to ${target}:${tag}" >>"${GITHUB_STEP_SUMMARY}"
+          done <work/list.tsv
+
   # Sign, attest and verify the copies: none of the repository's code runs here (the
-  # checkout is .mise.toml alone, for cosign's version).
+  # checkout is the list and .mise.toml, for cosign's version), and no image's contents
+  # are read.
   sign:
-    needs: copy
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [list, sbom, copy]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.list.outputs.count != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -210,7 +308,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-          sparse-checkout: .mise.toml
+          sparse-checkout: |
+            .github/mirror-images.txt
+            .mise.toml
           sparse-checkout-cone-mode: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
@@ -218,35 +318,75 @@ jobs:
           # No cache: a cache entry written by another job could reach the signing
           # credentials.
           cache: false
+      - name: Read and check the list
+        id: list
+        # One line per image: <source repository>:<tag>@sha256:<digest> and
+        # ghcr.io/russetleaf/<name>, <name> on the MIRRORED allow-list, each name once.
+        # Lines starting with # (the paused entries too) are skipped; an empty list is
+        # valid. The same step, word for word, in the list, sbom, copy and sign jobs.
+        run: |
+          mkdir -p work
+          : >work/list.tsv
+          while read -r source target rest; do
+            [[ -z "${source}" || "${source}" == \#* ]] && continue
+            if [[ -n "${rest}" || ! "${source}" =~ ^([a-z0-9.-]+(/[a-z0-9._-]+)+):([A-Za-z0-9._-]+)@(sha256:[0-9a-f]{64})$ ]]; then
+              echo "::error::not a source by tag and digest: ${source} ${rest}"
+              exit 1
+            fi
+            repo="${BASH_REMATCH[1]}"
+            tag="${BASH_REMATCH[3]}"
+            digest="${BASH_REMATCH[4]}"
+            if [[ ! "${target}" =~ ^ghcr\.io/russetleaf/([a-z0-9-]+)$ ]]; then
+              echo "::error::not a ghcr.io/russetleaf/<name> repository: ${target}"
+              exit 1
+            fi
+            name="${BASH_REMATCH[1]}"
+            if [[ " ${MIRRORED} " != *" ${name} "* ]]; then
+              echo "::error::${target} is not on the MIRRORED allow-list"
+              exit 1
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "${repo}" "${tag}" "${digest}" "${target}" "${name}" >>work/list.tsv
+          done <.github/mirror-images.txt
+          duplicates="$(cut -f 4 work/list.tsv | sort | uniq -d)"
+          [[ -z "${duplicates}" ]] || { echo "::error::copied twice: ${duplicates}"; exit 1; }
+          count="$(wc -l <work/list.tsv)"
+          echo "count=${count}" >>"${GITHUB_OUTPUT}"
+          echo "${count} active entries on the list"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sboms
           path: out
-      - name: Check what the copy job passed on
-        # Every digest, repository, tag and SBOM file name by pattern, and every SBOM
-        # against the SHA-256 the copy job recorded.
+      - name: Check the SBOMs against the sbom job's SHA-256
+        # One SBOM per listed name and no other file, each with the SHA-256 the sbom job
+        # recorded.
         env:
-          IMAGES: ${{ needs.copy.outputs.images }}
+          SHA256: ${{ needs.sbom.outputs.sha256 }}
         run: |
-          mkdir -p work
-          jq -r '.[] | [.target, .tag, .digest, .sbom, .sbom_sha256] | @tsv' <<<"${IMAGES}" >work/sign.tsv
-          [[ -s work/sign.tsv ]] || { echo "::error::no images passed on"; exit 1; }
-          while IFS=$'\t' read -r target tag digest sbom sha; do
-            [[ "${target}" =~ ^ghcr\.io/russetleaf/[a-z0-9-]+$ ]] || { echo "::error::bad repository ${target}"; exit 1; }
-            [[ "${tag}" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::bad tag ${tag}"; exit 1; }
-            [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::bad digest ${digest}"; exit 1; }
-            [[ "${sbom}" =~ ^[a-z0-9-]+\.spdx\.json$ ]] || { echo "::error::bad SBOM name ${sbom}"; exit 1; }
-            [[ "${sha}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::bad SHA-256 ${sha}"; exit 1; }
-            echo "${sha}  out/${sbom}" | sha256sum -c --strict -
-          done <work/sign.tsv
+          [[ "$(find out -type f | wc -l)" == "$(wc -l <work/list.tsv)" ]] || { echo "::error::not one SBOM per listed image"; exit 1; }
+          while IFS=$'\t' read -r _ _ _ _ name; do
+            sha="$(jq -r --arg name "${name}" '.[$name] // empty' <<<"${SHA256}")"
+            [[ "${sha}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no SHA-256 for ${name}'s SBOM"; exit 1; }
+            echo "${sha}  out/${name}.spdx.json" | sha256sum -c --strict -
+          done <work/list.tsv
+      - name: Check each copy in GHCR has the listed source digest
+        run: |
+          while IFS=$'\t' read -r _ tag digest target _; do
+            copied="$(docker buildx imagetools inspect "${target}:${tag}" --format '{{json .Manifest}}' | jq -r '.digest')"
+            if [[ "${copied}" != "${digest}" ]]; then
+              echo "::error::${target}:${tag} has digest ${copied}, not the listed source digest ${digest}"
+              exit 1
+            fi
+            echo "${target}:${tag} is ${digest}, as listed"
+          done <work/list.tsv
       - name: Sign in to GHCR
         env:
           GH_ACTOR: ${{ github.actor }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
       - name: Sign, attach the SBOM and verify
-        # Verified against this workflow on main, in this repository: a signature from any
-        # other branch, workflow or repository fails.
+        # Each copy by the listed source digest, never by tag. Verified against this
+        # workflow on main, in this repository: a signature from any other branch,
+        # workflow or repository fails.
         run: |
           verify() {
             cosign verify "$1" --certificate-identity "${IDENTITY}" --certificate-oidc-issuer "${ISSUER}" \
@@ -255,14 +395,14 @@ jobs:
                 --certificate-oidc-issuer "${ISSUER}" \
                 --certificate-github-workflow-repository russetleaf/russetleaf-gitops >/dev/null
           }
-          while IFS=$'\t' read -r target tag digest sbom _; do
+          while IFS=$'\t' read -r _ tag digest target name; do
             ref="${target}@${digest}"
             if verify "${ref}" 2>/dev/null; then
               echo "Already signed and attested: ${target}:${tag}@${digest}"
               continue
             fi
             cosign sign --yes "${ref}"
-            cosign attest --yes --type spdxjson --predicate "out/${sbom}" "${ref}"
+            cosign attest --yes --type spdxjson --predicate "out/${name}.spdx.json" "${ref}"
             verify "${ref}"
             echo "Signed and attested ${target}:${tag}@${digest}" >>"${GITHUB_STEP_SUMMARY}"
-          done <work/sign.tsv
+          done <work/list.tsv

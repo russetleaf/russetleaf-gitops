@@ -16,7 +16,9 @@ The identities were read from the published images' signatures with cosign on
 reason and the copy that .github/workflows/mirror-images.yml makes of each (decision 2A,
 .github/mirror-images.txt); they are reported but do not fail the job until the charts'
 values point at the copies, which are then verified against the mirror workflow's
-identity on main, as any other entry in IDENTITIES.
+identity on main, as any other entry in IDENTITIES, and for the mirror workflow's signed
+SPDX SBOM attestation (`cosign verify-attestation --type spdxjson`), as images-mirrored.yaml
+requires at admission.
 
 Usage: tools/verify_upstream_images.py --rendered DIR [--dry-run]
 """
@@ -133,6 +135,21 @@ def command(image):
             '--certificate-github-workflow-repository', workflow_repository, image], env
 
 
+def attestation_command(image):
+    """The cosign verify-attestation command for a mirrored copy's SPDX SBOM, or None.
+
+    The copies carry the mirror workflow's signed SPDX SBOM attestation, which
+    images-mirrored.yaml requires at admission elsewhere; the publishers' own images are
+    checked for their signature only.
+    """
+    if IDENTITIES.get(repository(image)) is not MIRROR_IDENTITY:
+        return None
+    identity, workflow_repository, _ = MIRROR_IDENTITY
+    return ['cosign', 'verify-attestation', '--type', 'spdxjson', '--certificate-oidc-issuer', ISSUER,
+            '--certificate-identity-regexp', identity,
+            '--certificate-github-workflow-repository', workflow_repository, image], {}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--rendered', required=True, help='the rendered manifests folder')
@@ -150,16 +167,20 @@ def main(argv=None):
             print(f'UNKNOWN {image}: no publisher identity in tools/verify_upstream_images.py')
             failed.append(image)
             continue
-        cmd, env = built
+        checks = [built] + [a for a in [attestation_command(image)] if a is not None]
         if args.dry_run:
-            print(' '.join(f'{k}={v}' for k, v in env.items()), ' '.join(cmd))
+            for cmd, env in checks:
+                print(' '.join(f'{k}={v}' for k, v in env.items()), ' '.join(cmd))
             continue
-        result = subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True)
-        if result.returncode == 0:
-            print(f'VERIFIED {image}')
+        for cmd, env in checks:
+            result = subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True)
+            if result.returncode != 0:
+                print(f'FAILED {image} ({cmd[1]}): '
+                      f'{result.stderr.strip().splitlines()[-1] if result.stderr else ""}')
+                failed.append(image)
+                break
         else:
-            print(f'FAILED {image}: {result.stderr.strip().splitlines()[-1] if result.stderr else ""}')
-            failed.append(image)
+            print(f'VERIFIED {image}')
     if failed:
         print(f'{len(failed)} image(s) failed verification', file=sys.stderr)
         return 1

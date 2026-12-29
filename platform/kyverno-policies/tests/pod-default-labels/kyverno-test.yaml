@@ -1,6 +1,6 @@
 # kyverno test for pod-default-labels (CI's kyverno-test job; README.md). The namespace is a
-# cluster resource, for the policy's namespaceObject; whether the CLI fills namespaceObject
-# from clusterResources is checked at the first CI run (spec 6.1).
+# cluster resource, for the policy's namespaceObject: the CLI fills namespaceObject from
+# clusterResources (checked with kyverno 1.20.0; the patched Pod lacks env without it).
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
