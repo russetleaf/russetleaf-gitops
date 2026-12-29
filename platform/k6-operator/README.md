@@ -14,6 +14,16 @@ The k6 Operator runs k6 load tests inside the cluster from `TestRun` objects (Ph
 
 The chart also installs the `PrivateLoadZone` CRD, which needs a Grafana Cloud account and is not used: [ADR 1024](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1024-performance-and-stress-testing/) rules out hosted load testing.
 
+## Checkov findings in the baseline (pending the operator)
+
+The chart adds three findings for the controller to `.checkov-manifests.baseline`. They are pending the operator's decision under the chart baseline deviations spec ([russetleaf-docs #485](https://github.com/russetleaf/russetleaf-docs/pull/485)); none is accepted until then.
+
+| Check | Requirement | Used only for | Controls |
+|---|---|---|---|
+| `CKV_K8S_11` (no CPU limit) on `Deployment` `k6-operator-controller-manager` | [ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/) sets no CPU limits by default, because throttling slows a container even on an idle node; CPU limits are kept for the load generators | The controller only, which reconciles `TestRun`s and generates no load | A CPU request of 20m and a memory limit of 128Mi. The runners, which generate the load, have CPU limits (`perf/base/testrun.yaml`). |
+| `CKV_K8S_38` (service account token mounted) on the same `Deployment` | The controller creates and watches Jobs, Pods and Services and reads `TestRun`s through the API server, so it needs its token | The API calls of its namespaced Role, in `k6-operator` only (`rbac.namespaced: true`, `WATCH_NAMESPACE=k6-operator`) | No ClusterRole. The `CiliumNetworkPolicy` `k6-operator` limits its egress to DNS, the API server on 6443 and the runners on 6565. Restricted Pod Security, a read-only root and no capabilities. |
+| `CKV2_K8S_6` (no `NetworkPolicy`) on its Pod | Checkov reads only Kubernetes `NetworkPolicy` objects; the project writes `CiliumNetworkPolicy` ([step 6.3](https://docs.russetleaf.dev/specs/phase-1/6.3-network-policies/)) | Not an exception in practice: the Pod has a policy Checkov cannot see | `base/networkpolicy.yaml`'s `k6-operator` policy, enforced once step 6.3 turns on default deny |
+
 ## Before the first sync
 
 The Application syncs only by hand until step 5.9 is built on the cluster. Before its first sync:
