@@ -30,14 +30,13 @@ The test Application `smoke` (step 4.3, `bootstrap/onprem/smoke.yaml`) stays in 
 
 ## Before the first sync
 
-The pull request that adds this Application stays a draft until the chart and the image are published and pinned and decision 8 is answered, in this order (CI's `tools/render_manifests.py` renders every Application, and the chart's schema refuses to render without `privacyExports.location`, so the answer comes before the digests let the chart render and before the baseline):
+The pull request that adds this Application stays a draft until the chart and the image are published and pinned, in this order (CI's `tools/render_manifests.py` renders every Application once the chart's digest is set, so the digests come before the baseline):
 
 1. **Published:** step 5.1's release workflow in `russetleaf-wordpress` publishes both packages, the image `ghcr.io/russetleaf/russetleaf-wordpress` and the chart `oci://ghcr.io/russetleaf/charts/russetleaf-wordpress`, and its release notes give both digests.
 2. **Public:** the operator makes both packages public, since Argo CD and the nodes pull them without a credential: on GitHub, the organization's **Packages** tab, the package, **Package settings**, and under **Danger Zone**, **Change visibility**, **Public** (GitHub: "Once you make a package public, you cannot make it private again."). Checked with `gh api /orgs/russetleaf/packages/container/russetleaf-wordpress --jq .visibility` and `gh api /orgs/russetleaf/packages/container/charts%2Frussetleaf-wordpress --jq .visibility`, each printing `public`.
-3. **Decision 8 answered:** the operator's answer to step 5.2's decision 8 written into `overlays/onprem/values.yaml` (`privacyExports.location`). The chart has no default, so until then `helm template` fails the schema (`missing property 'location'`).
-4. **Pinned:** both digests filled in, the chart's in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`); both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
-5. **Checkov's baseline regenerated:** with the real chart rendered, `.checkov-manifests.baseline`'s entry for `/rendered/wordpress.yaml` is regenerated from it and checked against the findings it lists today.
-6. **Out of draft:** only then does the pull request leave draft for review.
+3. **Pinned:** both digests filled in, the chart's in `bootstrap/onprem/wordpress.yaml` (`targetRevision`) and the image's in `overlays/onprem/values.yaml` (`image.digest`); both are placeholders of zeros until then. The `apache_exporter` image is already pinned: `v1.1.3` at its multi-architecture index digest, read from `quay.io` on 2026-12-28.
+4. **Checkov's baseline regenerated:** with the real chart rendered, `.checkov-manifests.baseline`'s entry for `/rendered/wordpress.yaml` is regenerated from it and checked against the findings it lists today.
+5. **Out of draft:** only then does the pull request leave draft for review.
 
 The sync also needs:
 
@@ -52,7 +51,6 @@ The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-r
 
 These are marked `PENDING` in the files until the operator answers them in the spec:
 
-- **Decision 8, personal-data exports:** no value yet. `privacyExports.location` is `bucket-root` for option A (the image's must-use plugin `privacy-exports` moves the exports out of `uploads/`) or `uploads` for option B (WordPress's own folder, with a Deny in the bucket policy). The chart has no default, so the Application does not render until the overlay sets the answer, and the plugin refuses every export without it.
 - **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
 The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.

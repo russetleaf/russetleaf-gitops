@@ -48,10 +48,9 @@ media:
 mail:
   enabled: false
 
-# PENDING: decision 8 of step 5.2 (where personal-data exports are kept). No value yet:
-# privacyExports.location is to be set here to the operator's answer, bucket-root
-# (option A) or uploads (option B), as in apps/wordpress/overlays/onprem/values.yaml;
-# the chart has no default and refuses to render until it is set.
+# Personal-data exports need no value here: by step 5.2's decision 8A (2026-12-29) the
+# image's privacy-exports must-use plugin always writes them to the media bucket's root,
+# wp-personal-data-exports/, outside uploads/*, and the chart has no privacyExports value.
 
 replicaCount: 1
 
