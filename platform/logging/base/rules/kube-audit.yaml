@@ -103,14 +103,22 @@ data:
               description: A burst of anonymous, unauthenticated or forbidden requests to the API server, other than the kubelets' health checks; a probe, or a component with a broken credential.
               runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAnonymousOrForbiddenSpike.md
 
+          # Per node, so one control-plane node's broken audit log is not hidden by the
+          # other two: no events at all (absent_over_time, since a count of nothing is
+          # nothing), or events from fewer than the three control-plane nodes, counted by
+          # the node that Alloy puts in each line's structured metadata, which a metric
+          # query can group by as it does a label.
           - alert: KubeAuditLogMissing
-            expr: absent_over_time({job="kube-audit"}[15m])
+            expr: |
+              absent_over_time({job="kube-audit"}[15m])
+              or
+              count(count by (node) (count_over_time({job="kube-audit"} | node != "" [15m]))) < 3
             labels:
               severity: warning
               team: security
             annotations:
-              summary: No Kubernetes audit events have reached Loki for 15 minutes
-              description: Alloy, Loki or the API server's audit log is broken, so the other audit alerts cannot fire.
+              summary: Kubernetes audit events from fewer than three nodes have reached Loki in 15 minutes
+              description: The API server's audit log of at least one control-plane node is not reaching Loki (Alloy on that node, Loki, or the node's audit log is broken), so the other audit alerts miss that node's requests, or every node's when none is sending.
               runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeAuditLogMissing.md
 
           - alert: KubeWorkloadCreatedOutsideArgoCD
