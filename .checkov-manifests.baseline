@@ -367,6 +367,140 @@
             ]
         },
         {
+            "file": "/rendered/crowdsec.yaml",
+            "findings": [
+                {
+                    "resource": "ConfigMap.default.acquis-configmap",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.crowdsec-config-local",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.crowdsec-docker-start-script-configmap",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.crowdsec-notifications",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.crowdsec-parsers-s02-enrich",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "ConfigMap.default.crowdsec-profiles",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Deployment.default.crowdsec-agent",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_21",
+                        "CKV_K8S_22",
+                        "CKV_K8S_35",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.default.crowdsec-lapi",
+                    "check_ids": [
+                        "CKV_K8S_21",
+                        "CKV_K8S_22",
+                        "CKV_K8S_35",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.crowdsec-agent.k8s-app-crowdsec.type-agent.version-v1.app.kubernetes.io/component-agent.app.kubernetes.io/name-crowdsec.app.kubernetes.io/part-of-crowdsec.env-prod",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.crowdsec-lapi.k8s-app-crowdsec.type-lapi.version-v1.app.kubernetes.io/component-lapi.app.kubernetes.io/name-crowdsec.app.kubernetes.io/part-of-crowdsec.env-prod",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.crowdsec-test-agent",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_14",
+                        "CKV_K8S_20",
+                        "CKV_K8S_21",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_28",
+                        "CKV_K8S_29",
+                        "CKV_K8S_30",
+                        "CKV_K8S_31",
+                        "CKV_K8S_37",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.crowdsec-test-lapi-up",
+                    "check_ids": [
+                        "CKV2_K8S_6",
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_14",
+                        "CKV_K8S_20",
+                        "CKV_K8S_21",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_28",
+                        "CKV_K8S_29",
+                        "CKV_K8S_30",
+                        "CKV_K8S_31",
+                        "CKV_K8S_37",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Service.default.crowdsec-agent-service",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                },
+                {
+                    "resource": "Service.default.crowdsec-service",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/external-secrets.yaml",
             "findings": [
                 {

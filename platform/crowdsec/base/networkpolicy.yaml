@@ -1,0 +1,110 @@
+# CrowdSec's network policies (step 7.9; ADR 1033), in the form of step 6.3's policies.
+#
+# The Local API answers on 8080 only the agent (the bouncer of decision 1, still
+# pending, is added here with it). Out, it needs DNS, CrowdSec's hub for the items it
+# installs at start (cdn-hub.crowdsec.net, the hub index's address in CrowdSec v1.8.2,
+# pkg/cwhub/cwhub.go; hub-data.crowdsec.net for the items' data files), and Slack's
+# webhook address for the notifications. With DISABLE_ONLINE_API (decision 3's pending
+# default) it reaches no Central API, so api.crowdsec.net is not allowed.
+#
+# The agent answers nothing. Out, it needs DNS, the Local API, Loki in logging (decision
+# 2, A) and the hub. Loki's own ingress policy (platform/logging, step 4.6) must admit
+# the agent too; that rule is added when logging is on main (README, "Not yet built").
+#
+# The kubelet's probes come from the node, which Cilium admits by default.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: crowdsec-lapi
+  namespace: crowdsec
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: crowdsec
+      app.kubernetes.io/component: lapi
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: crowdsec
+            app.kubernetes.io/component: agent
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: cdn-hub.crowdsec.net
+        - matchName: hub-data.crowdsec.net
+        - matchName: hooks.slack.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: crowdsec-agent
+  namespace: crowdsec
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: crowdsec
+      app.kubernetes.io/component: agent
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress: []
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: crowdsec
+            app.kubernetes.io/component: lapi
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: logging
+            app.kubernetes.io/name: loki
+            app.kubernetes.io/instance: logging
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: cdn-hub.crowdsec.net
+        - matchName: hub-data.crowdsec.net
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

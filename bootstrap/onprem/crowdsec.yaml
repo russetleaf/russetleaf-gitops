@@ -1,0 +1,39 @@
+# CrowdSec (step 7.9; ADR 1017): the Local API and an agent reading WordPress's Apache
+# log from Loki, from the CrowdSec chart with its values here, and platform/crowdsec's
+# own objects (the namespace, the generated Local API credentials, the Slack webhook,
+# the network policies). Wave 2 or later, since its ExternalSecret reads
+# external-secrets-aws (wave 1); wave 5, after the WordPress namespace's Applications.
+#
+# Synced by hand, with no automated sync, until step 7.9's pending decisions (1, the
+# bouncer; 3, the Central API) are answered and the staging test passes (step 7.9
+# spec); the step that turns on automated sync adds `automated` with prune and
+# selfHeal, as the other platform Applications have.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: crowdsec
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://crowdsecurity.github.io/helm-charts
+      chart: crowdsec
+      targetRevision: 0.24.3
+      helm:
+        releaseName: crowdsec
+        valueFiles:
+          - $values/platform/crowdsec/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/crowdsec/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crowdsec
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
