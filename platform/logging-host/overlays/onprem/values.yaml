@@ -303,7 +303,8 @@ alloy:
       // (the pinned WordPress instrumentation, 0.3.1, puts each query's full text on its
       // wpdb.query spans), url.query from every span, and the query string cut from
       // url.full (0.3.1 records the full request URI there, and curl's client spans the
-      // full URL), so no query string reaches Tempo. PENDING the operator (spec 7.4,
+      // full URL), so no query string reaches Tempo; the user agent, which can identify a
+      // visitor's device, is deleted too. PENDING the operator (spec 7.4,
       // decision 3): deleting db.query.text from the Redis spans too departs from the
       // spec, which keeps their command and key; option A adds
       // `where attributes["db.system.name"] != "redis"` to the first statement.
@@ -316,6 +317,19 @@ alloy:
             `delete_key(attributes, "db.query.text")`,
             `delete_key(attributes, "url.query")`,
             `replace_pattern(attributes["url.full"], "\\?.*$", "")`,
+            `delete_key(attributes, "user_agent.original")`,
+            `set(status.message, "") where status.message != ""`,
+          ]
+        }
+
+        // 0.3.1 also records each exception's message (recordException) and sets it as
+        // the span's status message (setStatus); a database error's message can quote
+        // the failing value. The status message is cleared above, and the exception
+        // event keeps its type and stack trace without the message.
+        trace_statements {
+          context    = "spanevent"
+          statements = [
+            `delete_key(attributes, "exception.message")`,
           ]
         }
 
