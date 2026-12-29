@@ -15,6 +15,41 @@ The posts are 500 published posts titled `Burst test post 001` to `500`, each si
 
 From the workstation with the WireGuard tunnel up, staging running, and a kubeconfig that can create Jobs and ConfigMaps in `wordpress-staging`. The expected drain time is written in the results page before the first run (spec 2.6), and the summarizer's daily sweep is suspended for the session, since it would otherwise queue every burst-test post without a summary on its own schedule.
 
+### Suspend the daily sweep
+
+Argo CD's self-heal reverts a `kubectl patch` of the sweep's `CronJob`, so the sweep is suspended through Git, as the MariaDB backup schedule is ([`MariaDBBackupTooOld`](../../docs/runbooks/MariaDBBackupTooOld.md)). **Pending:** step 2.4's chart is not built yet, so the value `sweep.suspend`, the `CronJob` `post-summarizer-sweep` and the namespace `post-summarizer-staging` are placeholders for the names that chart sets; the namespace also waits on Phase 2 step 1.2's decision 7 (its option C puts the sweep in `post-requeue-staging`).
+
+From a clone of `russetleaf-gitops` on an up-to-date `main`, make the branch and open the staging overlay's values:
+
+```bash
+git switch -c 2.6-sweep-suspend origin/main
+vim apps/post-summarizer/overlays/onprem-staging/values.yaml
+```
+
+In `vim`, set `suspend: true` under `sweep:` (add both lines if they are missing), then save and quit with `:wq`.
+
+Commit, push and open the pull request from the repository's template:
+
+```bash
+git add apps/post-summarizer/overlays/onprem-staging/values.yaml
+git commit -S -m "Step 2.6: suspend the staging summary sweep for the burst test"
+git push -u origin 2.6-sweep-suspend
+gh pr create --title "Step 2.6: suspend the staging summary sweep for the burst test" --body-file .github/pull_request_template.md
+```
+
+Expected: the commit signed, the branch pushed, and the pull request's address printed. On GitHub, fill in the pull request's summary and checklist (**Edit** on its description, then **Update comment**).
+
+Merge it once its checks pass, and check the `CronJob` once Argo CD has synced it:
+
+```bash
+gh pr checks 2.6-sweep-suspend --watch && gh pr merge 2.6-sweep-suspend --squash
+kubectl -n post-summarizer-staging get cronjob post-summarizer-sweep -o jsonpath='{.spec.suspend}{"\n"}'
+```
+
+Expected: every check passing and the pull request merged; then `true` (if it prints `false`, Argo CD has not synced yet: run the last command again after a minute).
+
+After the clean-up below, resume the sweep the same way, on a branch `2.6-sweep-resume` with `suspend: false`, and check that the last command prints `false`.
+
 Create the script's ConfigMap and the posts, with the digest staging WordPress runs:
 
 ```bash
@@ -73,4 +108,4 @@ Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst
 
 ## Network flows
 
-Once step 6.3's default deny is enforced in `wordpress-staging`, two flows need rules, as the staging scrub's does: `burst-posts` to MariaDB on 3306, and `burst-send` to DNS and to SQS in `us-east-1` on 443. Until then nothing is dropped.
+Once step 6.3's default deny is enforced in `wordpress-staging`, two flows need rules, as the staging scrub's does: `burst-posts` to MariaDB on 3306, and `burst-send` to DNS and to SQS in `us-east-1` on 443. Until then nothing is dropped. The rules are deferred to step 6.3's policies, recorded as I2-11 in the [Phase 2 improvements list](https://docs.russetleaf.dev/phase-2-ai-mlops/improvements/) (due step 2.6).

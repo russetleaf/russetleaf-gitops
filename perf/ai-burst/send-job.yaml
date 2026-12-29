@@ -9,7 +9,10 @@
 #
 # The key is the staging WordPress credential's send-only key (step 1.2), mounted as
 # files and read from them only, so no credential reaches the workstation and burst.py
-# never falls back to another one.
+# never falls back to another one. PENDING: this credential kind (a long-term IAM user
+# key in files) waits on Phase 2 step 1.4's decision 2 (where WordPress's SQS credential
+# comes from); its recommended option C keeps the key in files as the normal path, which
+# this Job follows, so only the Secret's name and keys below would change.
 #
 # PENDING, to be settled before the first run:
 #   - the Secret's name and keys: step 1.2's decision 6 (names) and step 1.4's decision 2
