@@ -54,10 +54,9 @@ alloy:
     requests:
       cpu: 20m
       memory: 64Mi
-    # A CPU limit, unlike the site's workloads (ADR 1026): this is a public endpoint,
-    # and a flood of requests must not take the node's CPU from them.
+    # No CPU limit (ADR 1026: CPU limits only to protect a specific neighbor); the CPU
+    # request weights this pod under contention, and the memory limit stays.
     limits:
-      cpu: 200m
       memory: 256Mi
   configMap:
     content: |
@@ -153,7 +152,6 @@ configReloader:
       cpu: 10m
       memory: 50Mi
     limits:
-      cpu: 100m
       memory: 100Mi
 
 image:
