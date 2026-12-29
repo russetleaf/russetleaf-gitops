@@ -33,6 +33,7 @@ detection:
       - system:serviceaccount:cert-manager:cert-manager-cainjector
       - system:serviceaccount:external-secrets:external-secrets-cert-controller
       - system:serviceaccount:monitoring:monitoring-kube-prometheus-admission
+      - system:serviceaccount:keda:keda-operator
   condition: selection and not 1 of filter_*
 fields:
   - objectRef.resource

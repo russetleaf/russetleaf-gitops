@@ -7,7 +7,7 @@
 
 ## Summary
 
-A Secret was read (`get`, `list` or `watch`) by an identity that is not on the alert's expected list: the system's own identities and the controllers that read Secrets (`platform/logging/base/rules/kube-audit.yaml`). A person reading a Secret by hand fires it too.
+A Secret was read (`get`, `list` or `watch`) by an identity that is not on the alert's expected list: the system's own identities and the controllers that read Secrets (`platform/detections/rules/kube-audit/KubeUnexpectedSecretRead.yml`). A person reading a Secret by hand fires it too.
 
 ## Symptoms
 
