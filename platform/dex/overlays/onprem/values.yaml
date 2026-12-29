@@ -114,7 +114,7 @@ config:
     idTokens: 1h
 
   # The token-signing keys rotate every 6 hours, stated rather than left to the
-  # default (spec 4.7, decision 13): Dex's tokens page marks keysRotationPeriod
+  # default (spec 4.7, decision 14): Dex's tokens page marks keysRotationPeriod
   # "(required)" and gives 6h as its example; v2.46.1 (cmd/dex/serve.go) falls back
   # to 6h only when no signer is configured.
   signer:
@@ -146,7 +146,7 @@ config:
         # The Workspace user the service account impersonates: a dedicated user that
         # holds only Groups Reader and that only Dex uses (spec 4.7, decision 11,
         # answered C on 2026-12-28; the Google setup guide for Dex, Part 7). PENDING:
-        # its name waits on spec 4.7, decision 18. This value is a placeholder that
+        # its name waits on spec 4.7, decision 19. This value is a placeholder that
         # matches no user, so group lookups fail and every sign-in is refused until
         # the name is recorded and this line is changed. The address is neither a
         # secret nor a person's, so it is written here, as the groups' addresses are.
