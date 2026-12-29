@@ -1,0 +1,106 @@
+# The burst test's sender (Phase 2 step 2.6): runs russetleaf-llm-summarizer's
+# perf/burst.py, which puts the first COUNT burst-test posts' IDs on the staging summary
+# queue at once and prints one RL_BURST line with the run's figures. Created by hand for
+# each run (README.md), which replaces three placeholders:
+#   - IMAGE_DIGEST: the digest of the summarizer image staging runs;
+#   - RUN_NAME: the run's name, burst-<count>-<n> or throttle-<count>-<n>;
+#   - COUNT: 200, 350 or 500.
+# The IDs come from the ConfigMap burst-ids, made from the posts Job's RL_BURST_IDS line.
+#
+# The key is the staging WordPress credential's send-only key (step 1.2), mounted as
+# files and read from them only, so no credential reaches the workstation and burst.py
+# never falls back to another one.
+#
+# PENDING, to be settled before the first run:
+#   - the Secret's name and keys: step 1.2's decision 6 (names) and step 1.4's decision 2
+#     (where WordPress's SQS credential comes from) set them; wordpress-summary-queue
+#     with access_key_id, secret_access_key and queue_url is a placeholder for them;
+#   - the path of burst.py in the image: step 2.4's Dockerfile copies perf/ into the
+#     image; /app/perf/burst.py is a placeholder for where it puts it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: burst-send-RUN_NAME
+  namespace: wordpress-staging
+  labels:
+    app.kubernetes.io/name: burst-send
+    app.kubernetes.io/part-of: wordpress
+    env: staging
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: burst-send
+        app.kubernetes.io/part-of: wordpress
+        env: staging
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        role: secondary
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # The key's files are mode 0440; fsGroup gives the process their group.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: send
+          image: ghcr.io/russetleaf/russetleaf-llm-summarizer@IMAGE_DIGEST
+          command:
+            - python
+            - /app/perf/burst.py
+            - --ids-file
+            - /opt/burst-ids/ids.txt
+            - --count
+            - "COUNT"
+            - --run
+            - RUN_NAME
+            - --access-key-file
+            - /run/secrets/summary-queue/access_key_id
+            - --secret-key-file
+            - /run/secrets/summary-queue/secret_access_key
+          env:
+            - name: SUMMARY_QUEUE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: wordpress-summary-queue
+                  key: queue_url
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: summary-queue
+              mountPath: /run/secrets/summary-queue
+              readOnly: true
+            - name: ids
+              mountPath: /opt/burst-ids
+              readOnly: true
+      volumes:
+        - name: summary-queue
+          secret:
+            secretName: wordpress-summary-queue
+            defaultMode: 0440
+            items:
+              - key: access_key_id
+                path: access_key_id
+              - key: secret_access_key
+                path: secret_access_key
+        - name: ids
+          configMap:
+            name: burst-ids

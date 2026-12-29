@@ -1,0 +1,76 @@
+# `perf/ai-burst/`: the AI pipeline burst test
+
+The Jobs of Phase 2 [step 2.6](https://docs.russetleaf.dev/specs/phase-2/2.6-burst-test/) ([ADR 1024](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1024-performance-and-stress-testing/)): 500 staging posts made by WP-CLI, queued 200, 350 and 500 at a time by `russetleaf-llm-summarizer`'s `perf/burst.py`, and removed afterwards. Everything runs in `wordpress-staging` while staging is up; Argo CD never syncs this folder, and nothing here touches production.
+
+## What is here
+
+- `burst-posts.php`: the WP-CLI script, `create <count>`, `reset` or `delete`; it runs only where WordPress's environment type is `staging`, and `create` refuses to run if `SUMMARY_QUEUE_URL` is set, so publishing the posts queues nothing.
+- `kustomization.yaml`: the script as the ConfigMap `burst-posts`.
+- `posts-job.yaml`: the Job `burst-posts-<action>`, WP-CLI in staging WordPress's own image, built as the staging scrub's Job (step 5.6): the database user from `wordpress-db-active`, throwaway keys and salts, no Valkey.
+- `send-job.yaml`: the Job `burst-send-<run>`, `perf/burst.py` in the summarizer's image, with the staging WordPress credential's send-only key as files. Its Secret's name and keys and the script's path in the image are placeholders until step 1.2's decision 6, step 1.4's decision 2 and step 2.4's `Dockerfile` settle them (the comment at the top of the file).
+
+The posts are 500 published posts titled `Burst test post 001` to `500`, each six of twelve paragraphs written for the test, tagged `burst-test`.
+
+## Running it
+
+From the workstation with the WireGuard tunnel up, staging running, and a kubeconfig that can create Jobs and ConfigMaps in `wordpress-staging`. The expected drain time is written in the results page before the first run (spec 2.6), and the summarizer's daily sweep is suspended for the session, since it would otherwise queue every burst-test post without a summary on its own schedule.
+
+Create the script's ConfigMap and the posts, with the digest staging WordPress runs:
+
+```bash
+WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
+kubectl apply -k perf/ai-burst
+sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/create/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-create
+```
+
+Expected: `configmap/burst-posts` and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`.
+
+Turn the posts' IDs into the ConfigMap `burst-ids` that the sender reads (the IDs are not secret):
+
+```bash
+kubectl -n wordpress-staging logs job/burst-posts-create | sed -n 's/^RL_BURST_IDS //p' | tr ' ' '\n' > "${XDG_RUNTIME_DIR}/burst-ids.txt"
+wc -l < "${XDG_RUNTIME_DIR}/burst-ids.txt"
+kubectl -n wordpress-staging create configmap burst-ids --from-file=ids.txt="${XDG_RUNTIME_DIR}/burst-ids.txt"
+```
+
+Expected: `500`, then `configmap/burst-ids created`.
+
+Each run, once the queue and the summarizer are back at zero, with the summarizer image's digest, the run's name and its count:
+
+```bash
+SUMMARIZER_DIGEST='<the digest staging runs>'
+sed -e "s/IMAGE_DIGEST/${SUMMARIZER_DIGEST}/" -e 's/RUN_NAME/burst-200-1/g' -e 's/"COUNT"/"200"/' perf/ai-burst/send-job.yaml | kubectl create -f -
+kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-send-burst-200-1
+kubectl -n wordpress-staging logs job/burst-send-burst-200-1 | grep '^RL_BURST '
+```
+
+Expected: one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time.
+
+Between runs, clear the summaries so the next run summarizes every post again:
+
+```bash
+kubectl -n wordpress-staging delete job burst-posts-reset --ignore-not-found
+sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/reset/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-posts-reset
+```
+
+Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Summaries cleared on 500 burst-test posts.`
+
+## Clean-up
+
+After the last run, remove the posts, the tag, the ConfigMaps and the Jobs:
+
+```bash
+sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
+kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
+kubectl -n wordpress-staging delete configmap burst-posts burst-ids
+rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
+```
+
+Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs and both ConfigMaps deleted.
+
+## Network flows
+
+Once step 6.3's default deny is enforced in `wordpress-staging`, two flows need rules, as the staging scrub's does: `burst-posts` to MariaDB on 3306, and `burst-send` to DNS and to SQS in `us-east-1` on 443. Until then nothing is dropped.
