@@ -1,0 +1,58 @@
+# kyverno test for the per-tenant policies (Phase 1 step 8.4; CI's kyverno-test job). The
+# namespace is a cluster resource, for the policies' namespaceObject. The CiliumNetworkPolicy
+# cases prove that a NamespacedValidatingPolicy matches that CRD kind in the Kyverno CLI
+# (spec 8.4, "For the build", item 1), one case for each refused way of writing a source
+# and one allowed.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: tenant-policies
+clusterResources:
+  - cluster-resources.yaml
+policies:
+  - ../../base/tenant-image-repository.yaml
+  - ../../base/tenant-network-sources.yaml
+resources:
+  - resources.yaml
+results:
+  - isValidatingPolicy: true
+    policy: tenant-image-repository
+    kind: Pod
+    resources: [own-image]
+    result: pass
+  - isValidatingPolicy: true
+    policy: tenant-image-repository
+    kind: Pod
+    resources: [other-image]
+    result: fail
+  - isValidatingPolicy: true
+    policy: tenant-image-repository
+    kind: Deployment
+    resources: [other-init-image]
+    result: fail
+  - isValidatingPolicy: true
+    policy: tenant-network-sources
+    kind: CiliumNetworkPolicy
+    resources: [allowed-sources]
+    result: pass
+  - isValidatingPolicy: true
+    policy: tenant-network-sources
+    kind: CiliumNetworkPolicy
+    resources:
+      - wordpress-match-labels
+      - wordpress-match-expressions
+      - namespace-not-in
+      - namespace-labels
+      - cluster-entity
+      - cidr-source
+    result: fail
+  - isValidatingPolicy: true
+    policy: tenant-network-sources
+    kind: NetworkPolicy
+    resources: [allowed-monitoring]
+    result: pass
+  - isValidatingPolicy: true
+    policy: tenant-network-sources
+    kind: NetworkPolicy
+    resources: [every-namespace, ip-block]
+    result: fail

@@ -1,0 +1,124 @@
+# The project's own (naming standard: <subject>-<rule>), one copy in each of a tenant's
+# namespaces (Phase 1 step 8.4; russetleaf-docs spec 8.4, "Per-tenant Kyverno policies"):
+# a network policy in a tenant's namespace may admit traffic only from the tenant's own
+# namespaces (<tenant> and <tenant>-staging), ingress (the Gateway) and monitoring
+# (Prometheus). Network policies are additive, so without this rule a tenant's chart could
+# add an object that opens the tenant to every namespace.
+#
+# The tenant is read from the namespace's label russetleaf.dev/tenant, which only the
+# tenant's folder in platform/tenants/ sets, so this file is the same for every tenant.
+# A CiliumNetworkPolicy's endpointSelector always means its own namespace, and other
+# namespaces are named through the label k8s:io.kubernetes.pod.namespace (Cilium,
+# Kubernetes policies), so each way of writing a source is checked:
+# - fromEndpoints naming a namespace (matchLabels or matchExpressions, with or without the
+#   k8s: prefix): only the allowed namespaces, and matchExpressions only with In;
+# - namespace-label selectors (io.cilium.k8s.namespace.labels.*): refused;
+# - fromEntities other than ingress: refused (world, cluster, all among them);
+# - fromCIDR, fromCIDRSet, and also fromNodes and fromGroups: refused;
+# - a plain NetworkPolicy's ipBlock, and a namespaceSelector that names anything but the
+#   allowed namespaces by kubernetes.io/metadata.name: refused.
+# CiliumClusterwideNetworkPolicy is cluster-scoped, outside the tenant's AppProject.
+#
+# Only sources (ingress rules) are checked. Egress destinations are left to step 6.3's
+# policies: every tenant needs DNS in kube-system, and spec 8.4's decision 2, option A,
+# calls WordPress in its own namespace. PENDING the operator: the spec's "(and
+# toEndpoints in egress)" can be read as asking for the same list on egress, which would
+# refuse both: spec 8.4 decision 6, PENDING.
+#
+# Whether a NamespacedValidatingPolicy matches a CRD kind such as CiliumNetworkPolicy is
+# not documented; tests/policies/ proves the match with the Kyverno CLI (1.20.0), and the
+# first refused object on the cluster confirms it.
+#
+# PENDING the operator: spec 8.4 decision 1 (how a tenant is built), built as its
+# recommendation, option A.
+#
+# Audit mode, like every policy until the audit week ends (tenant-image-repository.yaml).
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: tenant-network-sources
+  annotations:
+    policies.kyverno.io/title: Tenant network sources
+    policies.kyverno.io/category: Multi-Tenancy
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: CiliumNetworkPolicy, NetworkPolicy
+    policies.kyverno.io/description: >-
+      Network policies in a tenant's namespaces admit traffic only from the tenant's own
+      namespaces, the Gateway and Prometheus.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 5
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cilium.io"]
+        apiVersions: ["v2"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["ciliumnetworkpolicies"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["networkpolicies"]
+  variables:
+    # Without the label, the tenant's own entries are '' and '-staging', which no namespace
+    # can be named, so only ingress and monitoring are allowed.
+    - name: tenant
+      expression: >-
+        namespaceObject.metadata.?labels[?'russetleaf.dev/tenant'].orValue('')
+    - name: allowed
+      expression: >-
+        [string(variables.tenant), string(variables.tenant) + '-staging', 'ingress', 'monitoring']
+    - name: namespaceKeys
+      expression: "['k8s:io.kubernetes.pod.namespace', 'io.kubernetes.pod.namespace']"
+    - name: ciliumSpecs
+      expression: >-
+        object.kind != 'CiliumNetworkPolicy' ? [] :
+        (has(object.spec) ? [object.spec] : []) + object.?specs.orValue([])
+    - name: ingressRules
+      expression: >-
+        variables.ciliumSpecs.map(s, s.?ingress.orValue([]))
+  validations:
+    - expression: >-
+        variables.ingressRules.all(rules, rules.all(rule,
+          rule.?fromEndpoints.orValue([]).all(selector,
+            selector.?matchLabels.orValue({}).all(key,
+              !key.matches('^(k8s:)?io[.]cilium[.]k8s[.]namespace[.]labels') &&
+              (!(key in variables.namespaceKeys) || selector.matchLabels[key] in variables.allowed)) &&
+            selector.?matchExpressions.orValue([]).all(expression,
+              !expression.key.matches('^(k8s:)?io[.]cilium[.]k8s[.]namespace[.]labels') &&
+              (!(expression.key in variables.namespaceKeys) ||
+                (expression.operator == 'In' &&
+                  expression.?values.orValue([]).all(value, value in variables.allowed)))))))
+      message: >-
+        fromEndpoints may name only this tenant's namespaces, ingress and monitoring, and
+        may not select namespaces by their labels.
+    - expression: >-
+        variables.ingressRules.all(rules, rules.all(rule,
+          rule.?fromEntities.orValue([]).all(entity, entity == 'ingress')))
+      message: fromEntities may name only ingress (the Gateway).
+    - expression: >-
+        variables.ingressRules.all(rules, rules.all(rule,
+          !has(rule.fromCIDR) && !has(rule.fromCIDRSet) &&
+          !has(rule.fromNodes) && !has(rule.fromGroups)))
+      message: fromCIDR, fromCIDRSet, fromNodes and fromGroups are not allowed in a tenant.
+    - expression: >-
+        object.kind != 'NetworkPolicy' ||
+        object.spec.?ingress.orValue([]).all(rule, rule.?from.orValue([]).all(peer,
+          !has(peer.ipBlock) &&
+          (!has(peer.namespaceSelector) ||
+            (size(peer.namespaceSelector.?matchLabels.orValue({})) +
+              size(peer.namespaceSelector.?matchExpressions.orValue([])) > 0 &&
+            peer.namespaceSelector.?matchLabels.orValue({}).all(key,
+              key == 'kubernetes.io/metadata.name' &&
+              peer.namespaceSelector.matchLabels[key] in variables.allowed) &&
+            peer.namespaceSelector.?matchExpressions.orValue([]).all(expression,
+              expression.key == 'kubernetes.io/metadata.name' && expression.operator == 'In' &&
+              expression.?values.orValue([]).all(value, value in variables.allowed))))))
+      message: >-
+        A NetworkPolicy may admit only this tenant's namespaces, ingress and monitoring, by
+        kubernetes.io/metadata.name, and no ipBlock.

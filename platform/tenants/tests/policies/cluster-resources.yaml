@@ -1,0 +1,20 @@
+# The tenant namespace the per-tenant policies read (namespaceObject): the tenant label
+# and the image repository annotation that platform/tenants/<tenant>/ sets. The tenant
+# example exists only in these tests. The Kyverno CLI maps a custom resource's kind only
+# through a CRD named in spec.crds; ciliumnetworkpolicy-crd.yaml is that mapping.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: ClusterResource
+metadata:
+  name: tenant-policies
+spec:
+  crds:
+    - ciliumnetworkpolicy-crd.yaml
+  resources:
+    - apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: example
+        labels:
+          russetleaf.dev/tenant: example
+        annotations:
+          russetleaf.dev/image-repository: ghcr.io/russetleaf/example

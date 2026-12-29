@@ -282,6 +282,12 @@ prometheus-node-exporter:
       memory: 128Mi
 
 kube-state-metrics:
+  # The tenant label on namespaces (step 8.4), exported in kube_namespace_labels for the
+  # "Cost by tenant" panel, which joins OpenCost's per-namespace cost to it. Only listed
+  # keys are exported; the Prometheus label name it becomes (expected
+  # label_russetleaf_dev_tenant) is read on the live metric before the panel is written.
+  metricLabelsAllowlist:
+    - namespaces=[russetleaf.dev/tenant]
   image:
     sha: f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
   resources:
