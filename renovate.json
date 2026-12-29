@@ -132,15 +132,15 @@
       "description": "Trivy Operator's chart and the two images its values pin by digest, in one pull request (step 7.2). Read the release notes for changes to the compliance specifications or the metrics ComplianceFailuresIncreased reads.",
       "matchPackageNames": [
         "trivy-operator",
-        "mirror.gcr.io/aquasec/trivy-operator",
-        "mirror.gcr.io/aquasec/trivy"
+        "docker.io/aquasec/trivy-operator",
+        "docker.io/aquasec/trivy"
       ],
       "groupName": "trivy-operator"
     },
     {
       "description": "kube-bench's image in the three CronJobs of platform/kube-bench (step 7.2). Check that the new release still has cfg/cis-1.10 and the check IDs of Sidero Labs' skip list before merging.",
       "matchPackageNames": [
-        "mirror.gcr.io/aquasec/kube-bench"
+        "docker.io/aquasec/kube-bench"
       ],
       "groupName": "kube-bench"
     }

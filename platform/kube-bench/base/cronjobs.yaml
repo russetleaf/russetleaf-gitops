@@ -13,8 +13,9 @@
 #
 # - The image is pinned by tag and digest in kustomization.yaml's images list (step
 #   6.1's disallow-latest-tag; Sidero Labs' page uses aquasec/kube-bench:latest), from
-#   mirror.gcr.io, the registry Trivy Operator's chart uses for Aqua's images; the
-#   digest is the same as Docker Hub's.
+#   Docker Hub, the registry Sidero Labs' page names and the Trivy Operator images here
+#   use.
+# - A memory limit and no CPU limit (ADR 1026).
 # - --json prints one JSON document to the log, which Alloy sends to Loki (step 4.6);
 #   the Compliance dashboard reads its Totals.
 # - On the first of each month, an hour apart, at 03:00, 04:00 and 05:00 New York time
@@ -62,7 +63,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: kube-bench
-              image: mirror.gcr.io/aquasec/kube-bench
+              image: docker.io/aquasec/kube-bench
               imagePullPolicy: IfNotPresent
               command:
                 - kube-bench
@@ -86,7 +87,6 @@ spec:
                   cpu: 50m
                   memory: 64Mi
                 limits:
-                  cpu: 500m
                   memory: 256Mi
               volumeMounts:
                 - name: tmp
@@ -130,7 +130,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: kube-bench
-              image: mirror.gcr.io/aquasec/kube-bench
+              image: docker.io/aquasec/kube-bench
               imagePullPolicy: IfNotPresent
               command:
                 - kube-bench
@@ -154,7 +154,6 @@ spec:
                   cpu: 50m
                   memory: 64Mi
                 limits:
-                  cpu: 500m
                   memory: 256Mi
               volumeMounts:
                 - name: tmp
@@ -198,7 +197,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: kube-bench
-              image: mirror.gcr.io/aquasec/kube-bench
+              image: docker.io/aquasec/kube-bench
               imagePullPolicy: IfNotPresent
               command:
                 - kube-bench
@@ -222,7 +221,6 @@ spec:
                   cpu: 50m
                   memory: 64Mi
                 limits:
-                  cpu: 500m
                   memory: 256Mi
               volumeMounts:
                 - name: tmp
