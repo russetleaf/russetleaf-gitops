@@ -187,6 +187,14 @@ class Talos(unittest.TestCase):
         self.assertEqual(entry.days_left, -6)
         self.assertIn('1.15.0', entry.note)
 
+    def test_two_minors_behind_uses_the_next_minors_release(self):
+        # Support for 1.13 ended when 1.14 came out (its first release in the list is
+        # v1.14.8, 2026-12-01), not when 1.15 did.
+        entry = va.talos_entry('v1.13.5', self.releases, TODAY)
+        self.assertEqual(entry.eol, datetime.date(2026, 12, 1))
+        self.assertEqual(entry.days_left, -28)
+        self.assertIn('1.14.0', entry.note)
+
     def test_running_newest_minor_uses_the_expected_date(self):
         entry = va.talos_entry('v1.15.1', self.releases, TODAY)
         self.assertEqual(entry.eol, datetime.date(2027, 4, 27))

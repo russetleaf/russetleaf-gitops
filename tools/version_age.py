@@ -258,8 +258,8 @@ def eol_entry(name, version, product, payload, today):
                  f"endoflife.date {product} {release['name']}")
 
 
-def newest_talos_minor(releases):
-    """The highest released Talos minor and the date its x.y.0 (or first release) came out."""
+def talos_minors(releases):
+    """Each released Talos minor and the date its x.y.0 (or first listed release) came out."""
     minors = {}
     for release in releases:
         if release.get('draft') or release.get('prerelease') or not release.get('published_at'):
@@ -271,16 +271,31 @@ def newest_talos_minor(releases):
             minors[minor] = published
     if not minors:
         raise SourceError('no released Talos version in the GitHub releases')
+    return minors
+
+
+def newest_talos_minor(releases):
+    """The highest released Talos minor and the date it came out."""
+    minors = talos_minors(releases)
     newest = max(minors)
     return newest, minors[newest]
 
 
 def talos_entry(version, releases, today):
-    """Talos's entry: past community support once a newer minor is out, else the expected date."""
+    """Talos's entry: past community support once a newer minor is out, else the expected date.
+
+    A minor's community support ends at the next minor's release, so a version two or
+    more minors behind takes the release date of the minor right after it.
+    """
     running = parse_version(version)[:2]
-    newest, released = newest_talos_minor(releases)
-    if newest > running:
-        label = '.'.join(map(str, newest))
+    minors = talos_minors(releases)
+    newer = sorted(minor for minor in minors if minor > running)
+    if newer:
+        successor = (running[0], running[1] + 1)
+        if successor not in minors:
+            successor = newer[0]
+        released = minors[successor]
+        label = '.'.join(map(str, successor))
         return Entry('Talos', version, released, None, (released - today).days,
                      'GitHub releases of siderolabs/talos',
                      note=f'community support ended with the {label}.0 release')
