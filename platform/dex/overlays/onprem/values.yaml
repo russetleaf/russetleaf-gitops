@@ -134,14 +134,15 @@ config:
         # The service account rl-onprem-dex, with domain-wide delegation for
         # https://www.googleapis.com/auth/admin.directory.group.readonly only.
         serviceAccountFilePath: /etc/dex-google/key.json
-        # PENDING: spec 4.7, decision 11 (which Workspace user the service account
-        # impersonates) is not answered. This value is a placeholder that matches no
-        # user, so group lookups fail and every sign-in is refused until the decision
-        # is recorded and this line is changed. Whether the chosen address may be
-        # published here, or comes from Secrets Manager through an environment
-        # variable, is part of that decision.
+        # The Workspace user the service account impersonates: a dedicated user that
+        # holds only Groups Reader and that only Dex uses (spec 4.7, decision 11,
+        # answered C on 2026-12-28; the Google setup guide for Dex, Part 7). PENDING:
+        # its name waits on spec 4.7, decision 18. This value is a placeholder that
+        # matches no user, so group lookups fail and every sign-in is refused until
+        # the name is recorded and this line is changed. The address is neither a
+        # secret nor a person's, so it is written here, as the groups' addresses are.
         domainToAdminEmail:
-          russetleaf.dev: decision-11-pending@russetleaf.dev
+          russetleaf.dev: dex-user-name-pending@russetleaf.dev
 
   # Every client asks for the groups scope. kubernetes and argocd-cli are public
   # clients without redirect URIs, so Dex accepts only loopback redirects for them
