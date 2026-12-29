@@ -28,5 +28,10 @@ spec:
         - ports:
             - port: "12345"
               protocol: TCP
+    # The kubelet's liveness and readiness probes, on Alloy's own port only.
     - fromEntities:
         - host
+      toPorts:
+        - ports:
+            - port: "12345"
+              protocol: TCP
