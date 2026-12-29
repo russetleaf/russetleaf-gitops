@@ -84,6 +84,9 @@ spec:
       namespace: logging
     - server: https://kubernetes.default.svc
       namespace: logging-host
+    # Tempo (step 7.4).
+    - server: https://kubernetes.default.svc
+      namespace: tracing
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

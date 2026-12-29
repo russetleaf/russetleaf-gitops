@@ -1,0 +1,93 @@
+# Tempo on rl-onprem (step 7.4; russetleaf-docs spec 7.4, ADR 1006): one single-binary
+# replica (spec 7.4, decision 1, A), its blocks in the traces bucket, kept 3 days, its
+# write-ahead log and live store on a local-path volume, receiving OTLP from Alloy only.
+# Tempo's own objects (its S3 key, the network policy, Grafana's data source) are in
+# platform/tracing/base. Tempo has no authentication layer, so it has no HTTPRoute
+# (route.main.enabled stays false) and the network policy admits only Alloy, Grafana and
+# Prometheus.
+tempo:
+  # By tag and digest, as for the other components; Renovate's Helm values manager reads
+  # the registry, repository and tag together, and groups the image with the chart
+  # (renovate.json). The chart strips the digest for its version label.
+  registry: docker.io
+  repository: grafana/tempo
+  tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+  # No usage statistics sent to Grafana Labs.
+  reportingEnabled: false
+  # Three days (ADR 1006): the chart writes it as block_retention for the backend
+  # scheduler and worker. The bucket has no expiry rule: Tempo deletes what is older.
+  retention: 72h
+  # The bucket rl-onprem-traces-<suffix> (step 2.3, envs/onprem in russetleaf-infra),
+  # with the key of the IAM user rl-onprem-tempo, which may use only this bucket. The key
+  # is not in this file: with none here, Tempo's S3 client reads the shared credentials
+  # file from the Secret tracing-tempo-s3 (extraVolumes).
+  storage:
+    trace:
+      backend: s3
+      # The chart's default local backend's path, removed (null deletes a chart default).
+      local: null
+      s3:
+        bucket: rl-onprem-traces-9qod2kqx
+        endpoint: s3.us-east-1.amazonaws.com
+        region: us-east-1
+      wal:
+        path: /var/tempo/wal
+  # The chart's receivers are kept (OTLP gRPC and HTTP on 4317 and 4318, and Jaeger's):
+  # its Service template needs the Jaeger entries, and Tempo refuses a Jaeger receiver
+  # with no protocol. Only 4317 is reachable, from Alloy (base/networkpolicy.yaml).
+  extraEnv:
+    - name: AWS_SHARED_CREDENTIALS_FILE
+      value: /etc/aws/credentials
+  extraVolumeMounts:
+    - name: aws-credentials
+      mountPath: /etc/aws
+      readOnly: true
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  # The design's estimate is roughly 200–500 MB at about 10% sampling; the first week's
+  # measurements correct it (ADR 1006's Update note).
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+# Pod-level: the chart's user 10001, and the seccomp profile the restricted Pod
+# Security level requires.
+securityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+extraVolumes:
+  - name: aws-credentials
+    secret:
+      secretName: tracing-tempo-s3
+
+# Tempo does not call the Kubernetes API.
+serviceAccount:
+  automountServiceAccountToken: false
+
+# The write-ahead log, the live store and the block builder's files, all under
+# /var/tempo.
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 5Gi
+
+# On rl-onprem-cp03 (role=main), beside Prometheus and Loki.
+nodeSelector:
+  kubernetes.io/os: linux
+  role: main
+
+# Prometheus scrapes Tempo (the Service's tempo-prom-metrics port, 3200).
+serviceMonitor:
+  enabled: true
