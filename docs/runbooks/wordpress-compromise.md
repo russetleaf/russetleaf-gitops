@@ -98,19 +98,33 @@ kubectl -n wordpress wait "job/${job}" --for=condition=Complete --timeout=600s
 ls -l "<evidence>/mariadb-wordpress.sql.gz"
 ```
 
-Expected: `pod/mariadb-client-test created` and `condition met`; the Job `created` and `condition met`; the dump file, larger than a few kilobytes. The dump is the evidence copy; the backup Job's object in `rl-onprem-db-backups-9qod2kqx` keeps a second copy under the bucket's own retention.
+Expected: `pod/mariadb-client-test created` and `condition met`; the Job `created` and `condition met`; the dump file, larger than a few kilobytes. The dump is the evidence copy; the backup Job's object in `rl-onprem-db-backups-9qod2kqx` keeps a second copy under the bucket's own retention. The CronJob name `wordpress-6h` (MariaDB Operator's CronJob for the `Backup` `wordpress-6h`, which `platform/mariadb/README.md` uses the same way) is not documented by MariaDB Operator: not documented; confirm at the drill, with `kubectl -n wordpress get cronjobs`.
 
-**2. Preserve: the object cache.** Valkey keeps no data on disk, so this dump is the only copy of what the cache served. Only the ACL user `admin` may make it; its password goes from the Secret straight into `valkey-cli`'s environment (`VALKEYCLI_AUTH`), never onto a command line:
+**2. Preserve: the object cache.** Valkey keeps no data on disk, so this dump is the only copy of what the cache served. Only the ACL user `admin` may make it; its password goes from the Secret straight into `valkey-cli`'s environment (`VALKEYCLI_AUTH`), never onto a command line. The dump is written to a file inside the pod and copied out, rather than sent to standard output, which with a transfer that skips the disk would keep the end-of-file mark in the file. First check, changing nothing, that `admin` may run the two commands this runbook needs (`SYNC`, which the transfer uses, and `FLUSHALL`, in step 7) and that the server's data directory and the pod's `/tmp` are writable:
 
 ```bash
 kubectl -n wordpress get secret valkey-users -o jsonpath='{.data.admin}' | base64 -d \
   | kubectl -n wordpress exec -i deployment/valkey -c valkey -- sh -c \
-    'VALKEYCLI_AUTH="$(cat)" valkey-cli -h 127.0.0.1 --user admin --no-auth-warning --rdb -' \
-  > "<evidence>/valkey.rdb"
+    'export VALKEYCLI_AUTH="$(cat)"; c="valkey-cli -h 127.0.0.1 --user admin --no-auth-warning"
+     $c ACL DRYRUN admin SYNC; $c ACL DRYRUN admin FLUSHALL
+     d="$($c CONFIG GET dir | tail -1)"; echo "dir: ${d}"
+     test -w "${d}" && echo "data dir writable" || echo "data dir NOT writable"
+     test -w /tmp && echo "tmp writable" || echo "tmp NOT writable"'
+```
+
+Expected: `OK` twice (the `admin` ACL, `~* &* +@all`, includes `+sync` and `+flushall`); the data directory's path; `data dir writable`; `tmp writable`. On `tmp NOT writable` (the container's root file system is read-only), use the data directory's path in place of `/tmp` below. Then make the dump and copy it out:
+
+```bash
+kubectl -n wordpress get secret valkey-users -o jsonpath='{.data.admin}' | base64 -d \
+  | kubectl -n wordpress exec -i deployment/valkey -c valkey -- sh -c \
+    'VALKEYCLI_AUTH="$(cat)" valkey-cli -h 127.0.0.1 --user admin --no-auth-warning --rdb /tmp/valkey.rdb'
+pod="$(kubectl -n wordpress get pods -l app.kubernetes.io/name=valkey -o jsonpath='{.items[0].metadata.name}')"
+kubectl -n wordpress cp -c valkey "${pod}:/tmp/valkey.rdb" "<evidence>/valkey.rdb"
+kubectl -n wordpress exec deployment/valkey -c valkey -- rm -f /tmp/valkey.rdb
 ls -l "<evidence>/valkey.rdb"
 ```
 
-Expected: a line ending `Transfer finished with success.` on standard error (or the server's equivalent), and a non-empty `valkey.rdb`. Two points are confirmed at the staging drill, since the Valkey documentation does not state them: that `--rdb -` writes the file to standard output, and that the server produces it with no persistence configured (`save ""`). If the transfer fails, record the error in the thread and go on: the database dump is the main evidence.
+Expected: `Transfer finished with success.` (or the server's equivalent); the copy finishes without error; a non-empty `valkey.rdb`. Two points are confirmed at the staging drill, since the Valkey documentation does not state them: that the server produces the dump with no persistence configured (`save ""`), and that the image has the `tar` that `kubectl cp` needs. If the transfer fails, record the error in the thread and go on: the database dump is the main evidence.
 
 **3. Preserve: hash and upload.** Write a manifest of hashes, then upload the directory to the evidence bucket with the `forensic-upload` permission set (step 7.13):
 

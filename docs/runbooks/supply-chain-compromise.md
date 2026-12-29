@@ -31,10 +31,11 @@ Commands run from the workstation, with the GitHub CLI signed in as the operator
 ```bash
 gh workflow list --repo russetleaf/russetleaf-wordpress --all
 gh workflow list --repo russetleaf/russetleaf-gitops --all
-gh run list --repo russetleaf/russetleaf-wordpress --limit 30 --json databaseId,workflowName,headBranch,headSha,event,createdAt,actor --jq '.[] | [.createdAt, .workflowName, .headBranch, .headSha[0:7], .event, .actor.login] | @tsv'
+gh run list --repo russetleaf/russetleaf-wordpress --limit 30 --json databaseId,workflowName,headBranch,headSha,event,createdAt --jq '.[] | [.createdAt, .workflowName, .headBranch, .headSha[0:7], .event] | @tsv'
+gh api 'repos/russetleaf/russetleaf-wordpress/actions/runs?per_page=30' --jq '.workflow_runs[] | [.created_at, .name, .actor.login, .triggering_actor.login] | @tsv'
 ```
 
-Expected: the workflows with their state (`active`); the last 30 runs. A run from an unexpected branch, event or actor, or of a workflow file changed without a reviewed pull request, marks where the compromise entered. Record the first suspect run's time and commit.
+Expected: the workflows with their state (`active`); the last 30 runs, then the same runs with the user who started each (`gh run list` has no field for the user, so the REST API gives it). A run from an unexpected branch, event or user, or of a workflow file changed without a reviewed pull request, marks where the compromise entered. Record the first suspect run's time and commit.
 
 **2. The digests running in the cluster:**
 

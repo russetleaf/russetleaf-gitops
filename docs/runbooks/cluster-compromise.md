@@ -66,15 +66,64 @@ Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `
 
 **2. Contain: take the cluster off the internet.** In this order, each posted in the thread:
 
-1. **The tunnel:** in the Cloudflare dashboard (sign-in: **Sign in with Google**, choosing the personal Google Account, then a touch of `yubikey-primary` at Google and again at Cloudflare; the password fallback is in the Bitwarden item `Cloudflare russetleaf - operator login`), open **Zero Trust**, then **Networks**, then **Tunnels**; select the tunnel `rl-onprem` and, from its menu, refresh its token, which disconnects the running `cloudflared` pods. Expected: the tunnel's status turns **Down** (or **Inactive**) and `https://russetleaf.dev` returns Cloudflare's error page. The click path is checked by the verifier against Cloudflare's tunnel pages before it is followed.
-2. **The nodes' outbound access:** unplug each node's network cable, once its captures in stage 1 are done. The nodes keep running, so nothing in memory is lost, and the attacker loses any connection out.
+1. **The tunnel: rotate its token and disconnect the running connectors.** Open `https://dash.cloudflare.com/?to=/:account/tunnels` and sign in: **Sign in with Google**, choosing the personal Google Account, then a touch of `yubikey-primary` (with its FIDO2 PIN, Bitwarden item `YubiKeys - PINs`) at Google and again at Cloudflare; the password fallback is in the Bitwarden item `Cloudflare russetleaf - operator login`. Then, in the words of [Cloudflare's tunnel token page](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/):
+    1. "go to Networking > Tunnels".
+    2. "Select a tunnel to open its detail page.": the tunnel `rl-onprem`.
+    3. "On the Overview tab, in the Tunnel token card, select Rotate token."
+    4. "Select Also disconnect existing replicas." Without this option, the `cloudflared` replicas already connected stay active with the old token, and the site stays reachable through them.
+    5. "Select Rotate token to confirm."
+    6. "Copy the new token from the dialog."
+
+    Expected: the tunnel's status turns **Down** (or **Inactive**) within a minute and `https://russetleaf.dev` returns Cloudflare's error page.
+2. **Save the new token in Bitwarden** at once, while the dialog still shows it, since the rebuild uses it in stage 7: in the Bitwarden desktop app, with the app showing the project's account, create a **Login** item named `Cloudflare russetleaf - rl-onprem tunnel token` (the naming standard's rule for a token: `<provider> <account> - <purpose>`), the token pasted into its **Password** field, and select **Save**; then clear the clipboard by copying any other text. **Check the item** ([check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item)), **found**: in a terminal, first check the CLI:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    bw status | jq -r '"project vault: \(if ((.userEmail // "") | endswith("@russetleaf.dev")) then "yes" else "NO" end)", (if .status == "unlocked" then "Bitwarden unlocked" else "Bitwarden LOCKED" end)'
+    ```
+
+    Expected: `project vault: yes`, then `Bitwarden unlocked`. Only on `Bitwarden LOCKED`, unlock it in a block of its own; `bw unlock` asks `Master password:`, the Bitwarden master password of the project's account, typed from memory:
+
+    ```bash
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    export BW_SESSION="$(bw unlock --raw)"
+    ```
+
+    Then:
+
+    ```bash
+    n='Cloudflare russetleaf - rl-onprem tunnel token'
+    bw sync
+    bw list items --search "${n}" | jq -r --arg n "${n}" '[.[] | select(.name == $n)] | "\(length) item(s) named \($n)", (.[] | "password: \(if (.login.password // "") == "" then "empty" else "set" end)")'
+    ```
+
+    Expected: `Syncing complete.`, `1 item(s) named Cloudflare russetleaf - rl-onprem tunnel token`, `password: set`. It **works** in stage 7, where the value from the item is compared with the token OpenTofu writes to Secrets Manager.
+3. **The nodes' outbound access:** unplug each node's network cable, once its captures in stage 1 are done. The nodes keep running, so nothing in memory is lost, and the attacker loses any connection out.
 
 **3. Revoke every credential the cluster could reach.** The attacker may have read every Secret, so every credential in the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/)'s inventory that the cluster holds, or that the nodes or the workstation's cluster credentials could reach, is revoked and replaced by that runbook's own rows, starting with those that reach outside the cluster: the External Secrets bootstrap key, the database backup and restore keys, the media key and the SES SMTP credentials (AWS IAM users in `russetleaf-onprem`), the tunnel's token (already refreshed above), the Slack incoming webhooks for `#rl-onprem-alerts` and `#rl-security`, the heartbeat URL, the self-hosted runners' GitHub App key, the Grafana admin password, the Google OAuth client secret `rl-onprem-access`, and the Talos client credentials and secrets bundle. For each, the runbook's check for use since the time recorded in check 2 is run, in the organization trail for the AWS keys.
 
 **4. Rebuild from zero, with new Talos secrets.** Follow the [disaster recovery plan](https://docs.russetleaf.dev/phase-1-russetleaf-dev/disaster-recovery/)'s "Bootstrap order from zero", from its step 5 (on-premises infrastructure), with these differences, which are what make it a rebuild after a compromise and not a recovery:
 
 - **Every node is reinstalled** from the Talos image, as the [Talos nodes setup guide](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/talos-nodes/) installs it, its disks wiped and its TPM enrollment redone; no node rejoins with its old disk.
-- **New Talos secrets:** a new bundle is generated, never the one in Bitwarden, since the attacker may hold it. The new bundle replaces `rl-onprem - Talos secrets bundle, part <n> of <total>` in Bitwarden, the old items renamed with `(retired v<n>)` after the subject as the naming standard sets, and is imported into OpenTofu's state in place of the old one, as `russetleaf-infra`'s `envs/onprem` README describes for the first import. The new `rl-onprem - talosconfig` and `rl-onprem - break-glass kubeconfig` follow from it. Each new Bitwarden item is checked by the account sign-in guide's [check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item).
+- **New Talos secrets:** a new bundle is generated, never the one in Bitwarden, since the attacker may hold it. The new bundle replaces `rl-onprem - Talos secrets bundle, part <n> of <total>` in Bitwarden, the old items renamed with `(retired v<n>)` after the subject as the naming standard sets, and is imported into OpenTofu's state in place of the old one, as `russetleaf-infra`'s `envs/onprem` README describes for the first import. The new `rl-onprem - talosconfig` and `rl-onprem - break-glass kubeconfig` follow from it.
+- **Each new Bitwarden item is checked** right after it is saved, by the account sign-in guide's [check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item), with the CLI checked and unlocked as in stage 2. **Found:** for each part, with `<n>` and `<total>` its numbers:
+
+    ```bash
+    n='rl-onprem - Talos secrets bundle, part <n> of <total>'
+    bw sync
+    bw list items --search "${n}" | jq -r --arg n "${n}" '[.[] | select(.name == $n)] | "\(length) item(s) named \($n)", (.[] | "notes: \(if (.notes // "") == "" then "empty" else "set" end)")'
+    ```
+
+    Expected: `1 item(s) named rl-onprem - Talos secrets bundle, part <n> of <total>` and `notes: set` for each part. **Works:** the parts, read back from Bitwarden and joined in order, are compared byte for byte with the generated file (kept in `/dev/shm` until this check passes, then deleted), with `<total>` the number of parts and `<file>` the generated bundle's path:
+
+    ```bash
+    for i in $(seq 1 <total>); do
+      n="rl-onprem - Talos secrets bundle, part ${i} of <total>"
+      bw list items --search "${n}" | jq -j --arg n "${n}" '.[] | select(.name == $n) | .notes'
+    done | cmp -s - <file> && echo "Bundle matches" || echo "Bundle DIFFERS"
+    ```
+
+    Expected: `Bundle matches`. On `Bundle DIFFERS`, fix the part that differs before the file is deleted; whether the notes keep the file's last newline is confirmed at the tabletop. The talosconfig and the break-glass kubeconfig are checked the same way (found, then the note compared byte for byte with the file in use), and each also **works** when `talosctl -n <node IP> version` or `kubectl get nodes` succeeds with the copy read from Bitwarden.
 - **No etcd snapshot is restored:** the cluster's objects come from `russetleaf-gitops` through Argo CD, after the repository check in stage 6.
 - **The internal CA:** a new root ("A new root" in the disaster recovery plan), since the old root's key was in the cluster.
 
@@ -83,7 +132,7 @@ Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `
 **6. Check the repositories and images for tampering,** before Argo CD syncs from them:
 
 - Every commit on `main` of each repository since the time in check 2 is signed by a known key and merged through a reviewed pull request (`git log --show-signature <commit before the compromise>..origin/main` shows `Good signature` from the operator's signing key, or GitHub's web-flow key for squash merges).
-- The organization's audit log (GitHub, the organization's **Settings**, **Logs**, **Audit log**) shows no change to rulesets, members, deploy keys, GitHub Apps or Actions secrets that the operator did not make.
+- The organization's audit log (GitHub, the organization's **Settings**, **Logs**, **Audit log**; only organization owners can open it, so the operator signs in to GitHub with the owner account, the Bitwarden item `GitHub personal - operator login`, and a touch of `yubikey-primary`) shows no change to rulesets, members, deploy keys, GitHub Apps or Actions secrets that the operator did not make.
 - Every image digest the rebuilt cluster is to run passes [`supply-chain-compromise.md`](supply-chain-compromise.md)'s check 3 (the trusted signer, a commit before the compromise or after a reviewed fix).
 
 Any finding here moves the incident into [`supply-chain-compromise.md`](supply-chain-compromise.md) before the rebuild goes on.
@@ -96,7 +145,16 @@ Any finding here moves the incident into [`supply-chain-compromise.md`](supply-c
 4. The database is restored from before the compromise, the erasure log re-applied, and the rotation job has run.
 5. Falco, the audit alerts and the uptime check are running and reporting to Slack.
 
-Then a new tunnel token is set in the cluster (by the credential leak runbook's row for the tunnel's token), the nodes' cables are reconnected, and `https://russetleaf.dev` is checked from outside.
+Then the token rotated in stage 2 goes back into service. The rebuild's apply of `envs/onprem` writes the tunnel's current token to the Secrets Manager secret `rl/onprem/cloudflared/tunnel-token`, from which the cluster's Secret `cloudflared-tunnel-token` is made. The Bitwarden item **works** when its value equals that secret, compared without printing either (signed in to AWS with `aws sso login --sso-session russetleaf`: the AWS access portal opens in the browser, asking for the IAM Identity Center user `<name>@russetleaf.dev`, its password from the Bitwarden item `AWS Identity Center russetleaf - operator login`, and a touch of `yubikey-primary`; then the profile `rl-onprem-admin`, the `admin` permission set in `russetleaf-onprem`):
+
+```bash
+n='Cloudflare russetleaf - rl-onprem tunnel token'
+cmp -s <(bw list items --search "${n}" | jq -j --arg n "${n}" '.[] | select(.name == $n) | .login.password') \
+  <(aws secretsmanager get-secret-value --profile rl-onprem-admin --secret-id rl/onprem/cloudflared/tunnel-token --query SecretString --output text | tr -d '\n') \
+  && echo "Token matches" || echo "Token DIFFERS"
+```
+
+Expected: `Token matches`. On `Token DIFFERS`, the tunnel was rotated again after stage 2: rotate it once more as in stage 2, save the new value in the same item, and apply `envs/onprem` again. Then reconnect the nodes' cables, check that `kubectl -n cloudflared get pods` shows both replicas `Running`, and check `https://russetleaf.dev` from outside.
 
 **8. Hand off:**
 
