@@ -1,6 +1,10 @@
 # kyverno test for the backstop ValidatingAdmissionPolicies (CI's kyverno-test job;
 # README.md). The Kyverno CLI evaluates ValidatingAdmissionPolicies as the API server
-# would; whether it reads the policies' own bindings is checked at the first CI run.
+# would, and reads the policies' own bindings: a resource a binding's matchResources
+# leaves out is reported "Excluded" (Kyverno CLI 1.20.0, checked locally on 2026-12-28).
+# The CLI counts an excluded resource as a passed test even where "fail" is expected,
+# so a binding narrowed to leave out a failing case below would not fail this test. It
+# evaluates a policy with no binding too, and ignores the bindings' validationActions.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:

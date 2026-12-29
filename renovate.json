@@ -143,13 +143,13 @@
       "groupName": "policy-reporter"
     },
     {
-      "description": "The mirror list (step 6.1, decision 2A): merging an update publishes a new copy to GHCR from mirror-images.yml, a production change, so it never merges by itself.",
+      "description": "The mirror list (step 6.1, decision 2A): merging an update to an active (unpaused) entry publishes a new copy to GHCR from mirror-images.yml, a production change, so it never merges by itself.",
       "matchFileNames": [
         ".github/mirror-images.txt"
       ],
       "automerge": false,
       "prBodyNotes": [
-        "Merging this publishes a new signed copy to `ghcr.io/russetleaf` through `mirror-images.yml`: review it as a production change. References to the copy move in a later pull request, once the workflow has run on `main`."
+        "Merging this updates the tag and digest in `.github/mirror-images.txt`. `mirror-images.yml` publishes a new signed copy to `ghcr.io/russetleaf` only for active entries; an entry paused with the prefix `# pending: ` is updated in the list and publishes nothing. When an active entry changes, review this as a production change; references to the copy move in a later pull request, once the workflow has run on `main`."
       ]
     },
     {

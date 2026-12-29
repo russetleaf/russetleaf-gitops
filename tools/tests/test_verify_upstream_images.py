@@ -104,6 +104,14 @@ class Main(unittest.TestCase):
             with mock.patch.object(vu.subprocess, 'run', return_value=verified):
                 self.assertEqual(vu.main(['--rendered', tmp]), 0)
 
+    def test_fails_when_cosign_fails_without_an_error_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.rendered(tmp, 'quay.io/cilium/cilium:v1.20.5')
+            for stderr in ('', '\n', None):
+                failed = mock.Mock(returncode=1, stderr=stderr)
+                with mock.patch.object(vu.subprocess, 'run', return_value=failed):
+                    self.assertEqual(vu.main(['--rendered', tmp]), 1, repr(stderr))
+
     def test_copy_fails_when_its_attestation_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.rendered(tmp, 'ghcr.io/russetleaf/certgen:v0.4.14@sha256:aa')

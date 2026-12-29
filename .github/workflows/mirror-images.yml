@@ -14,7 +14,8 @@ name: mirror-images
 #
 # Four jobs, so that the token that can write packages never parses an image's contents,
 # and the signing credentials never meet the repository's code or an image's contents
-# (the pattern of secret-rotation-image.yml):
+# (the pattern of secret-rotation-image.yml as the open russetleaf-gitops pull request
+# #52 changes it; on main, that workflow still builds and signs in one job):
 #   - list (every run, read-only token): the list's format, each copy's name on the
 #     MIRRORED allow-list below, and that each source digest exists in its registry; its
 #     output is the number of active entries, and the other jobs run only when it is not 0;
@@ -266,7 +267,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
       - name: Copy, and check each copy has the source's digest
-        # cosign copy copies the image index as it is, so the digest stays the source's.
+        # cosign copy copies the image index as it is, so the digest stays the source's,
+        # with any cosign signature, attestation or SBOM the source has beside it under
+        # cosign's tags; the sign job's verification accepts only this workflow's, so a
+        # copied one changes nothing.
         # Without -f it leaves a destination that already has the source's digest as it
         # is and refuses to overwrite one with any other digest, so a changed copy fails
         # the job instead of being replaced. cosign 3 marks the command deprecated (its
@@ -368,6 +372,13 @@ jobs:
             [[ "${sha}" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::no SHA-256 for ${name}'s SBOM"; exit 1; }
             echo "${sha}  out/${name}.spdx.json" | sha256sum -c --strict -
           done <work/list.tsv
+      - name: Sign in to GHCR
+        # Before the digest check: a new package in GHCR is private, so reading it needs
+        # the sign-in.
+        env:
+          GH_ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
       - name: Check each copy in GHCR has the listed source digest
         run: |
           while IFS=$'\t' read -r _ tag digest target _; do
@@ -378,11 +389,6 @@ jobs:
             fi
             echo "${target}:${tag} is ${digest}, as listed"
           done <work/list.tsv
-      - name: Sign in to GHCR
-        env:
-          GH_ACTOR: ${{ github.actor }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "${GH_TOKEN}" | docker login ghcr.io -u "${GH_ACTOR}" --password-stdin
       - name: Sign, attach the SBOM and verify
         # Each copy by the listed source digest, never by tag. Verified against this
         # workflow on main, in this repository: a signature from any other branch,

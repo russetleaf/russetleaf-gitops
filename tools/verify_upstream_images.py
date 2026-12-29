@@ -175,8 +175,9 @@ def main(argv=None):
         for cmd, env in checks:
             result = subprocess.run(cmd, env={**os.environ, **env}, capture_output=True, text=True)
             if result.returncode != 0:
-                print(f'FAILED {image} ({cmd[1]}): '
-                      f'{result.stderr.strip().splitlines()[-1] if result.stderr else ""}')
+                # The last line of cosign's error, or nothing when it printed none.
+                last = (result.stderr or '').strip().splitlines()[-1:]
+                print(f'FAILED {image} ({cmd[1]}): {"".join(last)}')
                 failed.append(image)
                 break
         else:
