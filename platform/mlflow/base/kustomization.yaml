@@ -1,0 +1,31 @@
+# MLflow's tracking server and model registry (Phase 2 step 4.4; ADR 2001 in
+# russetleaf-docs). DRAFT: no Application syncs this folder until the step is built
+# (README.md); decision 1 of the step's spec (how callers inside the cluster
+# authenticate) is PENDING the operator, and the values default to its recommended
+# option A.
+#
+# The MariaDB objects carry the MariaDB Operator's own labels; the kustomize labels
+# below are not put on selectors.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mlflow
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: mlflow
+      env: prod
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - mariadb.yaml
+  - externalsecrets.yaml
+  - backup.yaml
+  - deployment.yaml
+  - service.yaml
+  - route.yaml
+  - networkpolicy.yaml
+  - rules/mlflow.yaml
+# MLflow v3.19.0, the -full variant (released 2026-12-21), by tag and digest.
+images:
+  - name: ghcr.io/mlflow/mlflow
+    newTag: v3.19.0-full@sha256:12f5b73739987707dd1aad93c2d8b7d6cac0a12afd3562d183ecfc38ac4b216b

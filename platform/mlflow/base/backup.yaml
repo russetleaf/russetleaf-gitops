@@ -1,0 +1,63 @@
+# MLflow's database backup (Phase 2 step 4.4 spec, Approach, "Database"), as WordPress's
+# (platform/mariadb/base/backup.yaml): a logical dump of the mlflow and mlflow_auth
+# databases every 6 hours to the backup bucket's mlflow/ prefix, replicated to the Backup
+# account by the bucket's existing rule. The operator schedules it as the CronJob
+# mlflow-6h, which the backup-age alert watches (rules/mlflow.yaml). Retention is the
+# bucket's 30-day lifecycle rule; maxRetention is longer, so the operator's own cleanup
+# never deletes a dump first. The bucket refuses requests without TLS.
+#
+# mlflow_auth is decision 1 A's user store (PENDING); under option B it leaves the list.
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Backup
+metadata:
+  name: mlflow-6h
+spec:
+  mariaDbRef:
+    name: mlflow
+  schedule:
+    cron: "0 */6 * * *"
+  timeZone: Etc/UTC
+  compression: gzip
+  maxRetention: 1440h
+  databases:
+    - mlflow
+    - mlflow_auth
+  storage:
+    s3:
+      bucket: rl-onprem-db-backups-9qod2kqx
+      prefix: mlflow
+      endpoint: s3.us-east-1.amazonaws.com
+      region: us-east-1
+      accessKeyIdSecretKeyRef:
+        name: mlflow-db-backup-s3
+        key: access-key-id
+      secretAccessKeySecretKeyRef:
+        name: mlflow-db-backup-s3
+        key: secret-access-key
+      tls:
+        enabled: true
+  podMetadata:
+    labels:
+      app.kubernetes.io/name: mlflow-db-backup
+  backoffLimit: 2
+  successfulJobsHistoryLimit: 4
+  failedJobsHistoryLimit: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    runAsNonRoot: true

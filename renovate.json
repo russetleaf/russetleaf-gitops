@@ -134,6 +134,16 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "MLflow's tracking server image (Phase 2 step 4.4): only the release tags v<major>.<minor>.<patch>-full, the variant with the database drivers and S3 support, pinned with their digest. Each update repeats decision 1 A's check that a user with no grant is refused a read (PENDING the operator; platform/mlflow/README.md).",
+      "matchPackageNames": [
+        "ghcr.io/mlflow/mlflow"
+      ],
+      "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-full$",
+      "prBodyNotes": [
+        "Before merging: under decision 1 A, repeat the check that a new MLflow user with no grant is refused a read (`platform/mlflow/README.md`)."
+      ]
     }
   ]
 }

@@ -1,0 +1,19 @@
+# The tracking server inside the cluster, http://mlflow-server.mlflow:5000, for the
+# evaluation runners and the UI's HTTPRoute. Named mlflow-server because MariaDB
+# Operator names the database's Service after the MariaDB resource, mlflow.
+apiVersion: v1
+kind: Service
+metadata:
+  name: mlflow-server
+  namespace: mlflow
+  labels:
+    app.kubernetes.io/name: mlflow-server
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mlflow-server
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+      protocol: TCP

@@ -1,0 +1,28 @@
+# mlflow, from the folder's name (naming standard): the tracking server and its own
+# MariaDB (Phase 2 step 4.4 spec, Approach, "Database": a separate MariaDB, so a restore
+# or an upgrade of one never touches WordPress's).
+#
+# - The restricted Pod Security profile: every pod here meets it.
+# - russetleaf.dev/external-secrets: the ClusterSecretStore external-secrets-aws serves
+#   the ExternalSecrets here (the artifact bucket's key, the backup key, the admin
+#   password).
+# - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
+#   here as the ConfigMap internal-ca-bundle, which the server verifies MariaDB's
+#   certificate with.
+# - russetleaf.dev/gateway: the Gateway ingress-public admits routes from this
+#   namespace (the UI's HTTPRoute, behind Cloudflare Access).
+# - Never pruned or deleted by Argo CD, since deleting it would delete the database's
+#   claim with it.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mlflow
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/external-secrets: "true"
+    russetleaf.dev/internal-ca: "true"
+    russetleaf.dev/gateway: "true"
+    env: prod
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
