@@ -1,0 +1,27 @@
+# Karpenter's node pools on rl-use1 (Phase 3 step 2.3): the EC2NodeClass and NodePool
+# general (platform/karpenter). The root Application and the AppProjects of
+# bootstrap/aws/, and the final sync waves, come from Phase 3 step 2.1; until then this
+# file is rendered and checked by CI only. The first wave, before every other
+# component, as the plan's step 2.1 orders, since the other components' pods need the
+# nodes it launches.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: karpenter-node-pools
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/karpenter/overlays/aws
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

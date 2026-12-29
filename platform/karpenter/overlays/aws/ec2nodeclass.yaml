@@ -1,0 +1,92 @@
+# The EC2NodeClass general (Phase 3 step 2.3; ADR 3008): how Karpenter launches the
+# worker nodes of rl-use1. Bottlerocket (step 0.2 decision 5, answered B; Amazon Linux
+# 2023 only if step 1.4's spike fails), hardened as the managed node group rl-use1-sys
+# is (russetleaf-infra modules/eks-cluster).
+#
+# - The AMI is pinned by its Bottlerocket release, never @latest, so a new image comes
+#   only through a reviewed pull request; Renovate's custom manager in renovate.json
+#   tracks Bottlerocket's GitHub releases and moves the alias.
+# - role is not set: the instance profile rl-aws-karpenter-node is made by
+#   russetleaf-infra (modules/eks-karpenter, step 1.5), so Karpenter needs no
+#   instance-profile write rights (step 1.5 spec, decision 4).
+# - Subnets and security groups are found by the tag karpenter.sh/discovery=rl-use1
+#   (step 1.3 tags the private subnets).
+# - The instance metadata options are written out at Karpenter's defaults, so a later
+#   change of default cannot loosen them: IMDSv2 only, a hop limit of 1, so pods
+#   cannot reach the node's instance credentials.
+# - Bottlerocket's two gp3 volumes, the sizes of the managed nodes: a 4 GiB OS volume
+#   and a 20 GiB data volume, both encrypted. PENDING the operator, decision 1 of the
+#   step 2.3 spec (the key): no kmsKeyID, so EC2 uses the account's default key
+#   aws/ebs (option A, recommended); options B and C add kmsKeyID with a customer
+#   managed key here and in the managed node group's launch template.
+# - The kubelet's hard eviction thresholds (ADR 1034) are the managed nodes' values,
+#   set in the kubelet block so Karpenter counts them when it sizes nodes.
+#   systemReserved and kubeReserved are not set: the managed nodes do not set them
+#   either, and Karpenter then reserves what the EKS-optimized AMIs reserve for each
+#   instance type, so both node pools keep the same reservations.
+# - userData holds the Bottlerocket settings the kubelet block has no field for, at
+#   the managed nodes' values: seccomp-default and the per-pod PID limit (ADR 1034);
+#   the admin container off, as on the managed nodes. Karpenter merges this TOML with
+#   the settings it generates.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: general
+spec:
+  amiSelectorTerms:
+    - alias: bottlerocket@v1.72.0
+  instanceProfile: rl-aws-karpenter-node
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: rl-use1
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: rl-use1
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeType: gp3
+        volumeSize: 4Gi
+        encrypted: true
+        deleteOnTermination: true
+    - deviceName: /dev/xvdb
+      ebs:
+        volumeType: gp3
+        volumeSize: 20Gi
+        encrypted: true
+        deleteOnTermination: true
+  kubelet:
+    evictionHard:
+      imagefs.available: 15%
+      memory.available: 300Mi
+      nodefs.available: 10%
+      nodefs.inodesFree: 5%
+  # PENDING the operator, decision 3 of the step 1.5 spec: Bottlerocket's control
+  # container runs the SSM agent, and is turned on only if the node role carries
+  # AmazonSSMManagedInstanceCore, the same answer as for the managed nodes. Until then
+  # it is off, the setting that grants no access.
+  userData: |
+    [settings.kubernetes]
+    seccomp-default = true
+    pod-pids-limit = 4096
+
+    [settings.host-containers.admin]
+    enabled = false
+
+    [settings.host-containers.control]
+    enabled = false
+  # The provider default tags of russetleaf-infra's envs/aws, which do not reach the
+  # instances Karpenter launches (ManagedBy names Karpenter, which launches them), and
+  # the Name of ADR 1041.
+  tags:
+    Name: rl-use1-wk
+    Project: russetleaf
+    Site: aws
+    Env: prod
+    Stack: demo
+    ManagedBy: karpenter

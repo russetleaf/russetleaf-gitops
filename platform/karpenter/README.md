@@ -1,0 +1,41 @@
+# Karpenter's node pools: the worker nodes of rl-use1
+
+Karpenter launches the worker nodes of `rl-use1`, the EKS cluster of aws.russetleaf.dev, from the `EC2NodeClass` and the NodePool `general` in `overlays/aws/` ([Phase 3 plan, step 2.3](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/plan/#step-23-karpenter-nodepool); [spec](https://docs.russetleaf.dev/specs/phase-3/2.3-karpenter-nodepool/); [ADR 3008](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3008-karpenter-node-pools/)). The Karpenter controller, its CRDs, its roles, the instance profile `rl-aws-karpenter-node` and the interruption queue are installed by `russetleaf-infra` (Phase 3 step 1.5); the system pods run on the managed node group `rl-use1-sys` (step 1.4). Karpenter runs on AWS only.
+
+The Application `karpenter-node-pools` (`bootstrap/aws/karpenter-node-pools.yaml`) syncs `overlays/aws/` in the first wave, before every other component.
+
+## The node class
+
+- **Bottlerocket at a pinned release** (`alias: bottlerocket@v1.72.0`), the managed nodes' release, never `@latest`, which Karpenter's NodeClasses page advises against in production because every new AMI then drifts and replaces the nodes. Renovate's custom manager in `renovate.json` tracks Bottlerocket's GitHub releases and opens a pull request for the alias. If step 1.4's spike fails, the alias becomes `al2023@v<version>` and the user data a `nodeadm` configuration.
+- **The instance profile** `rl-aws-karpenter-node`, named in `spec.instanceProfile`, with `role` not set, so Karpenter writes no instance profile.
+- **Discovery** of the subnets and security groups by the tag `karpenter.sh/discovery: rl-use1`.
+- **Instance metadata:** IMDSv2 only, with a hop limit of 1, written out at Karpenter's defaults so a change of default cannot loosen them.
+- **Volumes:** Bottlerocket's two gp3 volumes, 4 GiB for the OS and 20 GiB for the containers, as on the managed nodes, both encrypted.
+- **Kubelet** ([ADR 1034](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1034-kubernetes-threat-model-coverage/)): the managed nodes' hard eviction thresholds in the `kubelet` block, so Karpenter counts them when it sizes a node; `seccomp-default` and the per-pod PID limit of 4096 in Bottlerocket's TOML user data, since the `kubelet` block has no field for them. `systemReserved` and `kubeReserved` are not set, as on the managed nodes, so Karpenter reserves what the EKS-optimized AMIs reserve for each instance type. Bottlerocket's admin container is off.
+- **Tags:** `Name=rl-use1-wk` ([ADR 1041](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1041-naming-convention/)) and the provider default tags of `envs/aws` (`Project`, `Site`, `Env`, `Stack=demo`), which do not reach instances Karpenter launches, with `ManagedBy=karpenter`.
+
+## The node pool
+
+Spot first, with on-demand as the fallback; `amd64` only; the instance families listed in `nodepool.yaml`, sizes `large` to `2xlarge`; the startup taint `node.cilium.io/agent-not-ready=true:NoExecute` ([ADR 3003](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3003-cilium-chaining-on-eks/)), so no pod is scheduled on a new node until the Cilium agent runs there; `limits.cpu: 16`, the Spot vCPU quota of Phase 3 step 0.1; consolidation of empty and underused nodes after one minute, with the default budget of 10% of the nodes written out; and `expireAfter: 24h`, since no demo lasts a day. These values are the agent's choice, each following the plan, a decided quota or Karpenter's documented defaults, and reversible in a pull request.
+
+## What waits for the operator
+
+- **The key of the nodes' volumes,** decision 1 of the step 2.3 spec: no `kmsKeyID` is set, so EC2 uses the account's default key `aws/ebs` (option A, recommended); options B and C add a customer managed key here and in the managed node group's launch template.
+- **The spot interruption test,** decision 2 of the step 2.3 spec: nothing is built here for it; option A, recommended, is an AWS FIS experiment template and its role in `russetleaf-infra/envs/aws`.
+- **The control container,** decision 3 of the step 1.5 spec: Bottlerocket's control container, which runs the SSM agent, is off until the node role is given `AmazonSSMManagedInstanceCore`, the same answer as for the managed nodes.
+- **The instance families,** decision 3 of the step 1.9 spec: the list is its option A, recommended, less `t3` and `t3a`, which only the managed node group uses.
+- **A second NodePool for WordPress,** decision 2 of the step 1.4 spec: built here only if it is answered C.
+
+## What waits for other steps
+
+- **Step 2.1:** the root Application and the AppProjects of `bootstrap/aws/`; the AWS `platform` AppProject must allow the cluster-scoped kinds `NodePool` (`karpenter.sh`) and `EC2NodeClass` (`karpenter.k8s.aws`).
+- **`russetleaf-infra`:** the security group that the nodes use must carry the tag `karpenter.sh/discovery: rl-use1`; step 1.3 tags the private subnets only, so step 1.4 or 1.5 tags the cluster security group, or Karpenter finds no security group and launches no node.
+
+## Checks
+
+`tools/render_manifests.py` renders the Application into `rendered/aws/karpenter-node-pools.yaml`, which CI's manifests job checks with kubeconform, against the CRDs catalog's `NodePool` and `EC2NodeClass` schemas, and Checkov, which has no checks for these kinds. The acceptance tests run on the cluster in a demo session (the spec's acceptance criteria): a test Deployment scaled to 20 replicas and back to zero, the startup taint, the instance metadata and volumes of a Karpenter node, and the interruption test of decision 2.
+
+## References
+
+- Karpenter: ["NodeClasses"](https://karpenter.sh/docs/concepts/nodeclasses/) (`amiSelectorTerms` aliases, `instanceProfile`, `metadataOptions`, Bottlerocket's default block devices, `kubelet`, `userData`), ["NodePools"](https://karpenter.sh/docs/concepts/nodepools/) and ["Disruption"](https://karpenter.sh/docs/concepts/disruption/), read 2026-12-29 for Karpenter v1.16.0
+- Bottlerocket: ["Kubernetes settings"](https://bottlerocket.dev/en/os/1.44.x/api/settings/kubernetes/) (`seccomp-default`, `pod-pids-limit`), read 2026-12-29; release v1.72.0, published 2026-12-19
