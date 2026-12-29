@@ -1,0 +1,34 @@
+title: AwsCloudTrailChanged
+id: 7563ce6c-2c01-4874-b795-2d3dd7989af3
+status: stable
+description: A trail was created, changed, deleted, started or stopped (CIS CloudWatch.5). The organization trail changes only through OpenTofu; any other change, above all StopLogging or DeleteTrail, is a possible attempt to hide activity.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-5
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsCloudTrailChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1685.002
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.5's filter: {($.eventName=CreateTrail) || ($.eventName=UpdateTrail) ||
+  # ($.eventName=DeleteTrail) || ($.eventName=StartLogging) || ($.eventName=StopLogging)}
+  selection:
+    eventName:
+      - CreateTrail
+      - UpdateTrail
+      - DeleteTrail
+      - StartLogging
+      - StopLogging
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply of envs/org
+level: high

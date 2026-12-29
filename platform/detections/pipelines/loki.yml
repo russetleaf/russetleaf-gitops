@@ -8,6 +8,16 @@
 # extracts only the fields the rules use, under the label names step 4.6's hand-written
 # rules used, so the alerts' labels, Alertmanager's routes and the runbooks' queries stay
 # the same. A rule that needs another audit field adds it to both lists here.
+#
+# AWS CloudTrail management events (product aws, service cloudtrail): the stream
+# {job="aws-cloudtrail"} in the tenant security, which Alloy in logging-aws writes from
+# Firehose rl-org-security-events (spec 7.15, decision 1: A). Each line is one EventBridge
+# event, so the CloudTrail record is under `detail`; the parser reads the record's fields
+# from there, and the rules use CloudTrail's own field names, as SigmaHQ's AWS rules do.
+# The event's account and Region are structured metadata (Alloy), so the record's own
+# recipientAccountId and awsRegion become account_id and aws_region, apart from them.
+# The field names here are the build's only mapping: tools/build_detections.py reads
+# every field_name_mapping step, so a field name maps to one label in every source.
 name: RussetLeaf Loki
 priority: 100
 transformations:
@@ -46,3 +56,50 @@ transformations:
       - type: logsource
         product: kubernetes
         service: audit
+  - id: aws_cloudtrail_fields
+    type: field_name_mapping
+    mapping:
+      eventSource: event_source
+      eventName: event_name
+      eventType: event_type
+      errorCode: error_code
+      errorMessage: error_message
+      userIdentity.type: user_type
+      userIdentity.arn: user_arn
+      userIdentity.userName: user_name
+      userIdentity.invokedBy: invoked_by
+      additionalEventData.MFAUsed: mfa_used
+      responseElements.ConsoleLogin: console_login
+      requestParameters.roleArn: role_arn
+      sourceIPAddress: source_ip
+      recipientAccountId: account_id
+      awsRegion: aws_region
+    rule_conditions:
+      - type: logsource
+        product: aws
+        service: cloudtrail
+  - id: aws_cloudtrail_stream
+    type: set_custom_log_source
+    selection:
+      job: aws-cloudtrail
+    rule_conditions:
+      - type: logsource
+        product: aws
+        service: cloudtrail
+  - id: aws_cloudtrail_parser
+    type: set_custom_attribute
+    attribute: loki_parser
+    value: >-
+      json event_source="detail.eventSource", event_name="detail.eventName",
+      event_type="detail.eventType", error_code="detail.errorCode",
+      error_message="detail.errorMessage", user_type="detail.userIdentity.type",
+      user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName",
+      invoked_by="detail.userIdentity.invokedBy",
+      mfa_used="detail.additionalEventData.MFAUsed",
+      console_login="detail.responseElements.ConsoleLogin",
+      role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress",
+      account_id="detail.recipientAccountId", aws_region="detail.awsRegion"
+    rule_conditions:
+      - type: logsource
+        product: aws
+        service: cloudtrail

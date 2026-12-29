@@ -1,0 +1,40 @@
+title: AwsS3BucketPolicyChanged
+id: 04ce67cc-c9f6-4f4b-99df-f4e8a47f7416
+status: stable
+description: A bucket's policy, ACL, CORS, lifecycle or replication was changed (CIS CloudWatch.8). Buckets change through OpenTofu; any other change may open a bucket to read or copy its data out.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-8
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsS3BucketPolicyChanged.md
+tags:
+  - attack.collection
+  - attack.exfiltration
+  - attack.t1530
+  - attack.t1537
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.8's filter: the nine bucket calls on s3.amazonaws.com
+  selection:
+    eventSource: s3.amazonaws.com
+    eventName:
+      - PutBucketAcl
+      - PutBucketPolicy
+      - PutBucketCors
+      - PutBucketLifecycle
+      - PutBucketReplication
+      - DeleteBucketPolicy
+      - DeleteBucketCors
+      - DeleteBucketLifecycle
+      - DeleteBucketReplication
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium

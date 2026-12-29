@@ -1,0 +1,36 @@
+title: AwsRouteTableChanged
+id: 4880809e-d5d1-4151-88b3-1273dddd684a
+status: stable
+description: A route or route table was created, changed, disassociated or deleted (CIS CloudWatch.13). Routes change through OpenTofu; any other change may send traffic around the network's controls.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-13
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsRouteTableChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.13's filter: the seven route calls on ec2.amazonaws.com
+  selection:
+    eventSource: ec2.amazonaws.com
+    eventName:
+      - CreateRoute
+      - CreateRouteTable
+      - ReplaceRoute
+      - ReplaceRouteTableAssociation
+      - DeleteRouteTable
+      - DeleteRoute
+      - DisassociateRouteTable
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium

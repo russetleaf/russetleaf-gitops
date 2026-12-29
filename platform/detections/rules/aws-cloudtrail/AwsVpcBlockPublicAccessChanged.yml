@@ -1,0 +1,32 @@
+title: AwsVpcBlockPublicAccessChanged
+id: 6833a6b9-7d00-4bc4-b4aa-2df9b98c4bbe
+status: stable
+description: A VPC Block Public Access exclusion was created, changed or deleted, or its options changed. The organization's declarative policy (step 2.0) sets Block Public Access; an exclusion opens a VPC or subnet to the internet.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsVpcBlockPublicAccessChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: ec2.amazonaws.com
+    eventName:
+      - CreateVpcBlockPublicAccessExclusion
+      - ModifyVpcBlockPublicAccessExclusion
+      - DeleteVpcBlockPublicAccessExclusion
+      - ModifyVpcBlockPublicAccessOptions
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply of the declarative policy
+level: high

@@ -1,0 +1,34 @@
+title: AwsSecurityGroupChanged
+id: f912e63e-2c6f-4ddc-aa00-969a4ecbf6fd
+status: stable
+description: A security group or one of its rules was created, changed or deleted (CIS CloudWatch.10). Security groups change through OpenTofu; any other change may open a path into the accounts.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-10
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsSecurityGroupChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.10's filter: the six security group calls
+  selection:
+    eventName:
+      - AuthorizeSecurityGroupIngress
+      - AuthorizeSecurityGroupEgress
+      - RevokeSecurityGroupIngress
+      - RevokeSecurityGroupEgress
+      - CreateSecurityGroup
+      - DeleteSecurityGroup
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium

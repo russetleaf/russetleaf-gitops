@@ -1,0 +1,34 @@
+title: AwsNetworkAclChanged
+id: a6dcba79-c4ec-42c1-b637-a687b5e906ff
+status: stable
+description: A network ACL or one of its entries was created, changed or deleted (CIS CloudWatch.11). Network ACLs change through OpenTofu; any other change may open a path into the accounts.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-11
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsNetworkAclChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.11's filter: the six network ACL calls
+  selection:
+    eventName:
+      - CreateNetworkAcl
+      - CreateNetworkAclEntry
+      - DeleteNetworkAcl
+      - DeleteNetworkAclEntry
+      - ReplaceNetworkAclEntry
+      - ReplaceNetworkAclAssociation
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium
