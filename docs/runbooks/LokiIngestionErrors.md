@@ -67,19 +67,22 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     ```
 
     Expected: `annotated`, `restarted`, `statefulset rolling update complete`, then `0`.
-- **The gateway refuses Alloy** (risk low, reversible, command): have External Secrets read both entries again, then restart the gateway and Alloy, so both sides hold the passwords now in Secrets Manager:
+- **The gateway refuses Alloy or Grafana** (risk low, reversible, command), for example after a rotation: have External Secrets read the three entries again, then restart the gateway, Alloy and Grafana, so every side holds the passwords now in Secrets Manager (Grafana reads its `apps` password from `envValueFrom` only when it starts):
 
     ```bash
     kubectl -n logging annotate externalsecret logging-loki-gateway-htpasswd force-sync="$(date +%s)" --overwrite
     kubectl -n logging-host annotate externalsecret logging-alloy-loki-gateway force-sync="$(date +%s)" --overwrite
+    kubectl -n monitoring annotate externalsecret logging-grafana-loki-gateway force-sync="$(date +%s)" --overwrite
     kubectl -n logging rollout restart deployment/logging-loki-gateway
     kubectl -n logging-host rollout restart daemonset/logging-host-alloy
+    kubectl -n monitoring rollout restart deployment/monitoring-grafana
     kubectl -n logging rollout status deployment/logging-loki-gateway --timeout=180s
     kubectl -n logging-host rollout status daemonset/logging-host-alloy --timeout=300s
+    kubectl -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
     kubectl -n logging logs deployment/logging-loki-gateway --since=2m | grep -cE '\] +401 "'
     ```
 
-    Expected: `annotated` twice, `restarted` twice, both rollouts complete, then `0`.
+    Expected: `annotated` three times, `restarted` three times, the three rollouts complete, then `0`. The organization **Security**'s data source **Loki** holds the `security` password typed in by hand, so after a rotation enter the new one there too, with [`grafana-security-org-missing.md`](grafana-security-org-missing.md)'s fixes 3 and 4 (editing the existing data source rather than creating it).
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation

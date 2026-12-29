@@ -28,7 +28,7 @@ The audit log cannot be searched in Grafana; it is still collected in Loki's ten
 
     **Expected:** the claim `Bound`; the pod `Running` on `rl-onprem-cp03`. A claim younger than Grafana's history (its `AGE`) means the volume was replaced.
 
-2. In Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (through Cloudflare Access, with its Google login method or the one-time PIN, then the admin account until step 4.7; from step 4.7 on, a member of the platform-admin group through Google sign-in): **Administration** > **General** > **Organizations**.
+2. In Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (through Cloudflare Access, with its Google login method or the one-time PIN, then the admin account until step 4.7, user `admin` and the password from the Bitwarden item `rl-onprem - Grafana admin login`; from step 4.7 on, a member of the platform-admin group through Google sign-in): **Administration** > **General** > **Organizations**.
 
     **Expected:** the list shows **Security**. If it does, the problem is elsewhere: check the data source in step 3 of the fixes.
 
@@ -49,7 +49,21 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** the top of the menu or the profile shows **Security** as the current organization.
 
-3. **Put the gateway's password for the tenant `security` on the clipboard,** in the operator's own terminal: the Loki gateway takes the tenant from the Basic Auth user (step 6.3, decision 7B), and the password is in the Secrets Manager entry `rl/onprem/logging/loki-gateway-credentials`, key `security`. Signed in to AWS: if `aws sts get-caller-identity --profile rl-onprem-admin` fails, `aws sso login --sso-session russetleaf` opens the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device, and then, if it appears, an approval screen for a client whose name begins with `botocore-client-`, where the operator selects its allow button; the profile `rl-onprem-admin` is russetleaf-onprem with the `admin` permission set. Then:
+3. **Put the gateway's password for the tenant `security` on the clipboard,** in the operator's own terminal. The Loki gateway takes the tenant from the Basic Auth user (step 6.3, decision 7B), and the password is in the Secrets Manager entry `rl/onprem/logging/loki-gateway-credentials`, key `security`. The profile `rl-onprem-admin` is russetleaf-onprem with the `admin` permission set, which may read the entry: it is encrypted with the AWS managed key `aws/secretsmanager`, which any principal of the account allowed `secretsmanager:GetSecretValue` can use through Secrets Manager, so no key policy names it. First check the AWS sign-in:
+
+    ```bash
+    aws sts get-caller-identity --profile rl-onprem-admin
+    ```
+
+    **Expected:** JSON whose `"Arn"` ends `assumed-role/AWSReservedSSO_admin_<suffix>/<user>`. If it fails with an expired or missing token, sign in, in a block of its own, since it opens the browser:
+
+    ```bash
+    aws sso login --sso-session russetleaf
+    ```
+
+    The AWS access portal, `https://russetleaf.awsapps.com/start`, asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. Then, if it appears, an approval screen for a client whose name begins with `botocore-client-` (AWS's documentation does not name its buttons): select the button that allows the access, not the one that denies it.
+
+    **Expected:** the terminal prints `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then:
 
     ```bash
     aws secretsmanager get-secret-value --profile rl-onprem-admin --region us-east-1 \
@@ -60,14 +74,20 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** `Password on the clipboard`; the value is never shown.
 
-4. **Create the data source:** **Connections** > **Add new connection**; type `Loki` in the search bar; select **Loki**; **Add new data source** (upper right); then:
+4. **Create the data source:** **Connections** > **Add new connection**; type `Loki` in the search bar; select **Loki**; **Add new data source** (upper right; Grafana 12.3 and earlier label it **Create a Loki data source**); then:
     - **Name** `Loki`;
     - **Connection** > **URL** `http://logging-loki-gateway.logging.svc`;
-    - **Authentication** > **Authentication methods**: **Basic authentication**; **User** `security`; **Password**: paste from the clipboard;
+    - **Authentication** > **Authentication methods** > **Authentication method**: **Basic authentication**; **User** `security`; **Password**: paste from the clipboard;
     - no custom HTTP headers (the gateway sets `X-Scope-OrgID` from the user and replaces any header sent);
     - **Save & test**.
 
-    **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept. Then clear the clipboard with `wl-copy --clear`.
+    **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept. Then clear the clipboard:
+
+    ```bash
+    wl-copy --clear
+    ```
+
+    **Expected:** no output.
 
 5. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step):
 

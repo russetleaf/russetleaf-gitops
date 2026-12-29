@@ -16,11 +16,18 @@ loki:
   # Grafana reads as one tenant per data source.
   auth_enabled: true
   # The gateway's users, one per tenant. With loki.tenants set, the chart's nginx
-  # configuration maps each Basic Auth user to its tenant (map $remote_user
+  # configuration uses the Basic Auth user name as the tenant (map $remote_user
   # $loki_gateway_orgid, default $remote_user) and gateway.nginxConfig.locationSnippet
   # sets X-Scope-OrgID from it in every location, replacing any header the client sent.
+  # Do not remove this list: it looks unused, since it holds no passwords, but with it
+  # empty the chart passes the client's own X-Scope-OrgID through (its map defaults to
+  # $http_x_scope_orgid and the locationSnippet is not rendered), so any client could
+  # choose its tenant again. tools/check_loki_gateway_tenants.py fails CI if the gateway
+  # is enabled and this list is empty.
   # No passwords here: the users file comes from gateway.basicAuth.existingSecret, so
   # the chart's own htpasswd template, the only place it reads them, is not rendered.
+  # Every user in that file becomes a tenant of its own name, so it holds only apps and
+  # security (base/gateway-externalsecret.yaml).
   tenants:
     - name: apps
     - name: security
@@ -156,14 +163,15 @@ gateway:
     # Secrets Manager entry rl/onprem/logging/loki-gateway-credentials
     # (base/gateway-externalsecret.yaml).
     existingSecret: logging-loki-gateway-htpasswd
-  # A high UID and GID, as Loki's own pod has (10001), rather than the image's 101:
-  # nginx writes only to /tmp (its pid and temporary files, an emptyDir) and reads its
-  # configuration and users file from world-readable volumes.
+  # The image's own UID and GID, 101, which are also the chart's defaults: the image's
+  # README says to rebuild the image with other build arguments to run as a different
+  # user ("rebuild the image using the following Docker build arguments"), so the
+  # vendor's documented user is kept rather than a high UID of our own.
   podSecurityContext:
-    fsGroup: 10101
-    runAsGroup: 10101
+    fsGroup: 101
+    runAsGroup: 101
     runAsNonRoot: true
-    runAsUser: 10101
+    runAsUser: 101
     seccompProfile:
       type: RuntimeDefault
   # Liveness on /livez, which nginx answers itself without Basic Auth; readiness stays
@@ -176,6 +184,7 @@ gateway:
     failureThreshold: 3
   # bcrypt is checked on every request (about 3 pushes a second from the three Alloy
   # pods); the limit is set from the week of measurements (I1-39), as for Loki's.
+  # Whether bcrypt stays is pending the operator (spec 6.3, decision 11).
   resources:
     requests:
       cpu: 50m
