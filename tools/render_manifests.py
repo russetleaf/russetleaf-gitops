@@ -175,18 +175,16 @@ def main(argv=None):
                         help='render nothing; fail if any source is at the placeholder digest')
     args = parser.parse_args(argv)
     repo_root = Path.cwd()
+    sites = [(repo_root / folder, subfolder) for folder, subfolder in SITES
+             if (repo_root / folder).is_dir()]
     if args.forbid_placeholders:
         apps = {}
-        for folder, _ in SITES:
-            if (repo_root / folder).is_dir():
-                apps.update({f'{folder.name}/{name}': app
-                             for name, app in applications(repo_root / folder).items()})
+        for folder, _ in sites:
+            apps.update({f'{folder.name}/{name}': app for name, app in applications(folder).items()})
         return forbid_placeholders(apps)
     failed = False
-    for folder, subfolder in SITES:
-        if not (repo_root / folder).is_dir():
-            continue
-        if not render_site(repo_root / folder, args.out / subfolder, repo_root, args.kube_version):
+    for folder, subfolder in sites:
+        if not render_site(folder, args.out / subfolder, repo_root, args.kube_version):
             failed = True
     return 1 if failed else 0
 

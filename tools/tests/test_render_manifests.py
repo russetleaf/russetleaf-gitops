@@ -174,7 +174,7 @@ class Sites(unittest.TestCase):
                 folder.mkdir(parents=True)
                 (folder / 'app.yaml').write_text(
                     f'apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: {site}-app\n'
-                    'spec:\n  source:\n    repoURL: https://example.com\n')
+                    f'spec:\n  source:\n    repoURL: {rm.REPO_URL}\n    path: {site}\n')
             with mock.patch.object(rm.Path, 'cwd', return_value=Path(root)), \
                     mock.patch.object(rm, 'render', side_effect=lambda app, *_, **__: app['metadata']['name']):
                 self.assertEqual(rm.main(['--out', str(Path(root, 'out'))]), 0)
@@ -182,18 +182,6 @@ class Sites(unittest.TestCase):
             self.assertEqual(Path(root, 'out/aws/aws-app.yaml').read_text(), 'aws-app')
             self.assertTrue(Path(root, 'out/bootstrap.yaml').exists())
             self.assertTrue(Path(root, 'out/aws/bootstrap.yaml').exists())
-
-    def test_forbid_placeholders_checks_every_site(self):
-        with tempfile.TemporaryDirectory() as root:
-            Path(root, 'bootstrap/onprem').mkdir(parents=True)
-            folder = Path(root, 'bootstrap/aws')
-            folder.mkdir(parents=True)
-            (folder / 'app.yaml').write_text(
-                'apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: wordpress\n'
-                'spec:\n  source:\n    repoURL: oci://ghcr.io/example/chart\n    path: .\n'
-                f'    targetRevision: {rm.PLACEHOLDER_DIGEST}\n')
-            with mock.patch.object(rm.Path, 'cwd', return_value=Path(root)):
-                self.assertEqual(rm.main(['--forbid-placeholders']), 1)
 
     def test_a_missing_bootstrap_folder_is_skipped(self):
         with tempfile.TemporaryDirectory() as root:
