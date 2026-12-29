@@ -21,7 +21,7 @@ When an attacker may hold cluster-admin or root on a node, nothing the cluster r
 
 ## Impact
 
-Everything the cluster serves or holds is at risk: the site, its database (personal data), and every credential in its Secrets (the AWS keys for External Secrets, backups and media, the Cloudflare tunnel token, the Slack webhooks). Declare **SEV1** ([`incident-response.md`](incident-response.md)); the site is taken offline in the containment stage and stays offline until the rebuild is checked, which takes a day or more. If personal data may have been read, the breach runbook's 72-hour clock starts when that is found.
+Everything the cluster serves or holds is at risk: the site, its database (personal data), and every credential in its Secrets (the AWS keys for External Secrets, backups and media, the token of the Cloudflare Tunnel `rl-onprem`, the Slack webhooks). Declare **SEV1** ([`incident-response.md`](incident-response.md)); the site is taken offline in the containment stage and stays offline until the rebuild is checked, which takes a day or more. If personal data may have been read, the breach runbook's 72-hour clock starts when that is found.
 
 ## Checks
 
@@ -84,7 +84,7 @@ Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `
 
 - Every commit on `main` of each repository since the time in check 2 is signed by a known key and merged through a reviewed pull request (`git log --show-signature <commit before the compromise>..origin/main` shows `Good signature` from the operator's signing key, or GitHub's web-flow key for squash merges).
 - The organization's audit log (GitHub, the organization's **Settings**, **Logs**, **Audit log**) shows no change to rulesets, members, deploy keys, GitHub Apps or Actions secrets that the operator did not make.
-- Every image digest the rebuilt cluster will run passes [`supply-chain-compromise.md`](supply-chain-compromise.md)'s check 3 (the trusted signer, a commit before the compromise or after a reviewed fix).
+- Every image digest the rebuilt cluster is to run passes [`supply-chain-compromise.md`](supply-chain-compromise.md)'s check 3 (the trusted signer, a commit before the compromise or after a reviewed fix).
 
 Any finding here moves the incident into [`supply-chain-compromise.md`](supply-chain-compromise.md) before the rebuild goes on.
 

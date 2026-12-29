@@ -57,7 +57,13 @@ kubectl -n wordpress exec deployment/wordpress -c wordpress -- wp plugin list
 
 Expected: the posts changed since the last known-good time, with their authors; the plugins the image ships (step 5.1), all `active` as expected. A plugin the image does not ship means code ran in the pod: follow the forensics runbook (`compromised-container.md`, step 7.13; **Pending**) before going further, and treat the incident as a container compromise too.
 
-**4. The time of the compromise:** from the earliest unknown account's `user_registered`, the earliest injected `post_modified`, and the sign-ins in Loki (Grafana, **Explore**, tenant `apps`, `{namespace="wordpress"} |= "wp-login.php"`). Post the time, in UTC and New York time, in the thread: the restore below uses a backup taken before it.
+**4. The time of the compromise:** from the earliest unknown account's `user_registered`, the earliest injected `post_modified`, and the sign-ins in Loki (Grafana, **Explore**, the data source for the tenant `apps`), with this query:
+
+```logql
+{namespace="wordpress"} |= "wp-login.php"
+```
+
+Post the time, in UTC and New York time, in the thread: the restore below uses a backup taken before it.
 
 ## Likely causes
 

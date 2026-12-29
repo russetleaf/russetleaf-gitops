@@ -108,7 +108,7 @@ Check that the change contained the harm the way the incident needs (the workloa
 argocd app diff <name> --core
 ```
 
-Expected: when the pull request records the change, no difference (the cluster already matches Git); when it reverts the change, the difference the revert will apply, which the next step's sync applies.
+Expected: when the pull request records the change, no difference (the cluster already matches Git); when it reverts the change, the difference the revert makes, which the next step's sync applies.
 
 **5. Turn auto-sync back on, root first,** to the settings that check 3 recorded and `bootstrap/onprem/root.yaml` holds:
 
