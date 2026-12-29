@@ -1,0 +1,39 @@
+# Argo CD managing itself on rl-use1 (Phase 3 step 2.1), adopting the Helm release that
+# russetleaf-infra's modules/eks-argocd installs at every demo-up, with the same chart
+# version and the same two value files, in the same order: the on-premises values (the
+# notification triggers and the Application health check the waves rely on), then the AWS
+# ones on top ([aws] in the messages, the cluster label). Argo CD requires server-side sync
+# when it manages itself, as on premises.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.12
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/platform/argocd/overlays/onprem/values.yaml
+          - $values/platform/argocd/overlays/aws/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

@@ -1,0 +1,95 @@
+# The AppProjects of rl-use1 (Phase 3 step 2.1), the same three as on premises. Each
+# limits its Applications to their repositories, destination namespaces and resource kinds,
+# and warns about objects in those namespaces that no Application owns (ADR 1034). The
+# on-premises-only repositories and namespaces (cloudflared, local-path, MariaDB, Valkey,
+# the ARC runners) are left out, so an Application for them cannot sync here even by
+# mistake. Each step that adds an Application to bootstrap/aws/ adds its chart repository
+# and namespace here in the same change, as on premises, so the projects list only what
+# the folder's Applications use.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bootstrap
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The root Application and the AppProjects. Admin-only, like any app of apps.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+    - group: argoproj.io
+      kind: AppProject
+  orphanedResources:
+    warn: false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Cluster services on rl-use1, Argo CD among them.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+    - https://argoproj.github.io/argo-helm
+    # The prometheus-operator CRDs (Phase 3 step 2.1; monitoring in step 2.4).
+    - https://prometheus-community.github.io/helm-charts
+    # ExternalDNS (Phase 3 step 2.2).
+    - https://kubernetes-sigs.github.io/external-dns/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+    # ExternalDNS (Phase 3 step 2.2).
+    - server: https://kubernetes.default.svc
+      namespace: external-dns
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
+    ignore:
+      # Written by OpenTofu from Secrets Manager at every demo-up (Phase 3 step 1.8).
+      - kind: Secret
+        name: argocd-notifications-secret
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The applications. No cluster-wide objects but their namespaces.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  # No destination until WordPress's Application (Phase 3 step 3.1) adds its namespace,
+  # so nothing can sync in this project before then.
+  destinations: []
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
