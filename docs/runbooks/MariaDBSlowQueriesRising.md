@@ -19,7 +19,15 @@ Degraded: **SEV3**.
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **The running statements:** on the primary, as in [`MariaDBConnectionsNearLimit.md`](MariaDBConnectionsNearLimit.md), with `SELECT ID, USER, TIME, LEFT(INFO, 200) FROM information_schema.PROCESSLIST WHERE COMMAND <> 'Sleep' ORDER BY TIME DESC LIMIT 20`.
 2. **What changed:** a plugin or theme update, a new WordPress release, or an import, in `#rl-deploys`.
@@ -34,8 +42,16 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **A bad update** (risk low, reversible, Git): roll WordPress back to the previous release.
+
+    **Expected:** once Argo CD has applied it, WordPress's pods `Running` with every container ready, and Check 1 shows no statement running longer than 2 seconds.
+
 - **The cache down** (risk low): follow [`ValkeyDown.md`](ValkeyDown.md).
+
+    **Expected:** Valkey's pod `Running` with every container ready, and the hit ratio back to normal on its dashboard.
+
 - **A runaway statement** (risk medium, command): `KILL <ID>` on the primary as root.
+
+    **Expected:** the statement gone from Check 1's list.
 
 ## Escalation
 

@@ -19,7 +19,15 @@ No data is lost while it lasts, but the next disaster would lose more than the o
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **The Backup and its Jobs:** `kubectl -n wordpress get backup wordpress-6h` (`COMPLETE` and `STATUS`), then `kubectl -n wordpress get cronjob wordpress-6h` and `kubectl -n wordpress get jobs --sort-by=.metadata.creationTimestamp | grep wordpress-6h`.
 2. **The newest Job's log:** `kubectl -n wordpress logs job/<newest wordpress-6h job> --all-containers`. The first container runs `mariadb-dump`; the second uploads to S3. The bucket's 30-day lifecycle rule deletes old dumps, and the `Backup`'s `maxRetention` (60 days) is longer, so the Job never deletes anything; an `error removing old backup` line means a dump older than 60 days is still listed, so check the bucket's lifecycle rule (it does not fail the Job).
@@ -36,8 +44,16 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **Run a backup now** (risk low, reversible, command): `kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)`, then follow it with `kubectl -n wordpress logs -f --pod-running-timeout=2m --all-containers job/<name>`, which waits up to 2 minutes for the Job's pod to run; the alert clears once the CronJob records a success at the next scheduled run, or at once if the manual Job is counted (kube-state-metrics reads the CronJob's own last success).
+
+    **Expected:** `job.batch/wordpress-6h-manual-<time> created`; the log ends with the upload and no error; `kubectl -n wordpress get job wordpress-6h-manual-<time>` shows `COMPLETIONS` `1/1`.
+
 - **A replaced or revoked key** (risk low, Git or command): check the Secrets Manager entry `rl/onprem/wordpress/db-backup-access-key`, then force a refresh with `kubectl -n wordpress annotate externalsecret mariadb-backup-s3 force-sync=$(date +%s) --overwrite`.
+
+    **Expected:** `externalsecret.external-secrets.io/mariadb-backup-s3 annotated`; Check 3 shows `STATUS` `SecretSynced` and `READY` `True`; then run a backup now, as above.
+
 - **A suspended schedule** (risk low, Git): set `schedule.suspend: false` in `platform/mariadb/base/backup.yaml`.
+
+    **Expected:** once Argo CD has applied it, `kubectl -n wordpress get cronjob wordpress-6h` shows `SUSPEND` `False`, and the next scheduled run completes `1/1`.
 
 ## Escalation
 
