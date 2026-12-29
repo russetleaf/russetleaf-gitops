@@ -30,7 +30,9 @@ jobs:
     # and the CRDs catalog at a fixed commit for Argo CD's and Cilium's kinds), and
     # scanned by Checkov. The charts' existing findings are in .checkov-manifests.baseline,
     # so a change that adds a finding fails; a chart upgrade that changes them updates
-    # the baseline in the same pull request, after reading the new findings.
+    # the baseline in the same pull request, after reading the new findings, and the
+    # reasons each finding is accepted, which the JSON file cannot hold, in the statement
+    # of applicability: https://docs.russetleaf.dev/security/controls-matrix/#accepted-configuration-deviations-third-party-charts
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
