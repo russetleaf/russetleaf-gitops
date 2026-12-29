@@ -103,15 +103,21 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(knp.judge({'expect': 'allow', 'to': 'x'}, 0, ''))
         self.assertFalse(knp.judge({'expect': 'allow', 'to': 'x'}, 1, 'TIMEOUT'))
 
-    def test_deny_in_the_cluster_needs_a_timeout_or_refusal(self):
+    def test_deny_in_the_cluster_needs_a_drop(self):
         self.assertTrue(knp.judge({'expect': 'deny', 'to': 'x'}, 1, 'TIMEOUT\n'))
-        self.assertTrue(knp.judge({'expect': 'deny', 'to': 'x'}, 1, 'REFUSED\n'))
+        self.assertFalse(knp.judge({'expect': 'deny', 'to': 'x'}, 1, 'REFUSED\n'))
+        self.assertFalse(knp.judge({'expect': 'deny', 'to': 'x'}, 1, 'OTHER: no route to host'))
         self.assertFalse(knp.judge({'expect': 'deny', 'to': 'x'}, 1, 'UNKNOWN: bad'))
         self.assertFalse(knp.judge({'expect': 'deny', 'to': 'x'}, 0, ''))
 
-    def test_deny_of_a_host_also_accepts_a_dns_refusal(self):
-        self.assertTrue(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'DNS: lookup x: refused'))
-        self.assertFalse(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'UNKNOWN: bad'))
+    def test_deny_of_a_host_needs_a_drop_or_the_dns_proxy_refusal(self):
+        refused = 'DNS: lookup x on 10.96.0.10:53: server misbehaving'
+        self.assertTrue(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'TIMEOUT'))
+        self.assertTrue(knp.judge({'expect': 'deny', 'host': 'x'}, 1, refused))
+        self.assertFalse(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'DNS: lookup x on 10.96.0.10:53: no such host'))
+        self.assertFalse(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'OTHER: connection reset'))
+        self.assertFalse(knp.judge({'expect': 'deny', 'host': 'x'}, 1, 'REFUSED'))
+        self.assertFalse(knp.judge({'expect': 'deny', 'to': 'x'}, 1, refused))
 
 
 class Manifests(unittest.TestCase):

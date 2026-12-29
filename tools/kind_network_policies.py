@@ -16,9 +16,11 @@ CI") runs this on every pull request:
         does not apply), then for each policy: starts the pods its test file names,
         applies the policy, checks that Cilium reports it valid (when Cilium sets the
         condition), and runs each connection in the test file: an allowed one must
-        connect, a denied one must time out or be refused.
+        connect, a denied one must be dropped (TIMEOUT), or, for a DNS name, refused
+        by Cilium's DNS proxy.
 
-Every policy has a test file beside it, tests/<policy file name>:
+Every policy it tests needs a test file beside it, tests/<policy file name> (proposed:
+which policies need one is step 6.3's decision 8, pending the operator):
 
   namespaces:              # optional: labels for namespaces the test creates
     logging:
@@ -47,6 +49,10 @@ decision 4) are applied before any other policy is tested and stay applied, sinc
 policy runs under them on rl-onprem. Before them, the self-test (ci/network-policies/)
 checks that the cluster enforces a policy at all. Policies are applied as written in
 their files; an overlay's patch to a policy is not applied.
+
+Not covered: agnhost reports a REFUSED and a SERVFAIL answer alike ("server
+misbehaving", from Go's resolver), and cannot tell Cilium's DNS proxy's refusal from an
+upstream server's, so a denied DNS name's case passes on either.
 
 Every helm and kubectl call names the kind context, and run stops unless that context's
 API server is on 127.0.0.1, where kind publishes it.
@@ -77,6 +83,8 @@ AGNHOST = ('registry.k8s.io/e2e-test-images/agnhost:2.68.0'
            '@sha256:bca0907778bb7505ffc553c3cc7ff58d0d532ba5529797546e080e931b25d062')
 # The values of Cilium's kind guide (https://docs.cilium.io/en/stable/installation/kind/).
 CILIUM_SET = ['image.pullPolicy=IfNotPresent', 'ipam.mode=kubernetes']
+# Go's resolver's message for a REFUSED (or SERVFAIL) answer (net/dnsclient_unix.go).
+DNS_REFUSED = 'server misbehaving'
 ATTEMPTS = 5
 CONNECT_TIMEOUT = '3s'
 WAIT = '300s'
@@ -219,10 +227,15 @@ def judge(case, returncode, stderr):
         return returncode == 0
     if returncode == 0:
         return False
-    # A pod is checked to serve the port, so in the cluster a denial is a drop (TIMEOUT)
-    # or a refusal; a DNS name may also be refused by Cilium's DNS proxy (DNS, OTHER).
-    allowed = ('TIMEOUT', 'REFUSED') if 'to' in case else ('TIMEOUT', 'REFUSED', 'DNS', 'OTHER')
-    return stderr.strip().startswith(allowed)
+    # Only Cilium's own denials count. A policy drop is silent, so the connection times
+    # out (TIMEOUT); a server that refuses (REFUSED), no route (OTHER) or a name that does
+    # not exist ("no such host") is not a policy result. For a DNS name, Cilium's DNS
+    # proxy may instead answer REFUSED (dnsProxy.dnsRejectResponseCode, `refused` by
+    # default), which Go's resolver in agnhost reports as "server misbehaving".
+    verdict = stderr.strip()
+    if verdict.startswith('TIMEOUT'):
+        return True
+    return 'host' in case and verdict.startswith('DNS:') and DNS_REFUSED in verdict
 
 
 # --- The cluster --------------------------------------------------------------------------
