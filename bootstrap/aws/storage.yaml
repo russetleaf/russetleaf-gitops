@@ -1,0 +1,28 @@
+# The gp3 StorageClass, the default class on rl-use1 (Phase 3 step 2.2). Wave -3, after
+# Cilium and Argo CD, before the services that claim volumes; the EBS CSI driver itself is
+# an EKS add-on of Phase 3 step 1.4.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: storage
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/storage/overlays/aws
+  destination:
+    server: https://kubernetes.default.svc
+    # The StorageClass is cluster-wide and ignores it; the platform project needs one.
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

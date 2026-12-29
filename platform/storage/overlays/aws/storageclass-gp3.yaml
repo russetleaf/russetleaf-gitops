@@ -1,0 +1,26 @@
+# gp3 EBS volumes, the default class on rl-use1 (Phase 3 step 2.2).
+# - encrypted with no kmsKeyId: each volume uses the account's EBS encryption by default
+#   and its key (ADR 1019); the volumes die with each demo.
+# - WaitForFirstConsumer: a volume is created in the zone of the node that runs its pod.
+# - Delete: deleting a claim deletes its volume.
+# - The tags: the AWS provider's default tags of envs/aws, with ManagedBy naming the
+#   driver, so the tag policy's values hold and demo-down's leftovers check finds a
+#   volume left behind by its Stack tag.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+  tagSpecification_1: "Project=russetleaf"
+  tagSpecification_2: "Site=aws"
+  tagSpecification_3: "Env=prod"
+  tagSpecification_4: "Stack=demo"
+  tagSpecification_5: "ManagedBy=ebs-csi-driver"
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+allowVolumeExpansion: true
