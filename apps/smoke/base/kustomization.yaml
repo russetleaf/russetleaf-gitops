@@ -5,6 +5,7 @@ resources:
   - configmap.yaml
   - web.yaml
   - route.yaml
+  - networkpolicy.yaml
 # nginx's stable release by tag and digest; Renovate updates both.
 images:
   - name: docker.io/nginxinc/nginx-unprivileged

@@ -49,6 +49,10 @@ spec:
       namespace: argocd
     - server: https://kubernetes.default.svc
       namespace: kube-system
+    # The network policy of the kubelet serving-certificate approver, which Talos
+    # installs (step 6.3).
+    - server: https://kubernetes.default.svc
+      namespace: kubelet-serving-cert-approver
     # Cilium's Roles for TLS interception secrets live in their own namespace.
     - server: https://kubernetes.default.svc
       namespace: cilium-secrets

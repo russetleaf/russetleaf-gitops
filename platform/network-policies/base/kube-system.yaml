@@ -1,0 +1,276 @@
+# The network policies of kube-system's ordinary pods (step 6.3; ADR 1033). Cilium's
+# agent, operator and Envoy and the control plane run on the host network, which
+# endpoint policies do not govern; CoreDNS and metrics-server come from Talos's inline
+# manifests (russetleaf-infra envs/onprem), and Hubble Relay, the Hubble UI and Hubble's
+# certificate Job from the Cilium chart, whose Application syncs only by hand. They are
+# kept here rather than with Cilium, so that a policy change never needs Cilium's manual
+# sync. kube-system is enforced last (spec 6.3, "Rollout"). The file ends with the
+# policy of the other component from Talos's inline manifests, the kubelet
+# serving-certificate approver, in its own namespace.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+#
+# CoreDNS answers every pod and the nodes on 53, and Prometheus on 9153 (the chart's
+# ServiceMonitor coredns); it resolves cluster names through the API server and
+# forwards the rest to the upstream resolvers in the nodes' configuration, outside the
+# cluster. Its health and readiness ports answer the kubelet from the node, which
+# Cilium admits by default. It carries no DNS rule of its own: the pods' lookups reach
+# it through Cilium's DNS proxy already.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: coredns
+  namespace: kube-system
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:k8s-app: kube-dns
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEntities:
+        - cluster
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9153"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+---
+# metrics-server: the API server's calls to the aggregated metrics API on 10250, and out
+# to the API server and to every node's kubelet on 10250 (spec 6.3, "Nodes"; the
+# node-port deny of decision 5 exempts it by this label).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: metrics-server
+  namespace: kube-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: metrics-server
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEntities:
+        - kube-apiserver
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "10250"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "10250"
+              protocol: TCP
+---
+# Hubble Relay: the Hubble UI's queries on 4245, and out to every agent's Hubble server
+# on the nodes' port 4244 (the node-port deny of decision 5 exempts it by this label).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-relay
+  namespace: kube-system
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:k8s-app: hubble-relay
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:k8s-app: hubble-ui
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4244"
+              protocol: TCP
+---
+# The Hubble UI: the HTTPRoute hubble-ui (network.russetleaf.dev) through the public
+# Gateway's Envoy on 8081, and out to Hubble Relay and the API server (its backend
+# lists namespaces).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-ui
+  namespace: kube-system
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:k8s-app: hubble-ui
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:k8s-app: hubble-relay
+      toPorts:
+        - ports:
+            - port: "4245"
+              protocol: TCP
+---
+# Hubble's certificate Job and CronJob, which write the Hubble TLS Secrets through the
+# API server.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hubble-generate-certs
+  namespace: kube-system
+spec:
+  endpointSelector:
+    matchLabels:
+      k8s:k8s-app: hubble-generate-certs
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+---
+# The kubelet serving-certificate approver, from Talos's inline manifests: it approves
+# the kubelets' certificate requests through the API server, and nothing calls it (its
+# health port answers the kubelet from the node).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: kubelet-serving-cert-approver
+  namespace: kubelet-serving-cert-approver
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: kubelet-serving-cert-approver
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

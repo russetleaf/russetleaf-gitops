@@ -15,6 +15,9 @@
 #   the rule had not yet expired and log "error removing old backup" for each
 #   (operator source, cmd/backup/main.go). The bucket's policy refuses requests without
 #   TLS, so s3.tls is on.
+# - The Job's pods carry app.kubernetes.io/name: mariadb-backup, which the operator does
+#   not set on its own, so the network policy mariadb-backup can select them and the
+#   members can admit them (networkpolicy.yaml, step 6.3).
 apiVersion: k8s.mariadb.com/v1alpha1
 kind: Backup
 metadata:
@@ -43,6 +46,9 @@ spec:
         key: secret-access-key
       tls:
         enabled: true
+  podMetadata:
+    labels:
+      app.kubernetes.io/name: mariadb-backup
   backoffLimit: 2
   successfulJobsHistoryLimit: 4
   failedJobsHistoryLimit: 2

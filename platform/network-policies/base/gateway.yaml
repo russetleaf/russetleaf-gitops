@@ -1,0 +1,75 @@
+# The public Gateway's sources (step 6.3; the project review's finding 3a). Cilium's
+# Gateway API runs on the per-node Envoy, and "Traffic that arrives at Envoy for Ingress
+# or Gateway API is assigned the special ingress identity in Cilium's Policy engine";
+# policy is enforced twice, "before traffic arrives at the ingress identity, and after,
+# when it is about to exit the per-node Envoy", so "it's important to ensure that both
+# steps are allowed" (https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
+# This policy selects that identity as Cilium's example does
+# (https://docs.cilium.io/en/stable/network/servicemesh/ingress-and-network-policy/)
+# and admits only cloudflared, the tunnel, so every request has passed Cloudflare
+# Access; requests from other pods, from the LAN and from WireGuard clients through the
+# NodePort Gateway are refused once the policy is enforced.
+#
+# The blackbox exporter's probe of the site (platform/monitoring/base/probe.yaml) also
+# goes to the gateway's Service from inside the cluster. Whether it becomes a second
+# source here, or the probe moves to the public address through Cloudflare, is a
+# decision pending with the operator (spec 6.3); until it is answered the exporter is
+# not admitted, and the policy is not enforced, since enforcing it as written would
+# fail that probe and fire SiteDown.
+#
+# Out of Envoy, it allows only the HTTPRoutes' backends, each of whose own policies
+# admits the ingress entity on the same port: Argo CD's server, the Hubble UI, Grafana
+# and the smoke page. A new HTTPRoute adds its backend here.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so the policy drops nothing, and finding 3a's direct path stays open, until a later
+# pull request removes those lines. Before that pull request, Hubble's flows to the
+# ingress identity must show only these sources, and the acceptance test (spec 6.3)
+# then checks that a request with Host: network.russetleaf.dev from a test pod, a LAN
+# host and a WireGuard client is refused, while https://network.russetleaf.dev through
+# the tunnel still asks for Access.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: network-policies-gateway
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: reserved:ingress
+        operator: Exists
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cloudflared
+            app.kubernetes.io/name: cloudflared
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: argocd
+            app.kubernetes.io/name: argocd-server
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: smoke-test
+            app.kubernetes.io/name: smoke
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: hubble-ui
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: grafana
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP

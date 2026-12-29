@@ -1,0 +1,65 @@
+# cloudflared's network policy (step 6.3; ADR 1033). Nothing comes in: the tunnel's
+# connections are outbound, the kubelet's probes on port 2000 come from the node (which
+# Cilium admits by default), and no ServiceMonitor scrapes it. Out, by DNS name, only
+# what Cloudflare lists for a tunnel behind a firewall
+# (https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/tunnel-with-firewall/):
+# - region1 and region2.v2.argotunnel.com on 7844, TCP and UDP (QUIC), found through
+#   the SRV lookup of _v2-origintunneld._tcp.argotunnel.com and the TXT lookup of
+#   cfd-features.argotunnel.com, which the DNS rule lets through;
+# - api.cftunnel.com on 443, required while the Deployment runs --post-quantum
+#   (cloudflared 2026.12.2 and later; the project review's finding 3c);
+# - russetleaf.cloudflareaccess.com on 443, to validate the Access JWT once the tunnel's
+#   access origin setting is on (the project review's finding 3a);
+# and the public Gateway's Envoy (the ingress entity) on port 80, the only origin.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: region1.v2.argotunnel.com
+        - matchName: region2.v2.argotunnel.com
+      toPorts:
+        - ports:
+            - port: "7844"
+              protocol: TCP
+            - port: "7844"
+              protocol: UDP
+    - toFQDNs:
+        - matchName: api.cftunnel.com
+        - matchName: russetleaf.cloudflareaccess.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP

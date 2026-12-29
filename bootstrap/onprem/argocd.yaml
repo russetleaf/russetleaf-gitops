@@ -22,6 +22,8 @@ spec:
     - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
       targetRevision: main
       ref: values
+      # Argo CD's network policies (step 6.3).
+      path: platform/argocd/overlays/onprem
   destination:
     server: https://kubernetes.default.svc
     namespace: argocd

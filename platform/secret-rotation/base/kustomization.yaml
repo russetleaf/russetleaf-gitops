@@ -1,6 +1,7 @@
 # The rotation job (step 4.5): its CronJob, its identity, the Secret it switches between
-# the two WordPress database users, and its alert (promtool tests in rules/tests/). Its
-# image is built from image/ and ../../scripts/secret-rotation/.
+# the two WordPress database users, its network policy (step 6.3), and its alert
+# (promtool tests in rules/tests/). Its image is built from image/ and
+# ../../scripts/secret-rotation/.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: wordpress
@@ -14,4 +15,5 @@ resources:
   - rbac.yaml
   - secret.yaml
   - cronjob.yaml
+  - networkpolicy.yaml
   - rules/secret-rotation.yaml

@@ -1,0 +1,54 @@
+# Valkey's network policy (step 6.3; ADR 1033), in WordPress's namespace. Valkey answers
+# on 6379 only its clients: WordPress (step 5.2), the rotation job, and the acceptance
+# tests' client pod (tests/client-test.yaml) when it is applied by hand; Prometheus
+# scrapes redis_exporter, the pod's sidecar, on 9121 (the chart's ServiceMonitor). The
+# sidecar reaches Valkey inside the pod, and the kubelet's probes come from the node,
+# which Cilium admits by default. Out, Valkey needs nothing but DNS.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until a later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: valkey
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+      app.kubernetes.io/instance: valkey
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: wordpress
+        - matchLabels:
+            app.kubernetes.io/name: secret-rotation
+        - matchLabels:
+            app.kubernetes.io/name: valkey-client-test
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9121"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
