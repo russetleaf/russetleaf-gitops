@@ -11,4 +11,7 @@ resources:
   - networkpolicy.yaml
   - rules/loki.yaml
   - rules/kube-audit.yaml
+  # The Talos alerts (step 4.7): one ConfigMap per tenant, tested by
+  # tools/tests/test_talos_rules.py.
+  - rules/talos.yaml
   - grafana-datasource.yaml
