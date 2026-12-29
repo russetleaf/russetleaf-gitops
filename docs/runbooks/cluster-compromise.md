@@ -62,7 +62,7 @@ Work in this order, and post in the thread when each stage ends. Nothing in the 
 talosctl -n <control-plane node IP> etcd snapshot "${HOME}/rl-evidence/rl-onprem-etcd-$(date -u +%Y%m%dT%H%M%SZ).snapshot"
 ```
 
-Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `os:admin` is the break-glass one (Bitwarden item `rl-onprem - talosconfig`); the daily `os:reader` one cannot take a snapshot. Hash every file with `sha256sum` into a manifest and upload them to the evidence bucket as the forensics runbook says (**Pending**, step 7.13: the bucket `rl-org-forensic-evidence-<suffix>` and the workstation profile for the `forensic-upload` permission set, which has no name yet: pending: the naming standard has no row).
+Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `os:admin` is the break-glass one (Bitwarden item `rl-onprem - talosconfig`); the daily `os:reader` one cannot take a snapshot. Hash every file with `sha256sum` into a manifest and upload them to the evidence bucket as the forensics runbook says (**Pending**, step 7.13: the bucket `rl-org-forensic-evidence-<suffix>` and the workstation profile for the `forensic-upload` permission set, proposed as `rl-logs-forensic-upload`, **pending the operator**: a new naming-standard rule, [step 7.14 spec](https://docs.russetleaf.dev/specs/phase-1/7.14-incident-runbooks/), decision 2).
 
 **2. Contain: take the cluster off the internet.** In this order, each posted in the thread:
 
@@ -75,7 +75,7 @@ Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `
     6. "Copy the new token from the dialog."
 
     Expected: the tunnel's status turns **Down** (or **Inactive**) within a minute and `https://russetleaf.dev` returns Cloudflare's error page.
-2. **Save the new token in Bitwarden** at once, while the dialog still shows it, since the rebuild uses it in stage 7: in the Bitwarden desktop app, with the app showing the project's account, create a **Login** item named `Cloudflare russetleaf - rl-onprem tunnel token` (the naming standard's rule for a token: `<provider> <account> - <purpose>`), the token pasted into its **Password** field, and select **Save**; then clear the clipboard by copying any other text. **Check the item** ([check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item)), **found**: in a terminal, first check the CLI:
+2. **Save the new token in Bitwarden** at once, while the dialog still shows it, since the rebuild uses it in stage 7 (**pending the operator**: keeping this copy in Bitwarden is a new place the credential is kept, [step 7.14 spec](https://docs.russetleaf.dev/specs/phase-1/7.14-incident-runbooks/), decision 3; until it is answered, skip this item and its checks, and read the token again from the Tunnel token card in stage 7): in the Bitwarden desktop app, with the app showing the project's account, create a **Login** item named `Cloudflare russetleaf - rl-onprem tunnel token` (the naming standard's rule for a token: `<provider> <account> - <purpose>`), the token pasted into its **Password** field, and select **Save**; then clear the clipboard by copying any other text. **Check the item** ([check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item)), **found**: in a terminal, first check the CLI:
 
     ```bash
     export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
@@ -97,7 +97,16 @@ Expected: `etcd snapshot saved to "<path>"` and its size. The talosconfig with `
     bw list items --search "${n}" | jq -r --arg n "${n}" '[.[] | select(.name == $n)] | "\(length) item(s) named \($n)", (.[] | "password: \(if (.login.password // "") == "" then "empty" else "set" end)")'
     ```
 
-    Expected: `Syncing complete.`, `1 item(s) named Cloudflare russetleaf - rl-onprem tunnel token`, `password: set`. It **works** in stage 7, where the value from the item is compared with the token OpenTofu writes to Secrets Manager.
+    Expected: `Syncing complete.`, `1 item(s) named Cloudflare russetleaf - rl-onprem tunnel token`, `password: set`.
+
+    **Works,** at once: the value read from the item equals the token Cloudflare now holds for the tunnel. The dashboard's Tunnel token card copies the current token ([Cloudflare's tunnel token page](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/remote-tunnel-permissions/)), so the command below waits at its prompt while the token is copied, then compares the clipboard with the item without printing either, and clears the clipboard. Paste the block; the last line waits with `Copy the token, then press Enter:`; on the tunnel `rl-onprem`'s **Overview** tab, in the **Tunnel token** card, select the copy button; then press **Enter** in the terminal:
+
+    ```bash
+    n='Cloudflare russetleaf - rl-onprem tunnel token'
+    read -r -p 'Copy the token, then press Enter: ' _; wl-paste -n | cmp -s - <(bw list items --search "${n}" | jq -j --arg n "${n}" '.[] | select(.name == $n) | .login.password') && echo "Token matches" || echo "Token DIFFERS"; wl-copy --clear
+    ```
+
+    Expected: `Token matches`. On `Token DIFFERS`, edit the item's **Password** field with the token from the card, select **Save**, and run the block again. The prompt and the comparison are on one line so that the shell has read the whole block before `read` waits.
 3. **The nodes' outbound access:** unplug each node's network cable, once its captures in stage 1 are done. The nodes keep running, so nothing in memory is lost, and the attacker loses any connection out.
 
 **3. Revoke every credential the cluster could reach.** The attacker may have read every Secret, so every credential in the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/)'s inventory that the cluster holds, or that the nodes or the workstation's cluster credentials could reach, is revoked and replaced by that runbook's own rows, starting with those that reach outside the cluster: the External Secrets bootstrap key, the database backup and restore keys, the media key and the SES SMTP credentials (AWS IAM users in `russetleaf-onprem`), the tunnel's token (already refreshed above), the Slack incoming webhooks for `#rl-onprem-alerts` and `#rl-security`, the heartbeat URL, the self-hosted runners' GitHub App key, the Grafana admin password, the Google OAuth client secret `rl-onprem-access`, and the Talos client credentials and secrets bundle. For each, the runbook's check for use since the time recorded in check 2 is run, in the organization trail for the AWS keys.
@@ -145,7 +154,7 @@ Any finding here moves the incident into [`supply-chain-compromise.md`](supply-c
 4. The database is restored from before the compromise, the erasure log re-applied, and the rotation job has run.
 5. Falco, the audit alerts and the uptime check are running and reporting to Slack.
 
-Then the token rotated in stage 2 goes back into service. The rebuild's apply of `envs/onprem` writes the tunnel's current token to the Secrets Manager secret `rl/onprem/cloudflared/tunnel-token`, from which the cluster's Secret `cloudflared-tunnel-token` is made. The Bitwarden item **works** when its value equals that secret, compared without printing either (signed in to AWS with `aws sso login --sso-session russetleaf`: the AWS access portal opens in the browser, asking for the IAM Identity Center user `<name>@russetleaf.dev`, its password from the Bitwarden item `AWS Identity Center russetleaf - operator login`, and a touch of `yubikey-primary`; then the profile `rl-onprem-admin`, the `admin` permission set in `russetleaf-onprem`):
+Then the token rotated in stage 2 goes back into service. The rebuild's apply of `envs/onprem` writes the tunnel's current token to the Secrets Manager secret `rl/onprem/cloudflared/tunnel-token`, from which the cluster's Secret `cloudflared-tunnel-token` is made. The Bitwarden item, checked in stage 2, must still equal that secret, compared without printing either (signed in to AWS with `aws sso login --sso-session russetleaf`: the AWS access portal opens in the browser, asking for the IAM Identity Center user `<name>@russetleaf.dev`, its password from the Bitwarden item `AWS Identity Center russetleaf - operator login`, and a touch of `yubikey-primary`; then the profile `rl-onprem-admin`, the `admin` permission set in `russetleaf-onprem`):
 
 ```bash
 n='Cloudflare russetleaf - rl-onprem tunnel token'
