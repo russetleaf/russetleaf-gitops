@@ -158,6 +158,13 @@
       "prBodyNotes": [
         "Check Dex's release notes for changes to the Google connector, public clients, `secretEnv` and environment expansion (`DEX_EXPAND_ENV`), which `platform/dex/overlays/onprem/values.yaml` relies on."
       ]
+    },
+    {
+      "description": "kubelogin, pinned beside kubectl in russetleaf-gitops and russetleaf-infra and in russetleaf-docs, as a group of the same name in each repo, so the three pull requests are reviewed and merged together and the pins stay at one version (step 4.7, decision 22A).",
+      "matchDepNames": [
+        "/int128\\/kubelogin/"
+      ],
+      "groupName": "kubelogin"
     }
   ]
 }
