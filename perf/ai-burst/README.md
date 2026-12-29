@@ -5,7 +5,8 @@ The Jobs of Phase 2 [step 2.6](https://docs.russetleaf.dev/specs/phase-2/2.6-bur
 ## What is here
 
 - `burst-posts.php`: the WP-CLI script, `create <count>`, `reset` or `delete`; it runs only where WordPress's environment type is `staging`, and `create` refuses to run if `SUMMARY_QUEUE_URL` is set, so publishing the posts queues nothing.
-- `kustomization.yaml`: the script as the ConfigMap `burst-posts`.
+- `kustomization.yaml`: the script as the ConfigMap `burst-posts`, and the network policies.
+- `networkpolicy.yaml`: the `CiliumNetworkPolicy`s `burst-posts`, `burst-send` and `burst-posts-mariadb` ("Network flows", below).
 - `posts-job.yaml`: the Job `burst-posts-<action>`, WP-CLI in staging WordPress's own image, built as the staging scrub's Job (step 5.6): the database user from `wordpress-db-active`, throwaway keys and salts, no Valkey.
 - `send-job.yaml`: the Job `burst-send-<run>`, `perf/burst.py` in the summarizer's image, with the staging WordPress credential's send-only key as files. Its Secret's name and keys and the script's path in the image are placeholders until step 1.2's decision 6, step 1.4's decision 2 and step 2.4's `Dockerfile` settle them (the comment at the top of the file).
 
@@ -59,7 +60,7 @@ sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/create/g' perf/ai-burst/posts
 kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-create
 ```
 
-Expected: `configmap/burst-posts` and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`.
+Expected: `configmap/burst-posts`, the three `ciliumnetworkpolicy.cilium.io` objects and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`.
 
 Turn the posts' IDs into the ConfigMap `burst-ids` that the sender reads (the IDs are not secret):
 
@@ -94,18 +95,25 @@ Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Su
 
 ## Clean-up
 
-After the last run, remove the posts, the tag, the ConfigMaps and the Jobs:
+After the last run, remove the posts, the tag, the ConfigMaps, the network policies and the Jobs:
 
 ```bash
 sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
 kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
 kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
-kubectl -n wordpress-staging delete configmap burst-posts burst-ids
+kubectl delete -k perf/ai-burst
+kubectl -n wordpress-staging delete configmap burst-ids
 rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
 ```
 
-Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs and both ConfigMaps deleted.
+Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs, the ConfigMap `burst-posts`, the three network policies and the ConfigMap `burst-ids` deleted.
 
 ## Network flows
 
-Once step 6.3's default deny is enforced in `wordpress-staging`, two flows need rules, as the staging scrub's does: `burst-posts` to MariaDB on 3306, and `burst-send` to DNS and to SQS in `us-east-1` on 443. Until then nothing is dropped. The rules are deferred to step 6.3's policies, recorded as I2-11 in the [Phase 2 improvements list](https://docs.russetleaf.dev/phase-2-ai-mlops/improvements/) (due step 2.6).
+`networkpolicy.yaml` gives the two Jobs their rules (I2-11 in the [Phase 2 improvements list](https://docs.russetleaf.dev/phase-2-ai-mlops/improvements/)), in the form of Phase 1 step 6.3's per-component `CiliumNetworkPolicy`s, such as the database backup Job's and the rotation job's:
+
+- **`burst-posts`:** out, DNS through kube-dns with Cilium's DNS rule, and the staging database's members (the operator's labels `app.kubernetes.io/name: mariadb` and `app.kubernetes.io/instance: mariadb`) on 3306, as the staging scrub's Job reaches them; nothing comes in.
+- **`burst-send`:** out, DNS as above, and SQS at `sqs.us-east-1.amazonaws.com`, the endpoint `perf/burst.py`'s client uses for the Region `us-east-1`, on 443; nothing comes in. The send-only key is used directly, so no STS endpoint is needed.
+- **`burst-posts-mariadb`:** the database's side of the first flow: the staging members admit `burst-posts` on 3306, so that a policy in `wordpress-staging` listing the database's clients does not drop the posts Job. It only adds an allow, and never denies anything on its own.
+
+Like step 6.3's policies at their rollout stage (Phase 1 spec 6.3, decision 1A), each has `enableDefaultDeny` off in both directions, so nothing is dropped yet; the pull request that removes those lines from step 6.3's policies removes them here too. `kubectl apply -k perf/ai-burst` creates the policies with the script's ConfigMap, and `kubectl delete -k perf/ai-burst` removes them at the clean-up.
