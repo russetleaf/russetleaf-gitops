@@ -46,8 +46,9 @@ spec:
     - https://argoproj.github.io/argo-helm
     # The prometheus-operator CRDs (Phase 3 step 2.1; monitoring in step 2.4).
     - https://prometheus-community.github.io/helm-charts
-    # ExternalDNS (Phase 3 step 2.2).
+    # ExternalDNS and the AWS Load Balancer Controller (Phase 3 step 2.2).
     - https://kubernetes-sigs.github.io/external-dns/
+    - https://aws.github.io/eks-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
