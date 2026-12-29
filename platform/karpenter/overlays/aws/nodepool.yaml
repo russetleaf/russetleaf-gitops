@@ -13,8 +13,9 @@
 #   2xlarge.
 # - The startup taint of ADR 3003: no pod is scheduled on a new node until the Cilium
 #   agent runs there and removes the taint.
-# - limits.cpu is the Spot vCPU quota of step 0.1, so Karpenter never launches more
-#   than the account's quota lets it run.
+# - limits.cpu 10: with the NodePool web's 6 (nodepool-web.yaml, WordPress's pool,
+#   step 1.4 spec decision 2: C), the two stay within the Spot vCPU quota of 16 from
+#   step 0.1, so Karpenter never launches more than the account's quota lets it run.
 # - Consolidation of empty and underused nodes after a minute, the default budget of
 #   10% of the nodes written out, and nodes replaced after 24 hours, since no demo
 #   lasts a day and an older node is a leftover.
@@ -76,7 +77,7 @@ spec:
           effect: NoExecute
       expireAfter: 24h
   limits:
-    cpu: "16"
+    cpu: "10"
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1m

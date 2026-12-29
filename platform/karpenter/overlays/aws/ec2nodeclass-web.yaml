@@ -1,0 +1,67 @@
+# The EC2NodeClass web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C): how
+# Karpenter launches the nodes of WordPress's dedicated NodePool web. It is the
+# EC2NodeClass general (ec2nodeclass.yaml) with one difference, the Name tag
+# rl-use1-web, so the pool's instances are told apart in EC2; every comment there
+# applies here. Keep the two in step: Renovate's custom manager moves both AMI aliases
+# in one pull request.
+#
+# - PENDING the operator, decision 1 of the step 2.3 spec (the key of the volumes) and
+#   decision 3 of the step 1.5 spec (the control container), as on the general class.
+# - The names are the agent's choice, following the naming standard (objects inside
+#   a cluster carry no site; the instances' Name tag carries it), open to the
+#   operator's change.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: web
+spec:
+  amiSelectorTerms:
+    - alias: bottlerocket@v1.72.0
+  instanceProfile: rl-aws-karpenter-node
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: rl-use1
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: rl-use1
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeType: gp3
+        volumeSize: 4Gi
+        encrypted: true
+        deleteOnTermination: true
+    - deviceName: /dev/xvdb
+      ebs:
+        volumeType: gp3
+        volumeSize: 20Gi
+        encrypted: true
+        deleteOnTermination: true
+  kubelet:
+    evictionHard:
+      imagefs.available: 15%
+      memory.available: 300Mi
+      nodefs.available: 10%
+      nodefs.inodesFree: 5%
+  userData: |
+    [settings.kubernetes]
+    seccomp-default = true
+    pod-pids-limit = 4096
+
+    [settings.host-containers.admin]
+    enabled = false
+
+    [settings.host-containers.control]
+    enabled = false
+  tags:
+    Name: rl-use1-web
+    Project: russetleaf
+    Site: aws
+    Env: prod
+    Stack: demo
+    ManagedBy: karpenter
