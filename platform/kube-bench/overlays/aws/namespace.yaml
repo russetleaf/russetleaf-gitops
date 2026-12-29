@@ -1,7 +1,7 @@
 # kube-bench's namespace on rl-use1 (Phase 3 step 2.5; ADR 3001), as on premises (Phase
 # 1 step 7.2): its Jobs read the host's processes (hostPID) and the kubelet's files as
 # root, which even the baseline Pod Security level forbids, so the namespace runs at the
-# privileged level for enforce, warn and audit. Nothing else runs here: the two Jobs in
+# privileged level for enforce, warn and audit. Nothing else runs here: the three Jobs in
 # jobs/ are its only workloads, applied by hand (and by demo-up from step 5.1), and the
 # Kyverno exception kube-bench-host-access names exactly what they need.
 apiVersion: v1

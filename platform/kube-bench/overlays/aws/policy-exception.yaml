@@ -2,7 +2,7 @@
 # naming standard: <workload>-<policy group>). Required: kube-bench's EKS profile reads
 # the kubelet's process arguments through the host's process namespace and its
 # configuration files under the three read-only host paths below, which nothing
-# narrower than the host's view gives. Used only for that: the pods of the two Jobs in
+# narrower than the host's view gives. Used only for that: the pods of the three Jobs in
 # the namespace kube-bench, labeled app.kubernetes.io/name=kube-bench. Limited by: no
 # service account token, no privilege escalation, every capability dropped, a
 # read-only root file system, read-only host mounts, Jobs that end within ten minutes
