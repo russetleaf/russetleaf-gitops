@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # KEDA (Phase 2 step 2.1).
+    - https://kedacore.github.io/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # KEDA (Phase 2 step 2.1).
+    - server: https://kubernetes.default.svc
+      namespace: keda
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

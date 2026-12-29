@@ -127,6 +127,16 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "KEDA's chart and its three images, whose tags in the values carry the digest, in one pull request (Phase 2 step 2.1). Each KEDA release supports three Kubernetes minor versions, so a new one is merged only once KEDA's cluster page lists the cluster's version for it.",
+      "matchPackageNames": [
+        "keda",
+        "ghcr.io/kedacore/keda",
+        "ghcr.io/kedacore/keda-metrics-apiserver",
+        "ghcr.io/kedacore/keda-admission-webhooks"
+      ],
+      "groupName": "keda"
     }
   ]
 }

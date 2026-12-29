@@ -129,3 +129,22 @@ spec:
   endpoints:
     - port: metrics
       interval: 30s
+---
+# KEDA's operator, metrics server and admission webhooks (Phase 2 step 2.1), for the
+# scaler's errors on step 2.5's dashboard.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: keda
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [keda]
+  selector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [keda-operator, keda-operator-metrics-apiserver, keda-admission-webhooks]
+  endpoints:
+    - port: metrics
+      interval: 30s

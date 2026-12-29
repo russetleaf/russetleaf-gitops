@@ -1,0 +1,73 @@
+# KEDA's values on rl-onprem (Phase 2 step 2.1, ADR 2002): it scales step 2.4's
+# summarizer from zero on the depth of an SQS queue. The chart has no digest value, so
+# each image's tag carries the digest; Renovate updates them with the chart's version.
+#
+# Pending the operator, and left out of this file until answered (spec 2.1):
+#   - decision 1, the operator's Secret access (permissions.operator.restrict.secret and
+#     namesAllowList): the chart's default, Secrets readable in every namespace, applies
+#     until it is answered;
+#   - decision 2, KEDA's three service accounts on Kyverno's token allow-list (step 6.1's
+#     policy, not yet on main);
+#   - the scaler's AWS credential (Phase 2 step 1.2, decision 7): the ExternalSecret
+#     keda-aws-sqs, the ClusterTriggerAuthentication keda-aws-sqs and the namespace's
+#     russetleaf.dev/external-secrets label.
+image:
+  keda:
+    registry: ghcr.io
+    repository: kedacore/keda
+    tag: 2.21.2@sha256:23a924c8e5af169e337d6dd2615428b568e7512aeafb09cf292805ddd623a9f0
+  metricsApiServer:
+    registry: ghcr.io
+    repository: kedacore/keda-metrics-apiserver
+    tag: 2.21.2@sha256:312450410c89ef0e0aa0d3f93457f6ffa474d34931da2050d45e4ff63fe7c3ca
+  webhooks:
+    registry: ghcr.io
+    repository: kedacore/keda-admission-webhooks
+    tag: 2.21.2@sha256:6cdf87de6a64d0822bc575d6a630d77256ebc5ec64a8e4de3b3d021192ab8804
+  # The digest pins the image, so the kubelet pulls it only when it is not on the node.
+  pullPolicy: IfNotPresent
+
+# Two operators, of which one is the leader, and one metrics server, since only one may
+# serve external.metrics.k8s.io in a cluster (KEDA's cluster page). The budget is on the
+# operator only: one on a single metrics server would block node drains.
+operator:
+  replicaCount: 2
+metricsServer:
+  replicaCount: 1
+podDisruptionBudget:
+  operator:
+    minAvailable: 1
+
+# The chart's defaults already drop every capability, forbid privilege escalation, set
+# the RuntimeDefault seccomp profile and a read-only root file system on every container
+# (checked on the rendered chart). Each pod also runs as UID and GID 65532, as External
+# Secrets' do (Checkov's high-UID check), with the seccomp profile at pod level too.
+podSecurityContext:
+  operator:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  metricServer:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  webhooks:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+
+# KEDA's Prometheus metrics, for step 2.5's chart of the scaler's errors. The
+# ServiceMonitors live in platform/monitoring with the others (spec 4.4, decision 3).
+prometheus:
+  metricServer:
+    enabled: true
+  operator:
+    enabled: true
+  webhooks:
+    enabled: true

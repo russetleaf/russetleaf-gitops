@@ -1,0 +1,41 @@
+# KEDA (Phase 2 step 2.1, ADR 2002): scales Deployments from zero on queue depth. Its
+# webhook and metrics server make their own certificates, so it needs only the API
+# server. Wave 2, after the ClusterSecretStore external-secrets-aws, since the scaler's
+# ExternalSecret (pending Phase 2 step 1.2's decision 7) will use it. Server-side sync,
+# since its CRDs are larger than client-side apply allows.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keda
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://kedacore.github.io/charts
+      chart: keda
+      targetRevision: 2.21.2
+      helm:
+        releaseName: keda
+        valueFiles:
+          - $values/platform/keda/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: keda
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

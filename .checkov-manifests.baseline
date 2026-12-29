@@ -414,6 +414,53 @@
             ]
         },
         {
+            "file": "/rendered/keda.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.keda-operator-minimal-cluster-role",
+                    "check_ids": [
+                        "CKV_K8S_155"
+                    ]
+                },
+                {
+                    "resource": "Deployment.keda.keda-admission-webhooks",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.keda.keda-operator",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Deployment.keda.keda-operator-metrics-apiserver",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.keda.keda-admission-webhooks.app-keda-admission-webhooks.name-keda-admission-webhooks.app.kubernetes.io/name-keda-admission-webhooks.helm.sh/chart-keda-2.21.2.app.kubernetes.io/component-operator.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/part-of-keda-operator.app.kubernetes.io/version-2.21.2.app.kubernetes.io/instance-keda",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.keda.keda-operator-metrics-apiserver.app-keda-operator-metrics-apiserver.app.kubernetes.io/name-keda-operator-metrics-apiserver.helm.sh/chart-keda-2.21.2.app.kubernetes.io/component-operator.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/part-of-keda-operator.app.kubernetes.io/version-2.21.2.app.kubernetes.io/instance-keda",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.keda.keda-operator.app-keda-operator.name-keda-operator.app.kubernetes.io/name-keda-operator.helm.sh/chart-keda-2.21.2.app.kubernetes.io/component-operator.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/part-of-keda-operator.app.kubernetes.io/version-2.21.2.app.kubernetes.io/instance-keda",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/mariadb-operator.yaml",
             "findings": [
                 {
