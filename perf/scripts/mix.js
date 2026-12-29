@@ -5,7 +5,7 @@
 // TestRuns, the production baseline and the regression gate run this script. The admin
 // sign-in joins only where ADMIN_SIGN_IN=true (staging); production leaves it out.
 
-import { discover, options as runOptions, summary } from './lib-common.js';
+import { discover, mixJourneys, options as runOptions, summary } from './lib-common.js';
 import { home } from './home.js';
 import { posts } from './posts.js';
 import { search } from './search.js';
@@ -14,10 +14,7 @@ import { adminSignIn } from './admin-sign-in.js';
 
 export { home, posts, search, restApi, adminSignIn };
 
-const journeys = { home: 'home', posts: 'posts', search: 'search', rest_api: 'restApi' };
-if (__ENV.ADMIN_SIGN_IN === 'true') journeys.admin_sign_in = 'adminSignIn';
-
-export const options = runOptions(journeys);
+export const options = runOptions(mixJourneys());
 
 export function setup() {
   return discover();

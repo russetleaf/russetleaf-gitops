@@ -1,0 +1,31 @@
+# The spike test on staging (step 7.12): the request mix at the baseline rate, a jump
+# to 10 times that rate within 10 seconds, held 2 minutes, then 5 minutes at the
+# baseline rate to record the recovery. Applied by hand; TESTID is set per run
+# (README). Stopped with kubectl -n k6-operator delete testrun k6-spike.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-spike
+      - op: replace
+        path: /spec/script/configMap/file
+        value: spike.js
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: spike
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: spike
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: spike-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: spike-manual

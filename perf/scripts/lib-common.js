@@ -21,7 +21,8 @@ export const SITE_HOST = __ENV.SITE_HOST || 'staging.russetleaf.dev';
 // smoke: 1 virtual user for a minute, to find script errors before a larger test.
 // load: the open-model load profile at a constant arrival rate (spec 5.9, decision 2 A):
 // 5 page views a second across the journeys, 15 minutes for the baseline, 3 minutes
-// for a gate run (DURATION=3m).
+// for a gate run (DURATION=3m). The stress tests of step 7.12 set PROFILE to their own
+// name (spike, soak, breakpoint), for the summary; their scripts set their own load.
 export const PROFILE = __ENV.PROFILE || 'smoke';
 export const DURATION = __ENV.DURATION || (PROFILE === 'load' ? '15m' : '1m');
 
@@ -110,31 +111,60 @@ export function thresholds(journeys, abortOnFail = false) {
   return t;
 }
 
+// One journey's scenario at its constant arrival rate in the load profile.
+export function arrivalScenario(journey, exec, duration) {
+  return {
+    executor: 'constant-arrival-rate',
+    exec,
+    rate: RATES_PER_MINUTE[journey],
+    timeUnit: '1m',
+    duration,
+    preAllocatedVUs: Math.max(2, Math.ceil(RATES_PER_MINUTE[journey] / 30)),
+    maxVUs: Math.max(10, Math.ceil(RATES_PER_MINUTE[journey] / 6)),
+  };
+}
+
 // One journey's scenario in the chosen profile.
 export function scenario(journey, exec) {
-  if (PROFILE === 'load') {
-    return {
-      executor: 'constant-arrival-rate',
-      exec,
-      rate: RATES_PER_MINUTE[journey],
-      timeUnit: '1m',
-      duration: DURATION,
-      preAllocatedVUs: Math.max(2, Math.ceil(RATES_PER_MINUTE[journey] / 30)),
-      maxVUs: Math.max(10, Math.ceil(RATES_PER_MINUTE[journey] / 6)),
-    };
-  }
+  if (PROFILE === 'load') return arrivalScenario(journey, exec, DURATION);
   return { executor: 'constant-vus', exec, vus: 1, duration: DURATION };
 }
 
+// One journey's scenario at a changing arrival rate (step 7.12): each stage's target is
+// a multiple of the journey's rate in the load profile, so every journey keeps its
+// share as the total rises and falls. The ramping-arrival-rate executor keeps adding
+// iterations as the site slows, which a breakpoint test needs.
+export function stagedScenario(journey, exec, stages, maxVUs) {
+  const base = RATES_PER_MINUTE[journey];
+  return {
+    executor: 'ramping-arrival-rate',
+    exec,
+    startRate: base,
+    timeUnit: '1m',
+    preAllocatedVUs: Math.max(2, Math.ceil(base / 30)),
+    maxVUs,
+    stages: stages.map(([duration, multiple]) => ({ duration, target: Math.round(base * multiple) })),
+  };
+}
+
+// The journeys of the request mix ({ scenario: exported function name }), with the
+// admin sign-in only where ADMIN_SIGN_IN=true (staging, once step 5.8 provides the test
+// identity provider).
+export function mixJourneys() {
+  const journeys = { home: 'home', posts: 'posts', search: 'search', rest_api: 'restApi' };
+  if (__ENV.ADMIN_SIGN_IN === 'true') journeys.admin_sign_in = 'adminSignIn';
+  return journeys;
+}
+
 // The options of a run of the given journeys ({ name: exported function }).
-export function options(journeys) {
+export function options(journeys, makeScenario = scenario, abortOnFail = false) {
   const scenarios = {};
   for (const [journey, exec] of Object.entries(journeys)) {
-    scenarios[journey] = scenario(journey, exec);
+    scenarios[journey] = makeScenario(journey, exec);
   }
   return {
     scenarios,
-    thresholds: thresholds(Object.keys(journeys)),
+    thresholds: thresholds(Object.keys(journeys), abortOnFail),
     systemTags: SYSTEM_TAGS,
     tags: { testid: __ENV.TESTID || 'manual', site: SITE_HOST },
     summaryTrendStats: ['avg', 'med', 'p(95)', 'max'],

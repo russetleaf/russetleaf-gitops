@@ -7,12 +7,14 @@ The site's load tests (Phase 1 [step 5.9](https://docs.russetleaf.dev/specs/phas
 - `scripts/`: the k6 scripts, built into one ConfigMap, `k6-scripts`, which the operator mounts at `/test`; the file names are flat, since a ConfigMap key cannot contain `/`:
     - `lib-common.js`: the target, the request parameters, the thresholds, the profiles and the end-of-test summary;
     - one script per journey: `home.js` (the front page), `posts.js` (one of the latest posts), `search.js` (WordPress's search), `rest-api.js` (the latest posts from the REST API) and `admin-sign-in.js` (staging only, off until step 5.8 provides the test identity provider);
-    - `mix.js`: every journey at once, each at its share of the rate; the tests below run it.
+    - `mix.js`: every journey at once, each at its share of the rate; the smoke, load and baseline tests run it;
+    - the stress tests of [step 7.12](https://docs.russetleaf.dev/specs/phase-1/7.12-stress-spike-soak/), each running the same journeys at the same shares: `spike.js`, `soak.js` and `breakpoint.js` ("Stress, spike and soak tests", below).
 - `base/`: the `TestRun` every test starts from, `k6-test`, with the scripts' ConfigMap.
 - One folder per test, each renaming the `TestRun` and setting its environment:
     - `smoke/` (`k6-smoke`): staging, 1 virtual user for a minute, to find script errors before a larger test;
     - `load/` (`k6-load`): staging, the load profile for 15 minutes;
-    - `baseline/` (`k6-baseline`): production (`russetleaf.dev`), the load profile for 15 minutes, in the maintenance window, as a change under [ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/).
+    - `baseline/` (`k6-baseline`): production (`russetleaf.dev`), the load profile for 15 minutes, in the maintenance window, as a change under [ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/);
+    - `spike/` (`k6-spike`) and `spike-production/` (`k6-spike-production`), `soak/` (`k6-soak`) and `breakpoint/` (`k6-breakpoint`): the stress tests of step 7.12.
 
 ## How the tests reach the site
 
@@ -49,6 +51,23 @@ kubectl -n k6-operator delete testrun k6-smoke
 Expected: one `RL_K6_SUMMARY` line whose `thresholds_passed` is `true`, then `testrun.k6.io "k6-smoke" deleted`. The run's figures stay in Prometheus, on the `rl-k6` dashboard under its test ID.
 
 **To stop a test at once,** delete its `TestRun`: `kubectl -n k6-operator delete testrun <name>`.
+
+## Stress, spike and soak tests
+
+The tests of [step 7.12](https://docs.russetleaf.dev/specs/phase-1/7.12-stress-spike-soak/) measure the breaking point, the behavior under a surge and over a long night. They run in the order Grafana's breakpoint page sets ("Run breakpoints only when the system is known to perform under all other test types"): the spike, then the soak, then the breakpoint. Each starts from the load profile's rate, the baseline's 5 page views a second, and keeps each journey's share of it.
+
+| Test | Script | `TestRun` | Load | Stops |
+|---|---|---|---|---|
+| Spike, staging | `spike.js` | `k6-spike` | 2 minutes at the baseline rate, 10 times that rate within 10 seconds (`SPIKE_MULTIPLE`), held 2 minutes, back to the baseline rate within 10 seconds, 5 minutes there | At the end, about 9.5 minutes |
+| Spike, production | `spike.js` | `k6-spike-production` | The same, against `russetleaf.dev`, at a quiet time, as a change under [ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/) | At the end |
+| Soak | `soak.js` | `k6-soak` | The baseline rate for 6 hours (`DURATION`), overnight | At the end |
+| Breakpoint | `breakpoint.js` | `k6-breakpoint` | From the baseline rate up to 100 times it (`BREAKPOINT_MULTIPLE`) over an hour (`RAMP`), with the ramping arrival rate | When the whole run's 95th-percentile latency passes 1 second or its errors pass 1% (`abortOnFail`, after 30 seconds' grace), or at the end |
+
+- **Where they run:** the `TestRun`s target staging, except `k6-spike-production`. Step 7.12's decision 1, pending with the operator, places the soak and the breakpoint; the `TestRun`s are the same under every option, and only under its option B (both in production) does `SITE_HOST` become `russetleaf.dev`.
+- **One runner:** every `TestRun` keeps `parallelism: 1`, so its thresholds see every request. k6 evaluates thresholds per instance, and the operator does not document whether `abortOnFail` stops every runner; a breakpoint with two or more runners waits for step 7.12's rehearsal with two runners. Until then, the operator watches the breakpoint and stops it by deleting its `TestRun`.
+- **The generator of the breakpoint test** has a CPU limit of 2 cores and 1 GiB of memory (the others, 1 core and 512 MiB; [ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/)); the `rl-k6` dashboard's panel for the generators' CPU shows whether it, rather than the site, saturated first.
+- **Before each run,** besides the checks under "Running a test by hand": no node-failure drill (step 7.11) or Talos upgrade under way, and nothing else scheduled for the soak's night.
+- **Running one:** as under "Running a test by hand", with the folder and the test ID in place of the smoke test's, for example `kubectl kustomize perf/spike | sed 's/value: spike-manual$/value: spike-6.9.1-1/' | kubectl apply -f -`. Each folder's default test ID is `<folder>-manual`.
 
 ## Checks in CI
 
