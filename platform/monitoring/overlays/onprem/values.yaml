@@ -104,6 +104,13 @@ alertmanager:
         # Staging never reaches #rl-critical.
         - receiver: onprem-staging
           matchers: ['env = "staging"']
+        # A critical security alert (step 4.7's KubeBreakGlassAdminUsed, which merges
+        # with the switch to kubelogin, on its own branch) reaches
+        # #rl-security and, as every critical alert does, #rl-critical and the site's
+        # channel (the Phase 1 design's "How alerts are routed").
+        - receiver: security-critical
+          matchers: ['team = "security"', 'severity = "critical"']
+          repeat_interval: 1h
         - receiver: security
           matchers: ['team = "security"']
         - receiver: mlops
@@ -171,6 +178,14 @@ alertmanager:
         slack_configs:
           - <<: *slack
             channel: "#rl-security"
+      - name: security-critical
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-security"
+          - <<: *slack
+            channel: "#rl-critical"
+          - <<: *slack
+            channel: "#rl-onprem-alerts"
       - name: mlops
         slack_configs:
           - <<: *slack
@@ -186,8 +201,11 @@ alertmanager:
             send_resolved: false
 
 grafana:
-  # The admin account behind Cloudflare Access until Dex (step 4.7), which turns it off;
-  # the Secret monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
+  # The local admin account, from the Secret monitoring-grafana-admin (keys admin-user,
+  # admin-password) made by hand. From step 4.7 it works nowhere: the login form and
+  # basic authentication are off (grafana.ini below), and it serves only the
+  # lost-access runbook, which turns the login form back on through Git when Dex is
+  # down (russetleaf-docs, docs/runbooks/lost-access.md).
   admin:
     existingSecret: monitoring-grafana-admin
     userKey: admin-user
@@ -221,9 +239,67 @@ grafana:
   # No test pod (the chart's helm test).
   testFramework:
     enabled: false
+  # Sign-in through Dex only (step 4.7; russetleaf-docs spec 4.7, decisions 6A and 8A):
+  # Grafana's generic OAuth with PKCE and the confidential client grafana, whose
+  # secret comes from the Secret monitoring-grafana-dex-client (platform/dex/base/
+  # grafana-externalsecret.yaml). The variable is optional, so on a fresh bootstrap
+  # Grafana starts before the Secret exists and is restarted once it does.
+  envValueFrom:
+    GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
+      secretKeyRef:
+        name: monitoring-grafana-dex-client
+        key: client-secret
+        optional: true
+  # With basic authentication off, the data source sidecar cannot call Grafana's reload
+  # API, so the data sources are loaded by an init container at start-up, and a change
+  # to any data source ConfigMap rolls Grafana through this checksum of them (every
+  # ConfigMap labeled grafana_datasource in monitoring, as rendered).
+  # tools/check_grafana_datasources.py checks it in CI and prints the new value when a
+  # data source changes. Quoted, since a hash of digits alone would be read as a number.
+  podAnnotations:
+    checksum/datasources: "8b8d9dba33844c1c9986b6935746feb2e73930f78417d5f664cec0c0716af95d"
   grafana.ini:
     server:
       root_url: https://monitoring.russetleaf.dev
+    auth:
+      # The login form off, which also refuses its login; [auth] disable_login, which
+      # would remove the built-in login altogether, is never set, so the lost-access
+      # runbook can turn the form back on.
+      disable_login_form: true
+    auth.basic:
+      enabled: false
+    auth.generic_oauth:
+      enabled: true
+      name: Google
+      client_id: grafana
+      scopes: openid profile email groups offline_access
+      auth_url: https://login.russetleaf.dev/auth
+      token_url: https://login.russetleaf.dev/token
+      api_url: https://login.russetleaf.dev/userinfo
+      use_pkce: true
+      use_refresh_token: true
+      auto_login: true
+      allow_sign_up: true
+      email_attribute_path: email
+      login_attribute_path: email
+      # A user in none of the three groups gets no role and is refused.
+      role_attribute_strict: true
+      allow_assign_grafana_admin: true
+      role_attribute_path: >-
+        contains(groups[*], 'russetleaf-platform-admin@russetleaf.dev') && 'GrafanaAdmin' ||
+        contains(groups[*], 'russetleaf-operator@russetleaf.dev') && 'Editor' ||
+        contains(groups[*], 'russetleaf-read-only@russetleaf.dev') && 'Viewer'
+      # The main organization by its ID 1 for each group, since a matching mapping
+      # otherwise leaves the user out of it, and the organization Security by its ID 2
+      # for platform-admin only (improvement I1-36): an ID is used without a lookup,
+      # where a name is resolved only at start-up. The setup guide checks that
+      # organization 2 is named Security.
+      org_attribute_path: groups
+      org_mapping: >-
+        russetleaf-platform-admin@russetleaf.dev:1:Admin
+        russetleaf-operator@russetleaf.dev:1:Editor
+        russetleaf-read-only@russetleaf.dev:1:Viewer
+        russetleaf-platform-admin@russetleaf.dev:2:Admin
   sidecar:
     image:
       sha: 50fd64ea92f7b1091c221f5185db7566ef27e39e63277ff14cec5c1bed3b41c9
@@ -238,11 +314,17 @@ grafana:
         memory: 128Mi
     # Dashboards and data sources come only from ConfigMaps, so the sidecar does not
     # need to read Secrets in every namespace.
+    # Neither sidecar calls Grafana's reload API, which needs basic authentication (step
+    # 4.7): dashboards are picked up by the file provider's own polling, and data
+    # sources are written once, by an init container, before Grafana starts.
     dashboards:
       searchNamespace: ALL
       resource: configmap
+      skipReload: true
     datasources:
       resource: configmap
+      skipReload: true
+      initDatasources: true
   # The chart's own ClusterRole would also let the sidecar read every Secret; the
   # role in base/grafana-clusterrole.yaml grants ConfigMaps only.
   rbac:

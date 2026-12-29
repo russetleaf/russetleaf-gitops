@@ -44,7 +44,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **Out of memory** (risk low, reversible, Git): apply option A of the decision log's 2026-12-26 row (the trimmed audit policy), or raise `singleBinary.resources.limits.memory` in `platform/logging/overlays/onprem/values.yaml`.
-- **The key refused** (risk low, reversible, command): if the key was replaced or revoked, follow the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/#lokis-and-the-audit-archives-keys). If the Secrets Manager entry `rl/onprem/logging/loki-access-key` already holds a working key, have External Secrets read it again and restart Loki, which reads its credentials file only when it starts:
+- **The key refused** (risk low, reversible, command): if the key was replaced or revoked, follow the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/#lokis-and-the-audit-archives-keys). If the Secrets Manager entry `rl/onprem/logging/loki-access-key` already holds a working key, have External Secrets read it again and restart Loki, as a member of `russetleaf-platform-admin@russetleaf.dev` (the `operator` role may annotate no ExternalSecret and patch no StatefulSet; step 4.7, decision 16A), which reads its credentials file only when it starts:
 
     ```bash
     kubectl -n logging annotate externalsecret logging-loki-s3 force-sync="$(date +%s)" --overwrite

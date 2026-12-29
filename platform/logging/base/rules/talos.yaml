@@ -1,0 +1,86 @@
+# The Talos alerts (step 4.7; russetleaf-docs spec 4.7, decision 12B), evaluated by
+# Loki's ruler on the Talos services' logs, which Alloy sends as job=talos with the
+# service in the label app (platform/logging-host): apid's lines to the tenant security,
+# every other service's to apps. Each ConfigMap is written by the chart's sidecar under
+# /rules/<loki_rule_folder>/, so each tenant's ruler reads only its own rules. Tested by
+# tools/tests/test_talos_rules.py on lines built from Talos's own format, and in the
+# break-glass rehearsal (russetleaf-docs, the lost-access runbook).
+#
+# TalosAdminRoleUsed: apid writes one line per request (internal/app/apid, Verbose on),
+# annotated by its authorization injector (pkg/grpc/middleware/authz/injector.go,
+# Talos v1.14.8) with "parsed peer's certificate orgs [<orgs>] as [<roles>]
+# (unknownRoles = [...])", and the client's address in peer=<address>:<port>. Only the
+# apid the client connected to parses the client's certificate; the apids it proxies to
+# see its os:impersonator certificate and log "parsed metadata ..." instead, so each
+# client request counts once, on the node it reached. The line format comes from code,
+# not documentation, so a Talos upgrade re-runs the rehearsal's test. It reports that an
+# os:admin certificate was used, not which one: the break-glass talosconfig, the
+# OpenTofu provider's certificate (envs/onprem) and any certificate made from the
+# secrets bundle look the same, so planned changes fire it too, and are acknowledged
+# against the change's pull request (docs/runbooks/TalosAdminRoleUsed.md).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logging-loki-rules-talos-security
+  namespace: logging
+  labels:
+    loki_rule: "1"
+  annotations:
+    loki_rule_folder: security
+data:
+  talos-admin.yaml: |
+    groups:
+      - name: talos-security
+        interval: 1m
+        rules:
+          - alert: TalosAdminRoleUsed
+            expr: |
+              sum by (node, client) (
+                count_over_time({job="talos", app="apid"}
+                  |~ `parsed peer's certificate orgs \[([^\]]* )?os:admin[ \]]`
+                  | regexp `peer=(?P<client>[^;)]+):[0-9]+[;)]`
+                  [5m])
+              ) > 0
+            labels:
+              severity: warning
+              team: security
+            annotations:
+              summary: "An os:admin Talos certificate was used from {{ $labels.client }} on {{ $labels.node }}"
+              description: A request reached the node's Talos API with a client certificate holding os:admin, the break-glass and change-time role (ADR 1033). Acknowledge it against the change's pull request when it was planned (an OpenTofu apply of envs/onprem, a runbook step that needs os:admin); otherwise treat it as use of the break-glass talosconfig or of a certificate made from the secrets bundle.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TalosAdminRoleUsed.md
+---
+# TalosLogsMissing: per node, as KubeAuditLogMissing is (rules/kube-audit.yaml), so one
+# node's silent Talos logs are not hidden by the other two. It reads the tenant apps,
+# where every Talos service but apid logs (machined, kubelet, etcd and the others; the
+# read-only check of a day's lines before the rules merge confirms that each node writes
+# some within every 15 minutes); apid logs only when called, so its silence in
+# security means nothing on its own, but its lines travel the same path
+# (Talos's machine.logging to Alloy's port 5170), so a node silent in apps has stopped
+# sending apid's lines too, and TalosAdminRoleUsed cannot see that node meanwhile.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: logging-loki-rules-talos-apps
+  namespace: logging
+  labels:
+    loki_rule: "1"
+  annotations:
+    loki_rule_folder: apps
+data:
+  talos-logs.yaml: |
+    groups:
+      - name: talos-apps
+        interval: 1m
+        rules:
+          - alert: TalosLogsMissing
+            expr: |
+              absent_over_time({job="talos"}[15m])
+              or
+              count(count by (node) (count_over_time({job="talos"} | node != "" [15m]))) < 3
+            labels:
+              severity: warning
+              team: security
+            annotations:
+              summary: Talos service logs from fewer than three nodes have reached Loki in 15 minutes
+              description: The Talos services' logs of at least one node are not reaching Loki (Talos's log destination, Alloy on that node, or Loki is broken), so TalosAdminRoleUsed misses that node's Talos API requests, or every node's when none is sending.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/TalosLogsMissing.md

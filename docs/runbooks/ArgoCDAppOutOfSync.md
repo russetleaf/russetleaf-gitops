@@ -40,7 +40,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **A failed or pending sync** (risk depends on the change, reversible, command): `argocd app sync <name> --core`; for `cilium`, follow the hand-off for that change (sync, then restart its operator and agents).
+- **A failed or pending sync** (risk depends on the change, reversible, command): as `operator`, through Argo CD's server, `argocd app sync <name>` after `argocd login deploy.russetleaf.dev --sso --grpc-web` (the operator group may sync, step 4.7, decision 5A; the login's route through Cloudflare Access is to be verified); `argocd app sync <name> --core` uses the caller's own Kubernetes rights, which `operator` lacks on Applications, so it needs a member of `russetleaf-platform-admin@russetleaf.dev` or the break-glass kubeconfig; **Expected:** the sync reports `Phase: Succeeded` and `argocd app get <name>` shows `Synced`; for `cilium`, follow the hand-off for that change (sync, then restart its operator and agents).
 - **A bad change** (risk low, reversible, Git): revert the pull request.
 - **An emergency change outside Git:** open the pull request that records or reverts it (the 24-hour rule in [`incident-response.md`](incident-response.md)).
 

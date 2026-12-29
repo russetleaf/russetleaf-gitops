@@ -1,0 +1,181 @@
+# Dex's values on rl-onprem (step 4.7; russetleaf-docs spec 4.7; ADR 1033). The chart
+# puts `config` into the Secret dex as config.yaml; nothing secret is in it: Dex
+# expands $VARIABLES in each connector's config from its environment (the feature flag
+# expand_env, on by default in v2.46.1), and reads each static client's secret from the
+# variable its secretEnv names. Those variables come from the Secrets External
+# Secrets writes (base/externalsecrets.yaml), and the Google service account's key is
+# a mounted file.
+#
+# The image by tag and digest, as for the other components: the chart has a digest
+# value, but it then drops the tag, so the tag carries the digest; Renovate moves it
+# with the chart (renovate.json).
+image:
+  repository: ghcr.io/dexidp/dex
+  tag: v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+
+# Two replicas on different nodes, so a node's restart does not stop sign-in; Dex's
+# Kubernetes storage is shared, so either replica completes a sign-in the other began.
+replicaCount: 2
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: dex
+        app.kubernetes.io/instance: dex
+
+# The namespace is at the restricted Pod Security level; UID 65532, as for External
+# Secrets (Checkov's high-UID check). Dex writes nothing to its file system: its state
+# is in custom resources (storage below).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# The chart's RBAC is off (spec 4.7, decision 17A): its Role grants every verb on every
+# resource in dex.coreos.com, and its ClusterRole, which sits inside the same
+# rbac.create condition, list and create on CustomResourceDefinitions. base/rbac.yaml
+# gives Dex a Role with the twelve resources and five verbs its storage uses, and a
+# ClusterRole with create only on CustomResourceDefinitions, with which Dex creates its
+# CRDs at start-up; installing them from Git instead is an improvement (russetleaf-docs
+# improvements list, I1-122). Dex finds its namespace from its ServiceAccount token,
+# which stays mounted (the default), and calls the API server with it (Checkov's
+# CKV_K8S_38, accepted in .checkov-manifests.baseline under decision 17A).
+rbac:
+  create: false
+  createClusterScoped: false
+
+# The Google connector's client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) and Grafana's
+# static-client secret (GRAFANA_CLIENT_SECRET), from base/externalsecrets.yaml.
+envFrom:
+  - secretRef:
+      name: dex-google-oauth-client
+  - secretRef:
+      name: dex-grafana-client-secret
+
+# The service account's JSON key, outside /etc/dex, where the chart mounts the
+# config Secret read-only.
+volumes:
+  - name: google-service-account-key
+    secret:
+      secretName: dex-google-service-account-key
+      defaultMode: 0440
+volumeMounts:
+  - name: google-service-account-key
+    mountPath: /etc/dex-google
+    readOnly: true
+
+config:
+  issuer: https://login.russetleaf.dev
+
+  storage:
+    type: kubernetes
+    config:
+      inCluster: true
+
+  web:
+    http: 0.0.0.0:5556
+  telemetry:
+    http: 0.0.0.0:5558
+
+  # No consent screen: every client is the project's own.
+  oauth2:
+    skipApprovalScreen: true
+    responseTypes:
+      - code
+    # Only the two grants the clients use (kubelogin, Argo CD and Grafana: the
+    # authorization code, then refresh). Dex's default also enables the device code,
+    # token exchange and client credentials grants ("If the grantTypes field is not
+    # specified, Dex enables these default grant types", Dex's OAuth2 page;
+    # server/config.go's supportedTypes in v2.46.1).
+    grantTypes:
+      - authorization_code
+      - refresh_token
+
+  # ID tokens for an hour, refreshed with offline_access, so a change of group in
+  # Workspace takes effect at the next refresh, within the hour (spec 4.7, decision 3).
+  expiry:
+    idTokens: 1h
+
+  # The token-signing keys rotate every 6 hours, stated rather than left to the
+  # default (spec 4.7, decision 14): Dex's tokens page marks keysRotationPeriod
+  # "(required)" and gives 6h as its example; v2.46.1 (cmd/dex/serve.go) falls back
+  # to 6h only when no signer is configured.
+  signer:
+    type: local
+    config:
+      keysRotationPeriod: 6h
+
+  connectors:
+    - type: google
+      id: google
+      name: Google
+      config:
+        clientID: $GOOGLE_CLIENT_ID
+        clientSecret: $GOOGLE_CLIENT_SECRET
+        redirectURI: https://login.russetleaf.dev/callback
+        # Only russetleaf.dev accounts (ADR 1059).
+        hostedDomains:
+          - russetleaf.dev
+        # Only members of the three role groups (spec 4.7, decisions 2 and 4). Dex reads
+        # groups only when the client asks for the groups scope, which every client
+        # here does; the groups are the groups' email addresses.
+        groups:
+          - russetleaf-platform-admin@russetleaf.dev
+          - russetleaf-operator@russetleaf.dev
+          - russetleaf-read-only@russetleaf.dev
+        # The service account rl-onprem-dex, with domain-wide delegation for
+        # https://www.googleapis.com/auth/admin.directory.group.readonly only.
+        serviceAccountFilePath: /etc/dex-google/key.json
+        # The Workspace user the service account impersonates: a dedicated user that
+        # holds only Groups Reader and that only Dex uses (spec 4.7, decision 11,
+        # answered C on 2026-12-28; the Google setup guide for Dex, Part 7), named
+        # russetleaf-dex-groups@russetleaf.dev by decision 19 (answered A on
+        # 2026-12-28). The address is neither a secret nor a person's, so it is
+        # written here, as the groups' addresses are.
+        domainToAdminEmail:
+          russetleaf.dev: russetleaf-dex-groups@russetleaf.dev
+
+  # Every client asks for the groups scope. kubernetes and argocd-cli are public
+  # clients without redirect URIs, so Dex accepts only loopback redirects for them
+  # (kubelogin's 127.0.0.1:8000, Argo CD's CLI); argocd is a public client with PKCE
+  # (decision 8A: Dex's token endpoint compares the stored secret, empty for a public
+  # client, with the request's, so it redeems a code without one); grafana is
+  # confidential, since Grafana requires a client secret.
+  staticClients:
+    - id: kubernetes
+      name: Kubernetes (kubectl through kubelogin)
+      public: true
+    - id: argocd-cli
+      name: Argo CD CLI
+      public: true
+    - id: argocd
+      name: Argo CD
+      public: true
+      redirectURIs:
+        - https://deploy.russetleaf.dev/auth/callback
+    - id: grafana
+      name: Grafana
+      secretEnv: GRAFANA_CLIENT_SECRET
+      redirectURIs:
+        - https://monitoring.russetleaf.dev/login/generic_oauth

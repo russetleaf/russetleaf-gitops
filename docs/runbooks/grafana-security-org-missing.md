@@ -57,14 +57,13 @@ Each fix is a **command** in Grafana's UI, low risk and reversible (the organiza
 
     **Expected:** a green success message confirming the data source works (its exact text is checked on the screen). Nothing refers to the data source's UID, so the one Grafana assigns is kept.
 
-4. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step):
+4. **From step 4.7 on, restart Grafana:** its `org_mapping` reads the organizations when Grafana starts, so the platform-admin group's mapping to **Security** applies only after a restart (before step 4.7, skip this step). Restart it through Argo CD's restart action, which the `operator` role may run while it may not patch workloads in Kubernetes (step 4.7, decision 16A). First sign in to Argo CD's server (the server route, never `--core`, which uses the caller's own Kubernetes rights and so is refused to `operator`): `argocd login deploy.russetleaf.dev --sso --grpc-web` opens a browser on `login.russetleaf.dev`, where Cloudflare Access asks for its one-time PIN (sent to the operator's address) and Google then asks for the daily account `<name>@russetleaf.dev`, its password from the Bitwarden item `Google Workspace russetleaf - operator login` and a YubiKey touch; the terminal then prints `'<name>@russetleaf.dev' logged in successfully` (**to be verified:** the CLI's route through Cloudflare Access, the need for `--grpc-web`, the message text, the **Restart** label in the UI and the flags of `argocd app actions run` are not yet checked by the verifier, and are tried in kind before step 4.7 merges). Then run `argocd app actions run monitoring restart --kind Deployment --resource-name monitoring-grafana --namespace monitoring` (or, in `https://deploy.russetleaf.dev`, the Application `monitoring`, the resource `Deployment` `monitoring-grafana`, **Restart** in its actions menu), and wait for the rollout:
 
     ```bash
-    kubectl -n monitoring rollout restart deployment/monitoring-grafana
     kubectl -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
     ```
 
-    **Expected:** `deployment.apps/monitoring-grafana restarted`, then `deployment "monitoring-grafana" successfully rolled out`; signed in again, **Administration** > **General** > **Organizations** lists **Security** with ID `2` (if Grafana gave it another ID, step 4.7's `org_mapping` must be changed to match).
+    **Expected:** `argocd app actions run` returns without an error and prints nothing else (its output is part of what is to be verified), then `deployment "monitoring-grafana" successfully rolled out`; signed in again, **Administration** > **General** > **Organizations** lists **Security** with ID `2` (if Grafana gave it another ID, step 4.7's `org_mapping` must be changed to match).
 
 5. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last hour.
 

@@ -1,0 +1,61 @@
+# Who may reach Dex, and what Dex may reach (spec 4.7; ADR 1035). Ingress: the Gateway's
+# Envoy (Cilium's ingress identity), which carries every request from the tunnel, and
+# the node, for the kubelet's probes on the telemetry port. Egress, which this policy
+# closes to everything else: DNS through CoreDNS for the four names below only, with
+# Cilium's DNS proxy, so they resolve to addresses it admits and nothing else
+# resolves; Google's endpoints over HTTPS (sign-in, tokens and keys at
+# accounts.google.com, oauth2.googleapis.com and www.googleapis.com; the groups at
+# admin.googleapis.com); and the API server, for Dex's custom resources.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dex
+  namespace: dex
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dex
+      app.kubernetes.io/instance: dex
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "5556"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "5558"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: accounts.google.com
+              - matchName: oauth2.googleapis.com
+              - matchName: www.googleapis.com
+              - matchName: admin.googleapis.com
+    - toFQDNs:
+        - matchName: accounts.google.com
+        - matchName: oauth2.googleapis.com
+        - matchName: www.googleapis.com
+        - matchName: admin.googleapis.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

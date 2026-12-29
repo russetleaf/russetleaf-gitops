@@ -147,6 +147,24 @@
       "prBodyNotes": [
         "Check Alloy's release notes for changes to `loki.source.syslog`'s `raw` format, and validate the pipeline with this version: `docker run --rm -e NODE_NAME=x -v \"$PWD/config.alloy:/c/config.alloy:ro\" docker.io/grafana/alloy:<version> validate --stability.level=experimental /c/config.alloy` on `alloy.configMap.content` from `platform/logging-host/overlays/onprem/values.yaml`."
       ]
+    },
+    {
+      "description": "Dex's chart and its image in one pull request (step 4.7). The chart's own default image may lag the release the values pin.",
+      "matchPackageNames": [
+        "dex",
+        "ghcr.io/dexidp/dex"
+      ],
+      "groupName": "dex",
+      "prBodyNotes": [
+        "Check Dex's release notes for changes to the Google connector, public clients, `secretEnv` and environment expansion (`DEX_EXPAND_ENV`), which `platform/dex/overlays/onprem/values.yaml` relies on."
+      ]
+    },
+    {
+      "description": "kubelogin, pinned beside kubectl here as in russetleaf-docs and the other repo that runs kubectl (step 4.7, decision 22A). groupName groups only within this repo: each repo has its own kubelogin pull request, which merges by itself on a patch update once CI passes (the shared preset), so the pins can differ briefly, and the weekly review's Renovate check catches a lasting drift.",
+      "matchDepNames": [
+        "/int128\\/kubelogin/"
+      ],
+      "groupName": "kubelogin"
     }
   ]
 }

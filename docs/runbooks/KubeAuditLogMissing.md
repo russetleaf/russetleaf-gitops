@@ -19,7 +19,7 @@ No audit alerts for the silent nodes' requests until it is fixed; the events are
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in as the admin account: **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
+Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in through Dex as a member of `russetleaf-platform-admin@russetleaf.dev`, which alone reaches the organization **Security** (from step 4.7): **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
 
 1. **Which nodes are silent:** in Grafana, the query `count by (node) (count_over_time({job="kube-audit"} | node != "" [15m]))`: one row per node still sending; a missing `rl-onprem-cp0<n>` is the node to check in the next steps. No rows: every node is silent, so start with Loki.
 2. **Loki:** `kubectl -n logging get pods`: `logging-loki-0` `2/2` `Running`. If not, follow [`LokiIngestionErrors.md`](LokiIngestionErrors.md).

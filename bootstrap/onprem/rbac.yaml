@@ -1,0 +1,28 @@
+# The ClusterRoles for people and their bindings to Google Workspace groups (step 4.7;
+# russetleaf-docs spec 4.7, decisions 3, 4 and 9; ADR 1033): platform-admin, operator
+# and read-only, bound to oidc:<group address>. Plain manifests, with nothing they
+# wait for; wave 2, beside Dex, whose tokens carry the groups.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rbac
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/rbac/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

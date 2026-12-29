@@ -1,7 +1,17 @@
 # Argo CD's values on rl-onprem. russetleaf-infra/envs/onprem reads this file, pinned to
 # a commit, to render a fresh bootstrap's inline manifest, so Talos and Argo CD apply the
 # same values (step 3.1, decision 2).
-#
+
+# Argo CD's external hostname, deploy.russetleaf.dev (russetleaf-docs spec 4.3, decision
+# 3). The chart builds two values from it: url in argocd-cm ("Argo CD's externally facing
+# base URL ... Required when configuring SSO", argocd-cm.yaml), which gives the callback
+# https://deploy.russetleaf.dev/auth/callback registered in Dex (step 4.7), and
+# argocdUrl in argocd-notifications-cm, the links in the notifications below. Without it
+# both are https://argocd.example.com, the chart's default. The chart's ingresses and
+# certificates, which also read it, stay off: Cilium's Gateway serves the hostname.
+global:
+  domain: deploy.russetleaf.dev
+
 # Notifications (step 3.1): sync succeeded, sync failed and app degraded, for every
 # Application, to #rl-deploys through the russetleaf-bot Slack app. The triggers and
 # templates are Argo CD 3.6.6's catalog (notifications_catalog/install.yaml), unchanged.
@@ -101,6 +111,36 @@ configs:
   params:
     server.insecure: true
   cm:
+    # Sign-in through the platform's Dex at login.russetleaf.dev (step 4.7; russetleaf-docs
+    # spec 4.7, decisions 5A and 8A): Argo CD's bundled Dex is off (dex.enabled below)
+    # and so is the local admin. The UI is the public client argocd, with PKCE and no
+    # secret; the CLI the public client argocd-cli (loopback redirects only). Every
+    # request asks for the groups scope, which Dex needs to read the Workspace groups.
+    # On a fresh bootstrap, Argo CD syncs before Dex exists (wave 2); nobody can sign
+    # in to it until Dex runs, and its automated syncs need no sign-in. url, which SSO
+    # needs, comes from global.domain above.
+    admin.enabled: "false"
+    # A sync to any revision other than the Application's targetRevision (argocd app
+    # sync <app> --revision <other>) needs the override action, not only sync (spec 4.7,
+    # decision 24A), so only a reviewed revision of main is deployed. Argo CD's RBAC page
+    # (https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/rbac/, "The override
+    # action"): "It is recommended to set this setting to 'true' and only grant the
+    # override privilege per AppProject to the users that actually need this behavior."
+    # Only role:admin (platform-admin) holds override, from Argo CD's built-in policy
+    # (assets/builtin-policy.csv at v3.6.6: p, role:admin, applications, override, */*,
+    # allow); role:operator and role:readonly do not.
+    application.sync.requireOverridePrivilegeForRevisionSync: "true"
+    oidc.config: |
+      name: Google
+      issuer: https://login.russetleaf.dev
+      clientID: argocd
+      cliClientID: argocd-cli
+      enablePKCEAuthentication: true
+      requestedScopes:
+        - openid
+        - profile
+        - email
+        - groups
     resource.customizations.health.argoproj.io_Application: |
       hs = {}
       hs.status = "Progressing"
@@ -114,6 +154,35 @@ configs:
         end
       end
       return hs
+  # Roles from the token's groups (spec 4.7, decision 5A): platform-admin is Argo CD's
+  # admin, operator reads, syncs and runs Argo CD's built-in restart action on
+  # Deployments, StatefulSets and DaemonSets (decision 16A, which takes patch on them
+  # away from the Kubernetes role operator), read-only reads. The action lines follow
+  # Argo CD's action/<group>/<kind>/<action-name> format; TO TEST IN KIND before the
+  # merge: as a member of the operator group, `argocd app actions run <app> restart
+  # --kind Deployment` (and StatefulSet, DaemonSet) is allowed, and as a member of
+  # read-only it is refused; and, for decision 24A (the override flag in cm above), as a
+  # member of the operator group `argocd app sync <app>` to its targetRevision main is
+  # allowed and `argocd app sync <app> --revision <other commit>` is refused as
+  # permission denied, while as a member of platform-admin the same --revision sync is
+  # allowed. No default policy, so a user in none of the groups sees
+  # nothing (Dex refuses such a user before Argo CD does).
+  rbac:
+    policy.default: ""
+    scopes: "[groups]"
+    policy.csv: |
+      p, role:operator, applications, sync, */*, allow
+      p, role:operator, applications, action/apps/Deployment/restart, */*, allow
+      p, role:operator, applications, action/apps/StatefulSet/restart, */*, allow
+      p, role:operator, applications, action/apps/DaemonSet/restart, */*, allow
+      g, role:operator, role:readonly
+      g, russetleaf-platform-admin@russetleaf.dev, role:admin
+      g, russetleaf-operator@russetleaf.dev, role:operator
+      g, russetleaf-read-only@russetleaf.dev, role:readonly
+
+# Argo CD's bundled Dex is not used: sign-in goes to the platform's Dex (step 4.7).
+dex:
+  enabled: false
 
 # Metrics Services for Prometheus (step 4.4), without ServiceMonitors, which live in
 # platform/monitoring: these values also render a fresh bootstrap, where the
