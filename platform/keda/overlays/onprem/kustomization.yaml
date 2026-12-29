@@ -1,0 +1,21 @@
+# On rl-onprem the operator's SQS scaler reads the summary queues' depth in us-east-1
+# with a static key of KEDA's own (Phase 2 step 1.2's decision 7, option A, pending), so
+# it reaches SQS there by DNS name and not STS (Phase 2 step 2.1 spec, "Network policy").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target:
+      kind: CiliumNetworkPolicy
+      name: keda-operator
+    patch: |-
+      - op: add
+        path: /spec/egress/-
+        value:
+          toFQDNs:
+            - matchName: sqs.us-east-1.amazonaws.com
+          toPorts:
+            - ports:
+                - port: "443"
+                  protocol: TCP
