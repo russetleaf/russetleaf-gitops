@@ -1,0 +1,58 @@
+# Unit tests for rules/opencost.yaml (tools/test_alert_rules.py). One node; namespace
+# spiky runs 1 vCPU for 7 days, then 3 vCPUs; namespace small goes from 0.01 to 0.1 vCPU,
+# a tenfold jump that stays under the 5% floor. Samples every 5 minutes, 2016 of them
+# in 7 days.
+rule_files:
+  - opencost.rules.yaml
+evaluation_interval: 5m
+tests:
+  - interval: 5m
+    input_series:
+      - series: 'node_cpu_hourly_cost{node="n1", job="opencost"}'
+        values: '0.01x2500'
+      - series: 'node_ram_hourly_cost{node="n1", job="opencost"}'
+        values: '0.001x2500'
+      - series: 'node_total_hourly_cost{node="n1", job="opencost"}'
+        values: '0.1x2500'
+      - series: 'container_cpu_allocation{namespace="spiky", pod="p1", container="c", node="n1", job="opencost"}'
+        values: '1x2015 3x484'
+      - series: 'container_memory_allocation_bytes{namespace="spiky", pod="p1", container="c", node="n1", job="opencost"}'
+        values: '1073741824x2500'
+      - series: 'container_cpu_allocation{namespace="small", pod="p2", container="c", node="n1", job="opencost"}'
+        values: '0.01x2015 0.1x484'
+      - series: 'container_memory_allocation_bytes{namespace="small", pod="p2", container="c", node="n1", job="opencost"}'
+        values: '0x2500'
+    promql_expr_test:
+      # 1 vCPU x 0.01 + 1 GiB x 0.001 per hour.
+      - expr: namespace:opencost_hourly_cost:sum{namespace="spiky"}
+        eval_time: 1d
+        exp_samples:
+          - labels: 'namespace:opencost_hourly_cost:sum{namespace="spiky"}'
+            value: 0.011
+      - expr: cluster:opencost_node_hourly_cost:sum
+        eval_time: 1d
+        exp_samples:
+          - labels: 'cluster:opencost_node_hourly_cost:sum'
+            value: 0.1
+    alert_rule_test:
+      # Before the jump.
+      - eval_time: 167h
+        alertname: NamespaceDailyCostSpike
+        exp_alerts: []
+      # 12 hours after the jump the day's average (0.021) is still under twice the
+      # baseline (0.022).
+      - eval_time: 180h
+        alertname: NamespaceDailyCostSpike
+        exp_alerts: []
+      # 20 hours after: above for about 7 hours, longer than the rule's hour.
+      - eval_time: 188h
+        alertname: NamespaceDailyCostSpike
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: cost
+              namespace: spiky
+            exp_annotations:
+              summary: Namespace spiky's daily cost has more than doubled
+              description: The estimated cost of spiky over the last 24 hours is more than twice its daily average over the 7 days before, and more than 5% of the cluster's running cost.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/NamespaceDailyCostSpike.md

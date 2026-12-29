@@ -9,7 +9,10 @@ OpenCost splits the on-premises cluster's cost by namespace and workload (Phase 
     - OpenCost's kube-state-metrics v1 metrics off, since step 4.4's kube-state-metrics already runs;
     - no persistence and the Collector DataSource off, so allocation comes from Prometheus's 15 days;
     - the on-premises prices (decision 1, option A: electricity only), with their derivation;
-    - both containers as UID 1001 within the restricted Pod Security profile, images by digest, and the MCP server off.
+    - both containers as UID 1001 within the restricted Pod Security profile, images by digest, and the MCP server off; the UI's image starts by rewriting its own JavaScript files in `/var/www` with `sed -i` (its `docker-entrypoint.sh`), files its Dockerfile gives to UID 1001, so the UI needs that UID and a writable root file system;
+- `overlays/onprem/kustomization.yaml`: the folder's own objects, from `base/`.
+- `base/rules/opencost.yaml`: the recording rules `namespace:opencost_hourly_cost:sum` (OpenCost's "Cost by Namespace" query, USD per hour) and `cluster:opencost_node_hourly_cost:sum`, and the alert `NamespaceDailyCostSpike` (team `cost`, to `#rl-costs`), with its runbook in `docs/runbooks/` and its `promtool` test in `base/rules/tests/`.
+- `base/dashboards/opencost.json`: the Grafana dashboard `rl-opencost` (cost per namespace and per node, the prices, and each namespace's last day against its baseline), as the ConfigMap `opencost-dashboards` in `monitoring`.
 
 ## The prices
 
@@ -31,4 +34,3 @@ The UI is then at `http://localhost:9090`.
 ## Not yet here
 
 - The weekly summary in `#rl-costs` (decision 2), pending the operator's decision.
-- The `PrometheusRule` `opencost` with `NamespaceDailyCostSpike`, its `promtool` test and its runbook, and the Grafana dashboard, later in step 7.3.

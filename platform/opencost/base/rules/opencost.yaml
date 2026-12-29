@@ -1,0 +1,54 @@
+# OpenCost's recording rules and the alert NamespaceDailyCostSpike (step 7.3, ADR 1012),
+# routed to #rl-costs by team: cost. Unit tests in tests/opencost.yaml.
+#
+# namespace:opencost_hourly_cost:sum is the "Cost by Namespace" query of OpenCost's
+# metrics reference: each container's allocated vCPUs and GiB times its node's hourly
+# prices, so it is a rate in USD per hour. A day's cost is its average over 24 hours
+# times 24.
+#
+# The thresholds, to be adjusted after the first fortnight's data:
+#   - factor 2: the last 24 hours cost more than twice the daily average of the 7 days
+#     before them (the design's "jumps well above its recent average");
+#   - floor 5%: the namespace's last 24 hours are more than 5% of the whole cluster's
+#     running cost over the same 24 hours, so a namespace going from one cent to three
+#     does not page. A share rather than a dollar figure, so the floor does not move
+#     when the electricity prices change.
+# A namespace younger than a day has no baseline and is not compared.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: opencost
+spec:
+  groups:
+    - name: opencost-recording
+      rules:
+        - record: namespace:opencost_hourly_cost:sum
+          expr: |
+            sum by (namespace) (
+              container_cpu_allocation * on (node) group_left node_cpu_hourly_cost
+              + container_memory_allocation_bytes * on (node) group_left node_ram_hourly_cost
+                / (1024 * 1024 * 1024)
+            )
+        - record: cluster:opencost_node_hourly_cost:sum
+          expr: sum(node_total_hourly_cost)
+    - name: opencost
+      rules:
+        - alert: NamespaceDailyCostSpike
+          expr: |
+            (
+              avg_over_time(namespace:opencost_hourly_cost:sum[24h]) * 24
+              > 2 * avg_over_time(namespace:opencost_hourly_cost:sum[7d] offset 1d) * 24
+            )
+            and
+            (
+              avg_over_time(namespace:opencost_hourly_cost:sum[24h])
+              > 0.05 * scalar(avg_over_time(cluster:opencost_node_hourly_cost:sum[24h]))
+            )
+          for: 1h
+          labels:
+            severity: warning
+            team: cost
+          annotations:
+            summary: Namespace {{ $labels.namespace }}'s daily cost has more than doubled
+            description: The estimated cost of {{ $labels.namespace }} over the last 24 hours is more than twice its daily average over the 7 days before, and more than 5% of the cluster's running cost.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/NamespaceDailyCostSpike.md
