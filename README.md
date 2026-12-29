@@ -11,6 +11,7 @@ The project's documentation, plans and architecture decisions are published at [
 - `apps/<component>/`: the applications, laid out the same way.
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
 - `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/version_age.py`: the version-age report (step 7.6), which prints the components whose end of support falls within a threshold (90 days by default), from the versions this repo declares, the endoflife.date API and Talos's GitHub releases; its tests, with fixtures in `tools/tests/fixtures/version_age/`, run in CI with the other tools' tests. The monthly workflow and the Slack message are not built yet.
 
 To check a change locally, render it and run the same checks as CI:
 
