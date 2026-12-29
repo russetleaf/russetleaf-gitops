@@ -85,6 +85,170 @@ spec:
   orphanedResources:
     warn: true
     ignore:
+      # The objects Talos and the control plane own in kube-system (step 3.1, I1-63).
+      # A rule has no namespace and holds in all the project's namespaces, so each
+      # gives an exact name, a glob only for the bootstrap token's random ID, to hide
+      # as little as possible; its group must match too ("" is the core group).
+      # Argo CD already skips Leases and Endpoints (its resource.exclusions), static
+      # pods (owned by their Node) and kube-root-ca.crt.
+      # Talos's own manifests: the bootstrap token and the in-cluster kubeconfig.
+      - kind: Secret
+        name: bootstrap-token-*
+      - kind: ConfigMap
+        name: kubeconfig-in-cluster
+      # CoreDNS, until the step 4.5 CoreDNS changeover hands it to Argo CD.
+      - group: apps
+        kind: Deployment
+        name: coredns
+      - kind: Service
+        name: kube-dns
+      - kind: ServiceAccount
+        name: coredns
+      - kind: ConfigMap
+        name: coredns
+      # metrics-server, until it is handed to Argo CD (I1-107).
+      - group: apps
+        kind: Deployment
+        name: metrics-server
+      - kind: Service
+        name: metrics-server
+      - kind: ServiceAccount
+        name: metrics-server
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: metrics-server-auth-reader
+      # The API server's ConfigMaps and its bootstrap Roles and RoleBindings
+      # (Kubernetes 1.36, plugin/pkg/auth/authorizer/rbac/bootstrappolicy).
+      - kind: ConfigMap
+        name: extension-apiserver-authentication
+      - kind: ConfigMap
+        name: kube-apiserver-legacy-service-account-token-tracking
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: extension-apiserver-authentication-reader
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: extension-apiserver-authentication-reader
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: system:controller:bootstrap-signer
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: system:controller:bootstrap-signer
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: system:controller:cloud-provider
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: system:controller:cloud-provider
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: system:controller:token-cleaner
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: system:controller:token-cleaner
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: system::leader-locking-kube-controller-manager
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: system::leader-locking-kube-controller-manager
+      - group: rbac.authorization.k8s.io
+        kind: Role
+        name: system::leader-locking-kube-scheduler
+      - group: rbac.authorization.k8s.io
+        kind: RoleBinding
+        name: system::leader-locking-kube-scheduler
+      # The controller manager's ServiceAccounts, one per controller
+      # (--use-service-account-credentials; Kubernetes 1.36's controller_policy.go).
+      - kind: ServiceAccount
+        name: attachdetach-controller
+      - kind: ServiceAccount
+        name: certificate-controller
+      - kind: ServiceAccount
+        name: clusterrole-aggregation-controller
+      - kind: ServiceAccount
+        name: cronjob-controller
+      - kind: ServiceAccount
+        name: daemon-set-controller
+      - kind: ServiceAccount
+        name: deployment-controller
+      - kind: ServiceAccount
+        name: device-taint-eviction-controller
+      - kind: ServiceAccount
+        name: disruption-controller
+      - kind: ServiceAccount
+        name: endpoint-controller
+      - kind: ServiceAccount
+        name: endpointslice-controller
+      - kind: ServiceAccount
+        name: endpointslicemirroring-controller
+      - kind: ServiceAccount
+        name: ephemeral-volume-controller
+      - kind: ServiceAccount
+        name: expand-controller
+      - kind: ServiceAccount
+        name: generic-garbage-collector
+      - kind: ServiceAccount
+        name: horizontal-pod-autoscaler
+      - kind: ServiceAccount
+        name: job-controller
+      - kind: ServiceAccount
+        name: kube-apiserver-serving-clustertrustbundle-publisher
+      - kind: ServiceAccount
+        name: legacy-service-account-token-cleaner
+      - kind: ServiceAccount
+        name: namespace-controller
+      - kind: ServiceAccount
+        name: node-controller
+      - kind: ServiceAccount
+        name: persistent-volume-binder
+      - kind: ServiceAccount
+        name: pod-garbage-collector
+      - kind: ServiceAccount
+        name: podcertificaterequestcleaner
+      - kind: ServiceAccount
+        name: podgroup-protection-controller
+      - kind: ServiceAccount
+        name: pv-protection-controller
+      - kind: ServiceAccount
+        name: pvc-protection-controller
+      - kind: ServiceAccount
+        name: replicaset-controller
+      - kind: ServiceAccount
+        name: replication-controller
+      - kind: ServiceAccount
+        name: resource-claim-controller
+      - kind: ServiceAccount
+        name: resourcepoolstatusrequest-controller
+      - kind: ServiceAccount
+        name: resourcequota-controller
+      - kind: ServiceAccount
+        name: root-ca-cert-publisher
+      - kind: ServiceAccount
+        name: route-controller
+      - kind: ServiceAccount
+        name: selinux-warning-controller
+      - kind: ServiceAccount
+        name: service-account-controller
+      - kind: ServiceAccount
+        name: service-cidrs-controller
+      - kind: ServiceAccount
+        name: service-controller
+      - kind: ServiceAccount
+        name: statefulset-controller
+      - kind: ServiceAccount
+        name: storage-version-garbage-collector
+      - kind: ServiceAccount
+        name: storage-version-migrator-controller
+      - kind: ServiceAccount
+        name: ttl-after-finished-controller
+      - kind: ServiceAccount
+        name: ttl-controller
+      - kind: ServiceAccount
+        name: validatingadmissionpolicy-status-controller
+      - kind: ServiceAccount
+        name: volumeattributesclass-protection-controller
       # Created by hand from Bitwarden until step 4.2 makes it an ExternalSecret.
       - kind: Secret
         name: argocd-notifications-secret
