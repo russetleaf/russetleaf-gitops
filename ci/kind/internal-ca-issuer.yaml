@@ -1,0 +1,10 @@
+# The kind-platform job's stand-in for the internal CA (Phase 1 step 5.4, decision 3A): a
+# self-signed ClusterIssuer with the name the components ask for (internal-ca), so
+# MariaDB Operator's webhook gets its certificate as on rl-onprem. The real CA's root and
+# intermediate (platform/internal-ca/) are not installed in kind.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: internal-ca
+spec:
+  selfSigned: {}
