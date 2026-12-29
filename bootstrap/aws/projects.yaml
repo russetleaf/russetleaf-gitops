@@ -68,6 +68,10 @@ spec:
       # Written by OpenTofu from Secrets Manager at every demo-up (Phase 3 step 1.8).
       - kind: Secret
         name: argocd-notifications-secret
+      # Helm's release records of the argo-cd chart and the root Application's chart,
+      # which OpenTofu's Helm provider installs at every demo-up (Phase 3 step 1.8).
+      - kind: Secret
+        name: sh.helm.release.v1.*
 ---
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject

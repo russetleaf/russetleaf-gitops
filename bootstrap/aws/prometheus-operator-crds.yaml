@@ -1,7 +1,9 @@
 # The prometheus-operator CRDs on rl-use1 (Phase 3 step 2.1), the same chart and version
 # as on premises, before every component that creates ServiceMonitors or rules (Phase 3
 # step 2.4 turns them on). The CRDs exceed client-side apply's annotation limit, so the
-# sync is server-side. Never pruned: deleting a CRD deletes every object of its kind.
+# sync is server-side. Not pruned on a sync, since deleting a CRD deletes every object of
+# its kind; the resources finalizer does delete them when demo-down deletes this
+# Application, which is what a cluster destroyed after each demo needs.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

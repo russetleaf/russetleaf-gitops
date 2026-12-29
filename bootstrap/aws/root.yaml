@@ -18,6 +18,8 @@ spec:
     repoURL: https://github.com/russetleaf/russetleaf-gitops.git
     targetRevision: main
     path: bootstrap/aws
+    # Has no effect (a directory source reads only .yaml, .yml, .json and .jsonnet files),
+    # but matches the Application modules/eks-argocd creates, so adopting it shows no diff.
     directory:
       exclude: README.md
   destination:
