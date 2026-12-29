@@ -33,6 +33,9 @@ resources:
     cpu: 100m
     memory: 512Mi
   limits:
+    # Helm merges these into the chart's limits, which include cpu: 1000m; null
+    # removes it.
+    cpu: null
     memory: 1024Mi
 
 # The container plugin reads the pods' metadata from the container runtime. Talos
