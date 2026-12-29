@@ -65,13 +65,13 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     unset n j
     ```
 
-    Expected: the Job `created`, then `condition met`.
+    Expected: the Job `created`, then `condition met`. `kubectl create job` needs a member of `russetleaf-platform-admin@russetleaf.dev`: the `operator` role may not create Jobs, since a Job's pod can take any ServiceAccount's rights and mount any Secret in its namespace (step 4.7, `platform/rbac/base/clusterroles.yaml`).
 - **The bucket name** (risk low, reversible, Git): correct `--bucket` in the three CronJobs.
 - **The node down:** bring it back; the run after it returns catches up.
 
 ## Escalation
 
-Failing for over 12 hours: a gap is close; declare a SEV2 and copy the node's files by hand before Talos rotates them away, into a folder of the incident's own (the node's address: `10.10.0.11` for cp01, `.12` for cp02, `.13` for cp03):
+Failing for over 12 hours: a gap is close; declare a SEV2 and copy the node's files by hand before Talos rotates them away, into a folder of the incident's own (the node's address: `10.10.0.11` for cp01, `.12` for cp02, `.13` for cp03). `talosctl copy` needs the `os:admin` talosconfig, from the Bitwarden item `rl-onprem - talosconfig`, which is for break-glass and change-time use only ([ADR 1033](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1033-identity-and-access/)); the day-to-day talosconfig's `os:reader` role grants only Talos's "safe" methods. Point `TALOSCONFIG` at it for this command only, and record its use in the SEV2's thread:
 
 ```bash
 mkdir -p ~/incident/k8s-audit-$(date -u +%Y%m%d) && talosctl -n 10.10.0.11 copy /var/log/audit/kube ~/incident/k8s-audit-$(date -u +%Y%m%d)/
