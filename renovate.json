@@ -127,6 +127,16 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "The WordPress image and chart move only through the release workflow's promotion pull request (step 5.3), opened by the russetleaf-promotion App and held to the promotion-paths check, so Renovate leaves both alone.",
+      "matchPackageNames": [
+        "ghcr.io/russetleaf/russetleaf-wordpress",
+        "ghcr.io/russetleaf/charts/russetleaf-wordpress",
+        "oci://ghcr.io/russetleaf/charts/russetleaf-wordpress",
+        "russetleaf-wordpress"
+      ],
+      "enabled": false
     }
   ]
 }

@@ -3,7 +3,8 @@
 """Check and unit-test the alert rules in PrometheusRule objects with promtool.
 
 promtool reads Prometheus' own rule files, while this repo keeps its rules as
-PrometheusRule objects (platform/*/base/rules/*.yaml). For each rules folder, this tool
+PrometheusRule objects (platform/*/base/rules/*.yaml, apps/*/base/rules/*.yaml). For
+each rules folder, this tool
 writes every object's `spec` as a rule file named after the object
 (`<metadata.name>.rules.yaml`) into a temporary folder, runs `promtool check rules` on
 them, then copies the folder's `tests/*.yaml` beside them and runs `promtool test rules`,
@@ -11,7 +12,7 @@ so a test names its rule files as `<name>.rules.yaml` (step 4.4). It exits non-z
 when promtool reports a broken rule or a failed test, which fails CI.
 
 Usage: tools/test_alert_rules.py [RULES_FOLDER ...]
-  (default: every platform/*/base/rules folder)
+  (default: every platform/*/base/rules and apps/*/base/rules folder)
 """
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ import yaml
 def rule_folders(args):
     if args:
         return [Path(a) for a in args]
-    return sorted(Path('platform').glob('*/base/rules'))
+    return sorted(Path('platform').glob('*/base/rules')) + sorted(Path('apps').glob('*/base/rules'))
 
 
 def extract(folder, out):

@@ -1,0 +1,71 @@
+# The russetleaf-wordpress chart's values on rl-onprem (step 5.2): values only; the chart
+# is pinned by digest in bootstrap/onprem/wordpress.yaml, and its objects come from the
+# chart. The Secrets it mounts are made by apps/wordpress/base (sync wave -1) and by
+# platform/mariadb, platform/valkey and platform/secret-rotation (step 4.5).
+
+# The rotation job's Role restarts only a Deployment named wordpress (ADR 1047).
+fullnameOverride: wordpress
+
+image:
+  # PENDING: the first release's digest (step 5.1's release workflow), set by the
+  # promotion pull request from then on (step 5.3).
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+site:
+  url: https://russetleaf.dev
+  environmentType: production
+  title: RussetLeaf
+
+install:
+  # PENDING: the WordPress user naming rule (rl-<role>), proposed to the operator.
+  adminUser: rl-admin
+  # A Google group (step 5.2; named as step 5.12's decision on group names settles).
+  adminEmail: russetleaf-wordpress-admin@russetleaf.dev
+
+media:
+  bucket: rl-onprem-media-9qod2kqx
+  region: us-east-1
+  # The CloudFront distribution with Origin Access Control (decision 1A).
+  bucketUrl: https://media.russetleaf.dev
+
+mail:
+  host: email-smtp.us-east-1.amazonaws.com
+  port: 587
+  # No sender set: WordPress's default, wordpress@russetleaf.dev, on the domain SES
+  # verifies.
+  fromName: RussetLeaf
+
+# PENDING: decision 8; bucket-root is option A, the recommendation.
+privacyExports:
+  location: bucket-root
+
+replicaCount: 2
+
+placement:
+  nodeLabel: role
+  nodeLabelValues:
+    - main
+    - secondary
+
+apache:
+  maxRequestWorkers: 10
+
+# Decision 4A: set to false once a test pod runs with user namespaces on the nodes.
+hostUsers: null
+
+exporter:
+  image:
+    # quay.io/lusitaniae/apache-exporter:v1.1.3, its multi-architecture index digest,
+    # read from the registry on 2026-12-28 (the chart's default is the same).
+    digest: sha256:c263c10192bed7dfaff8dcfc20fd219c8016e85b9dc0e6347a1686aab4174144
+
+httpRoute:
+  hostnames:
+    - russetleaf.dev
+    - www.russetleaf.dev
+
+networkPolicy:
+  # The AWS SDK's virtual-hosted endpoints for the bucket in us-east-1.
+  s3Names:
+    - rl-onprem-media-9qod2kqx.s3.amazonaws.com
+    - rl-onprem-media-9qod2kqx.s3.us-east-1.amazonaws.com

@@ -12,6 +12,9 @@
 # - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
 #   here as the ConfigMap internal-ca-bundle, which clients verify MariaDB's server
 #   certificate with.
+# - russetleaf.dev/gateway: the public Gateway ingress-public accepts routes from here,
+#   WordPress's HTTPRoute (step 5.2). Set here, in the namespace's only owner, so no
+#   second Application manages the namespace.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -20,6 +23,7 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     russetleaf.dev/external-secrets: "true"
+    russetleaf.dev/gateway: "true"
     russetleaf.dev/internal-ca: "true"
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false

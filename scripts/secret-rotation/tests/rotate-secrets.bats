@@ -69,7 +69,7 @@ case "${verb} ${kind}" in
   "annotate externalsecret")
     [[ -f "${STATE}/no-sync" ]] && exit 0
     for file in "${STATE}/secret/${name}"/*; do
-      if [[ "${name}" == valkey-users || "${file##*/}" == password ]]; then
+      if [[ "${name}" == valkey-users || "${name}" == wordpress-salts || "${file##*/}" == password ]]; then
         printf "%s-new" "$(cat "${file}")" >"${file}"
       fi
     done ;;
@@ -78,6 +78,7 @@ case "${verb} ${kind}" in
     if [[ "${args[3]}" == "--ignore-not-found" ]]; then echo "deployment.apps/${name}"; else echo "2 2 1 1 1"; fi ;;
   "rollout restart") echo restarted >>"${STATE}/deployment/${args[3]}/restarts" ;;
   "get mariadb") echo True ;;
+  "get externalsecret") [[ -f "${STATE}/externalsecret-${name}" ]] && echo "externalsecret.external-secrets.io/${name}"; exit 0 ;;
   *) echo "unexpected kubectl call: $*" >&2; exit 1 ;;
 esac'
   # shellcheck disable=SC2016 # the stub's body expands when the stub runs, not here
@@ -132,7 +133,7 @@ function rotate() {
 @test "an unknown part for --only exits 64" {
   run "${SCRIPT}" --only everything
   [ "${status}" -eq 64 ]
-  [[ "${output}" == *"--only takes wordpress-users, root or valkey"* ]]
+  [[ "${output}" == *"--only takes wordpress-users, root, valkey or salts"* ]]
 }
 
 @test "a missing CA certificate exits 78" {
@@ -153,6 +154,7 @@ function rotate() {
   [ "${#root}" -eq 32 ]
   [ "$(cat "${STATE}/deployment/valkey/restarts")" = "restarted" ]
   [[ "${output}" == *"no Deployment wordpress in wordpress: nothing to restart"* ]]
+  [[ "${output}" == *"no ExternalSecret wordpress-salts in wordpress: nothing to rotate"* ]]
   [[ "${output}" == *"Rotated: wordpress users (wordpress_b now active) root valkey"* ]]
 }
 
@@ -222,4 +224,28 @@ password="$(sed -n "s/^password=//p" "${1#--defaults-extra-file=}")"
   [ "$(cat "${STATE}/secret/valkey-users/wordpress")" = "v-1-new" ]
   [ "$(cat "${STATE}/secret/mariadb-root/password")" = "root-1" ]
   [ ! -f "${STATE}/secret/wordpress-db-active/username" ]
+}
+
+@test "--only salts regenerates WordPress's keys and salts and restarts WordPress" {
+  mkdir -p "${STATE}/secret/wordpress-salts" "${STATE}/deployment/wordpress"
+  touch "${STATE}/externalsecret-wordpress-salts"
+  printf 'salt-1' >"${STATE}/secret/wordpress-salts/AUTH_KEY"
+  printf 'salt-2' >"${STATE}/secret/wordpress-salts/NONCE_SALT"
+  rotate --only salts
+  [ "${status}" -eq 0 ]
+  [ "$(cat "${STATE}/secret/wordpress-salts/AUTH_KEY")" = "salt-1-new" ]
+  [ "$(cat "${STATE}/secret/wordpress-salts/NONCE_SALT")" = "salt-2-new" ]
+  [ "$(cat "${STATE}/deployment/wordpress/restarts")" = "restarted" ]
+  [ "$(cat "${STATE}/secret/valkey-users/wordpress")" = "v-1" ]
+  [[ "${output}" != *"salt-1"* ]]
+  [[ "${output}" == *"Rotated: salts"* ]]
+}
+
+@test "salts External Secrets never regenerates time out" {
+  mkdir -p "${STATE}/secret/wordpress-salts"
+  touch "${STATE}/externalsecret-wordpress-salts" "${STATE}/no-sync"
+  printf 'salt-1' >"${STATE}/secret/wordpress-salts/AUTH_KEY"
+  rotate --only salts
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *"the Secret wordpress-salts got no new AUTH_KEY within 10 s"* ]]
 }

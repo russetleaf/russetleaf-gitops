@@ -1,0 +1,72 @@
+# Unit tests for rules/wordpress.yaml (tools/test_alert_rules.py).
+rule_files:
+  - wordpress.rules.yaml
+evaluation_interval: 1m
+tests:
+  # Cron: events overdue between runs and cleared by each run do not fire; a backlog does.
+  - interval: 1m
+    input_series:
+      - series: 'wordpress_cron_overdue_events{namespace="wordpress", pod="wordpress-a"}'
+        values: '0 0 2 3 0 0 0 1 2 0 0 0 0 4x40'
+      - series: 'wordpress_cron_overdue_events{namespace="wordpress", pod="wordpress-b"}'
+        values: '0 0 2 3 0 0 0 1 2 0 0 0 0 4x40'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: WordPressCronBacklog
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: WordPressCronBacklog
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: WordPressCronBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+            exp_annotations:
+              summary: WP-Cron events in wordpress have been overdue for 20 minutes
+              description: Scheduled events (publishing, cleanups, the export file cleanup) are not running; the CronJob wordpress-cron is failing or not scheduled.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressCronBacklog.md
+  # The cache: a dip after a restart does not fire; an hour below 80% does.
+  - interval: 1m
+    input_series:
+      - series: 'wordpress_object_cache_hit_ratio{namespace="wordpress", pod="wordpress-a"}'
+        values: '0.95x10 0.5x30 0.95x10 0.6x80'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: WordPressObjectCacheHitRatioLow
+        exp_alerts: []
+      - eval_time: 125m
+        alertname: WordPressObjectCacheHitRatioLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+            exp_annotations:
+              summary: The object cache's hit ratio in wordpress is below 80%
+              description: WordPress finds less than 80% of what it asks Valkey for, for an hour; pages query the database more and slow down.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressObjectCacheHitRatioLow.md
+  # Apache: a short burst does not fire; 10 minutes at 8 or more busy workers does.
+  - interval: 1m
+    input_series:
+      - series: 'apache_workers{namespace="wordpress", pod="wordpress-a", state="busy"}'
+        values: '2x5 9x5 2x5 8x20'
+      - series: 'apache_workers{namespace="wordpress", pod="wordpress-a", state="idle"}'
+        values: '8x5 1x5 8x5 2x20'
+      - series: 'apache_workers{namespace="wordpress", pod="wordpress-b", state="busy"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: WordPressApacheWorkersSaturated
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: WordPressApacheWorkersSaturated
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: wordpress
+              pod: wordpress-a
+            exp_annotations:
+              summary: "wordpress-a has used 8 or more of its 10 Apache workers for 10 minutes"
+              description: Requests are queuing for a worker; pages slow down, then time out at the gateway.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WordPressApacheWorkersSaturated.md

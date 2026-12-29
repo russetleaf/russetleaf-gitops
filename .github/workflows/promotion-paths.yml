@@ -1,0 +1,59 @@
+# The required check promotion-paths (Phase 1 step 5.3, spec decision 1A): a pull request
+# opened by the GitHub App russetleaf-promotion may change only the WordPress image's
+# digest (apps/wordpress/overlays/onprem/values.yaml) and the chart's digest
+# (bootstrap/onprem/wordpress.yaml); on every pull request, each commit must be verified,
+# and a commit by the App is allowed only in a pull request it opened. The rules are in
+# tools/promotion_paths.py.
+#
+# The tool runs from the pull request's base commit, never from its head, so a pull
+# request into main cannot change the check it is held to; the App has no Workflows
+# permission, so it cannot change this file either. The check is required in
+# russetleaf-gitops' ruleset (russetleaf-infra/envs/github/rulesets.tf), bound to the
+# GitHub Actions app, so no other app can post a result that counts. It runs on every
+# pull request into main (and refuses any other base), and passes at once for one the App
+# neither opened nor committed to. It does not stop a verified commit by another account
+# pushed onto someone else's pull request, a merge of any pull request whose checks
+# pass, or a pull request opened against a branch the App made (where the tool runs from
+# that branch's code) whose base is then changed to main and merged before the edited
+# run is queued: all three are pending the operator's decision (spec 5.3).
+
+name: promotion-paths
+
+on:
+  pull_request:
+    # edited too: moving a pull request onto main is an edited event, and GitHub runs
+    # only on opened, synchronize and reopened by default, so without it a check passed
+    # against another base would stand once the base is changed to main.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  promotion-paths:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            .mise.toml
+            tools/promotion_paths.py
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv
+          # No cache: a cache entry written by a pull request's run could reach this
+          # check
+          cache: false
+      - name: Check what the pull request changes, and its commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/promotion_paths.py --repo "${REPOSITORY}" --pr "${PR}"
