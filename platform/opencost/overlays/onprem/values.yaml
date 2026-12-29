@@ -7,6 +7,10 @@
 #
 # The weekly summary (decision 2) is not here: it waits for the operator's decision.
 
+# UID 1001 and a writable root file system: the UI image rewrites its own files in
+# /var/www at start, files its Dockerfile gives to UID 1001. Checkov's CKV_K8S_40 and
+# CKV_K8S_22 on this Deployment are PENDING the operator (step 7.3 spec, pending points).
+# The chart's networkPolicies value stays off: an option in the pending CKV2_K8S_6 row.
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1001
@@ -59,8 +63,9 @@ opencost:
         drop:
           - ALL
 
-  # The chart's MCP server is off: nothing in Phase 1 uses it, and it would add a
-  # listener on the Service.
+  # PENDING the operator (step 7.3 spec, pending points): the chart's MCP server is off,
+  # since nothing in Phase 1 uses it and it would add an unauthenticated listener on
+  # the Service.
   mcp:
     enabled: false
 
