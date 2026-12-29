@@ -19,7 +19,15 @@ A new certificate is missing, or an old one is not being renewed: **SEV3**, unle
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **The certificate:** `kubectl -n <namespace> describe certificate <name>`; its conditions and events give the reason.
 2. **Its requests** (the internal CA has no ACME orders): `kubectl -n <namespace> get certificaterequests` and `kubectl -n <namespace> describe certificaterequest <newest>`.
@@ -34,8 +42,16 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **An invalid spec** (risk low, reversible, Git): fix the `Certificate` in Git.
-- **A stuck request** (risk low, reversible, command): delete the failed `CertificateRequest`.
+
+    **Expected:** once Argo CD has applied it, `kubectl -n <namespace> get certificate <name>` shows `READY` `True`, and the alert resolves.
+
+- **A stuck request** (risk low, reversible, command): delete the failed `CertificateRequest` (`kubectl -n <namespace> delete certificaterequest <name>`).
+
+    **Expected:** `certificaterequest.cert-manager.io "<name>" deleted`; a new request in Check 2; then the certificate `READY` `True`.
+
 - **The CA's own certificate not ready** (risk medium, command): check the Secrets `internal-ca-root` and `internal-ca-intermediate` in `cert-manager`; a missing root is restored from Bitwarden as the disaster recovery plan describes.
+
+    **Expected:** `kubectl -n cert-manager get secrets internal-ca-root internal-ca-intermediate` lists both; Check 3 shows every issuer and both CA certificates `READY` `True`.
 
 ## Escalation
 
