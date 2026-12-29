@@ -82,11 +82,11 @@ Expected: `NOAUTH Authentication required.` (or the server's equivalent refusal)
 
 ```bash
 kubectl -n wordpress logs deployment/valkey -c metrics --tail=20 | grep -c -i -E 'WRONGPASS|NOPERM|error' || true
-kubectl -n monitoring exec statefulset/prometheus-monitoring-kube-prometheus-prometheus -c prometheus -- \
-  wget -qO- 'http://localhost:9090/api/v1/query?query=redis_up%7Bnamespace%3D%22wordpress%22%7D' | grep -o '"value":\[[^]]*\]'
+kubectl get --raw '/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:http-web/proxy/api/v1/query?query=redis_up%7Bnamespace%3D%22wordpress%22%7D' \
+  | grep -o '"value":\[[^]]*\]'
 ```
 
-Expected: `0` errors in the exporter's log; then a value ending in `"1"`. The Valkey dashboard (`rl-valkey`) in Grafana shows the instance.
+Expected: `0` errors in the exporter's log; then a value ending in `"1"`. The query goes through the API server's service proxy, since the Prometheus image has no `wget`. The Valkey dashboard (`rl-valkey`) in Grafana shows the instance.
 
 **Clean up:**
 

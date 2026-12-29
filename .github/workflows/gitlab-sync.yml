@@ -8,7 +8,7 @@
 # main protected against force-pushes in GitLab, a rewrite of main here makes
 # the sync fail instead of overwriting the mirror's history.
 
-name: "Backup to GitLab"
+name: gitlab-sync
 
 on:
   push:
@@ -17,6 +17,14 @@ on:
 
 permissions:
   contents: read
+
+# One sync at a time: two pushes to main in quick succession started two runs that
+# raced for the mirror's ref ("cannot lock ref", run 52610782925). A later run waits
+# for the one in progress instead of cancelling it; a newer run replaces one that is
+# still waiting, and pushes main's newest commit, so the mirror still ends up current.
+concurrency:
+  group: gitlab-sync
+  cancel-in-progress: false
 
 jobs:
   sync:
