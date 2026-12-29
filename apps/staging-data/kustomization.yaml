@@ -1,0 +1,21 @@
+# The scrub's scripts (step 5.6), as the ConfigMap staging-scrub, synced by the
+# Application mariadb-staging with the staging database. The Job itself (job.yaml,
+# beside this file, not listed here) is created by the workflow staging-test once the
+# restore has completed (decision 4A), and deleted with the run.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress-staging
+labels:
+  - pairs:
+      app.kubernetes.io/name: staging-scrub
+      app.kubernetes.io/part-of: wordpress
+      env: staging
+    includeSelectors: false
+generatorOptions:
+  # The Job names the ConfigMap; a hashed name would change with every edit.
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: staging-scrub
+    files:
+      - salts.php
+      - scrub.php

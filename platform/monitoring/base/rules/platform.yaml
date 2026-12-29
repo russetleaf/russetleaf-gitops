@@ -10,8 +10,11 @@ spec:
   groups:
     - name: argocd
       rules:
+        # The staging project's Applications are OutOfSync and Missing between runs by
+        # design (only the workflow staging-test syncs them, step 5.6), so they are left
+        # out; StagingLeftRunning watches them instead.
         - alert: ArgoCDAppOutOfSync
-          expr: max by (name, project, sync_status, health_status) (argocd_app_info{sync_status!="Synced"} or argocd_app_info{health_status!="Healthy"}) == 1
+          expr: max by (name, project, sync_status, health_status) (argocd_app_info{project!="staging", sync_status!="Synced"} or argocd_app_info{project!="staging", health_status!="Healthy"}) == 1
           for: 15m
           labels:
             severity: warning
@@ -19,6 +22,19 @@ spec:
             summary: Argo CD application {{ $labels.name }} is {{ $labels.sync_status }} and {{ $labels.health_status }}
             description: The application has not been Synced and Healthy for 15 minutes; Git and the cluster disagree, or a component is failing.
             runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ArgoCDAppOutOfSync.md
+        # A staging run takes under two hours and ends by deleting its Applications
+        # (step 5.6), so a staging Application deployed for three hours was left behind by
+        # a run that died before its cleanup. env=staging sends it to #rl-onprem-staging.
+        - alert: StagingLeftRunning
+          expr: max by (name) (argocd_app_info{project="staging", health_status!="Missing"}) == 1
+          for: 3h
+          labels:
+            severity: warning
+            env: staging
+          annotations:
+            summary: Staging Application {{ $labels.name }} has been deployed for 3 hours
+            description: A staging-test run ends by deleting its Applications; this one is still deployed, holding the scrubbed copy and memory on rl-onprem-cp01.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/StagingLeftRunning.md
     - name: cert-manager
       rules:
         - alert: CertificateExpiringSoon

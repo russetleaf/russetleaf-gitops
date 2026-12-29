@@ -1,0 +1,34 @@
+# What on-demand staging needs between runs (step 5.6): the namespace wordpress-staging,
+# the staging runner's ServiceAccount and Role, and its Argo CD and Slack tokens
+# (platform/staging-test). Always synced, unlike the staging Applications it serves.
+# Wave 5: its ExternalSecrets use the ClusterSecretStore external-secrets-aws (wave 1),
+# and its ServiceAccount goes in the runners' namespace, which the Application
+# actions-runner-controller creates (step 5.5).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: staging-test
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/staging-test/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

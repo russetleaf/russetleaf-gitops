@@ -1,0 +1,28 @@
+# The staging tests' configuration (step 5.6), synced by the Application
+# wordpress-staging with staging WordPress: the smoke tests' script and expected plugins
+# (ConfigMap staging-smoke), ZAP's plan (ConfigMap staging-zap) and the Cloudflare Access
+# service token ZAP sends (ExternalSecret staging-zap-service-token). The Jobs
+# themselves (smoke-job.yaml and zap-job.yaml, beside this file, not listed here) are
+# created by the workflow staging-test and deleted with the run.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress-staging
+labels:
+  - pairs:
+      app.kubernetes.io/name: staging-tests
+      app.kubernetes.io/part-of: wordpress
+      env: staging
+    includeSelectors: false
+resources:
+  - externalsecret.yaml
+generatorOptions:
+  # The Jobs name the ConfigMaps; a hashed name would change with every edit.
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: staging-smoke
+    files:
+      - smoke.php
+      - expected-plugins.txt
+  - name: staging-zap
+    files:
+      - zap.yaml

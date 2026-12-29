@@ -76,6 +76,12 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Pending the operator: spec 5.6 question 11.3 (the platform project given this destination).
+    # The staging namespace and the staging runner's Role in it, which the Application
+    # staging-test keeps between runs (step 5.6); its ServiceAccount and tokens go in
+    # actions-runner-controller-runners (step 5.5's destination).
+    - server: https://kubernetes.default.svc
+      namespace: wordpress-staging
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
@@ -142,17 +148,23 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "-10"
 spec:
-  description: Staging copies of the applications, synced by hand (step 5.6).
+  description: Staging copies of the applications, synced only by the workflow staging-test (step 5.6).
   sourceRepos:
     - https://github.com/russetleaf/russetleaf-gitops.git
+    # The WordPress chart, as in apps (step 5.6).
+    - oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
   destinations:
     - server: https://kubernetes.default.svc
       namespace: "*-staging"
-  clusterResourceWhitelist:
-    - group: ""
-      kind: Namespace
+  # No cluster-scoped objects: the namespace belongs to the Application staging-test.
+  clusterResourceWhitelist: []
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"
   orphanedResources:
     warn: true
+    ignore:
+      # The test Jobs the workflow staging-test creates and deletes in each run.
+      - group: batch
+        kind: Job
+        name: staging-*

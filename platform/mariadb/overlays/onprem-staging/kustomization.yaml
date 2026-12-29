@@ -1,0 +1,25 @@
+# The staging database (step 5.6; ADR 1029): one MariaDB member in the namespace
+# wordpress-staging, bootstrapped from the newest production dump, with its own
+# generated password, for the Application mariadb-staging (auto-sync off). It holds a
+# copy of production's personal data until the scrub Job staging-scrub
+# (apps/staging-data) has run, so nothing else reads it before then: WordPress
+# (wordpress-staging) is synced only after the scrub's check passes, and the copy is
+# deleted with the run.
+#
+# Its own files rather than a patch of ../../base, which is production's: two members
+# with replication, the backup, the alerts, and Argo CD's Prune=false and Delete=false on
+# every object, none of which staging wants. The namespace is not here: it belongs to the
+# Application staging-test (platform/staging-test), so it stays, empty, between runs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress-staging
+labels:
+  - pairs:
+      app.kubernetes.io/name: mariadb
+      app.kubernetes.io/part-of: wordpress
+      env: staging
+    includeSelectors: false
+resources:
+  - externalsecrets.yaml
+  - mariadb.yaml
+  - database.yaml

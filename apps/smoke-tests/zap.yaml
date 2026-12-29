@@ -1,0 +1,105 @@
+# The DAST scan of staging (step 5.6, decision 1A): a ZAP Automation Framework plan,
+# run by the Job staging-zap with `zap.sh -cmd -autorun /zap/wrk/zap.yaml`, through
+# Cloudflare with the Access service token, so the scan meets the edge's TLS, WAF and
+# headers. A baseline: the traditional spider for a minute and the passive rules, no
+# activeScan job, so no attacks are sent.
+#
+# - replacer: Cloudflare's two default service-token headers on every request to
+#   staging, from the Job's environment (the ExternalSecret staging-zap-service-token);
+#   both rules match only https://staging.russetleaf.dev/, so the token is never sent to
+#   another host (the spider may meet links to media. or other sites).
+# - alertFilter: before the spider, since "By default Alert Filters only apply to new
+#   alerts" (ZAP's Alert Filters page): the missing-security-header rules raised to High,
+#   so a release or edge change that loses one of the headers the edge and the image send
+#   fails the run. 10038-1, "Content Security Policy (CSP) Header Not Set", stays at its
+#   Medium: step 5.1's policy is report-only, and rule 10038 looks only for an enforced
+#   Content-Security-Policy, so it fires on every page until the policy is enforced.
+# - report: traditional-json, not traditional-json-plus, which includes requests and so
+#   the token's headers; written to /zap/reports and printed by the Job for the run's
+#   results.
+# - exitStatus, last: 1 for any High alert (fails the run), 2 for Medium alerts and the
+#   plan's own warnings (passes, listed in the results), 0 otherwise.
+#
+# No Content-Security-Policy violation count: the report-only header has no reporting
+# directive, so no browser sends reports, and the endpoint is improvement I1-47 (the
+# spec's decision 5, pending).
+env:
+  contexts:
+    - name: staging
+      urls:
+        - https://staging.russetleaf.dev/
+      includePaths:
+        - "https://staging\\.russetleaf\\.dev/.*"
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: Cloudflare Access service token, client ID
+        url: "^https://staging\\.russetleaf\\.dev/.*"
+        matchType: req_header
+        matchString: CF-Access-Client-Id
+        matchRegex: false
+        replacementString: ${CF_ACCESS_CLIENT_ID}
+        tokenProcessing: false
+      - description: Cloudflare Access service token, client secret
+        url: "^https://staging\\.russetleaf\\.dev/.*"
+        matchType: req_header
+        matchString: CF-Access-Client-Secret
+        matchRegex: false
+        replacementString: ${CF_ACCESS_CLIENT_SECRET}
+        tokenProcessing: false
+
+  - type: alertFilter
+    parameters:
+      deleteGlobalAlerts: true
+    alertFilters:
+      # Anti-clickjacking header (X-Frame-Options) not set
+      - ruleId: "10020-1"
+        newRisk: High
+      # X-Content-Type-Options header missing
+      - ruleId: "10021"
+        newRisk: High
+      # Strict-Transport-Security header not set
+      - ruleId: "10035-1"
+        newRisk: High
+      # Permissions-Policy header not set
+      - ruleId: "10063"
+        newRisk: High
+
+  - type: spider
+    parameters:
+      context: staging
+      url: https://staging.russetleaf.dev/
+      maxDuration: 1
+
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+      maxAlertsPerRule: 10
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/reports
+      reportFile: zap-report
+      reportTitle: staging.russetleaf.dev baseline scan
+    risks:
+      - info
+      - low
+      - medium
+      - high
+
+  - type: exitStatus
+    parameters:
+      errorLevel: High
+      warnLevel: Medium

@@ -1,0 +1,51 @@
+# staging.russetleaf.dev (step 5.6; ADR 1029): the russetleaf-wordpress chart, pinned by
+# digest, with its values in apps/wordpress/overlays/onprem-staging, that folder's own
+# objects (the ExternalSecrets), and apps/smoke-tests (the smoke test's and ZAP's
+# ConfigMaps and ZAP's service token), in the namespace wordpress-staging.
+#
+# In the staging project, with auto-sync off: the workflow staging-test syncs it only
+# after mariadb-staging's restore has completed and the scrub's check has passed, so
+# WordPress never reads the unscrubbed copy, and deletes it with cascade at the end of
+# the run; the root Application then recreates it, not synced.
+#
+# The release bot (steps 5.3 and 5.7) moves targetRevision below and image.digest in the
+# values together; a pass of staging-test promotes the same two digests to production.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  # The name is provisional, pending the operator: spec 5.6 question 1.
+  name: wordpress-staging
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: staging
+  sources:
+    - repoURL: oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
+      path: .
+      # PENDING: the digest of the first release's chart (step 5.1's release notes give
+      # it), set by the release bot from then on (steps 5.3 and 5.7).
+      targetRevision: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      helm:
+        releaseName: wordpress
+        valueFiles:
+          - $values/apps/wordpress/overlays/onprem-staging/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: apps/wordpress/overlays/onprem-staging
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      path: apps/smoke-tests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress-staging
+  syncPolicy:
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

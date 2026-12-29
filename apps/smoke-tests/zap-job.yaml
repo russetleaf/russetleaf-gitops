@@ -1,0 +1,116 @@
+# The DAST scan of staging (step 5.6, decision 1A): created by the workflow staging-test
+# with `kubectl create` after the smoke tests, read back and deleted with the run. The
+# runners have no Docker (step 5.5), so ZAP runs here, in the cluster, from its own image
+# pinned by digest, with the plan in the ConfigMap staging-zap (zap.yaml).
+#
+# It reaches staging.russetleaf.dev through Cloudflare (out to the internet and back in
+# through the tunnel and Access), with the service token's two headers added by the
+# plan's replacer rules from this Job's environment. The token's Secret is synced by
+# wordpress-staging and deleted with the run.
+#
+# The wrapper prints the JSON report between two marker lines, for staging-test.sh to
+# keep as the run's result, and turns ZAP's exit code into the Job's: 0 (nothing at
+# Medium or above) and 2 (warnings: Medium alerts or the plan's own warnings) pass; 1 (a
+# High alert, or a plan error) and anything else fail.
+#
+# Read-only root filesystem: ZAP's home is an emptyDir given with -dir, so the add-ons the
+# image updated into /home/zap/.ZAP are not used, only those bundled in /zap/plugin
+# (to be confirmed at the first run, with -Xmx's effect on the JVM's memory).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # The name is provisional, pending the operator: spec 5.6 question 12.
+  name: staging-zap
+  namespace: wordpress-staging
+  labels:
+    app.kubernetes.io/name: staging-zap
+    app.kubernetes.io/part-of: wordpress
+    env: staging
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: staging-zap
+        app.kubernetes.io/part-of: wordpress
+        env: staging
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        role: secondary
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: zap
+          # renovate: datasource=docker depName=docker.io/zaproxy/zap-stable
+          image: docker.io/zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
+          command:
+            - /bin/sh
+            - -c
+            - |
+              /zap/zap.sh -Xmx1g -dir /zap-home -cmd -autorun /zap/wrk/zap.yaml
+              code=$?
+              echo "---ZAP-REPORT-BEGIN---"
+              cat /zap/reports/zap-report*.json 2>/dev/null || echo "{}"
+              echo
+              echo "---ZAP-REPORT-END---"
+              case "${code}" in
+                0) echo "RESULT PASS ZAP baseline scan: no alert at Medium or above"; exit 0 ;;
+                2) echo "RESULT PASS ZAP baseline scan: warnings (Medium alerts or the plan's own warnings), listed in the report"; exit 0 ;;
+                1) echo "RESULT FAIL ZAP baseline scan: a High alert, or the plan failed"; exit 1 ;;
+                *) echo "RESULT FAIL ZAP baseline scan: ZAP exited ${code}"; exit 1 ;;
+              esac
+          env:
+            - name: CF_ACCESS_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: staging-zap-service-token
+                  key: client_id
+            - name: CF_ACCESS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: staging-zap-service-token
+                  key: client_secret
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: plan
+              mountPath: /zap/wrk
+              readOnly: true
+            - name: reports
+              mountPath: /zap/reports
+            - name: home
+              mountPath: /zap-home
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: plan
+          configMap:
+            name: staging-zap
+        - name: reports
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: home
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

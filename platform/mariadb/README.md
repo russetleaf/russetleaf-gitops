@@ -6,6 +6,8 @@ The database WordPress runs on (Phase 1 [step 4.5](https://docs.russetleaf.dev/s
 - `mariadb-operator` (wave 0): the operator and its webhook, from the chart `mariadb-operator` 26.10.2, with the values in `platform/mariadb-operator/overlays/onprem/values.yaml`, in the namespace `mariadb-operator` (restricted Pod Security profile);
 - `mariadb` (wave 2): this folder, in the namespace `wordpress`.
 
+Staging's database (step 5.6) is `overlays/onprem-staging`, deployed by the Application `mariadb-staging` in the `staging` project with auto-sync off: one member with ephemeral storage in the namespace `wordpress-staging`, bootstrapped from the newest dump with the restore key (its copy under `rl/onprem/wordpress-staging/db-restore-access-key`), TLS required, its own generated root password and one user `wordpress` (the Secret `wordpress-db-active`). Its own files, not a patch of `base/`, which is production's. Only the workflow `staging-test` syncs it, scrubs the copy (`apps/staging-data`) before WordPress starts, and deletes it with cascade at the end of the run.
+
 ## What is here
 
 - `base/namespace.yaml`: the namespace `wordpress`, with the restricted Pod Security profile and the labels that let External Secrets' AWS store serve it (`russetleaf.dev/external-secrets`) and trust-manager write the internal CA's root certificate into it as the ConfigMap `internal-ca-bundle` (`russetleaf.dev/internal-ca`). Argo CD never prunes or deletes it.

@@ -780,6 +780,29 @@
                     ]
                 }
             ]
+        },
+        {
+            "file": "/rendered/wordpress-staging.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.wordpress-staging.wordpress-cron",
+                    "check_ids": [
+                        "CKV_K8S_11"
+                    ]
+                },
+                {
+                    "resource": "Deployment.wordpress-staging.wordpress",
+                    "check_ids": [
+                        "CKV_K8S_11"
+                    ]
+                },
+                {
+                    "resource": "Pod.wordpress-staging.wordpress.app.kubernetes.io/name-wordpress.app.kubernetes.io/part-of-wordpress.app.kubernetes.io/instance-wordpress.app.kubernetes.io/component-web",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
         }
     ]
 }
