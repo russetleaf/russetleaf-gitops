@@ -1,7 +1,7 @@
 # Who may reach Loki (spec 4.6, decision 3; ADR 1035): Grafana and Prometheus from
 # monitoring, Alloy from logging-host and, for the AWS security events, from logging-aws
 # (step 7.15), Loki itself (its ring and its ruler's queries), and
-# the node, for the kubelet's probes. Ingress only: Loki's egress (S3, Alertmanager for
+# the node, for the kubelet's probes on their ports only. Ingress only: Loki's egress (S3, Alertmanager for
 # the ruler, the API server for the rules sidecar, DNS) stays open until step 6.3's
 # default-deny policies, which add its egress rules.
 apiVersion: cilium.io/v2
@@ -44,5 +44,17 @@ spec:
               protocol: TCP
             - port: "7946"
               protocol: TCP
+    # The node, for the kubelet's probes only: Loki's readiness and liveness probes on
+    # http-metrics (3100) and the rules sidecar's on http-sidecar (8080), as the chart
+    # (22.8.0) renders them, so the node does not reach the gRPC and memberlist ports.
+    # Cilium lets the local host reach its local endpoints whatever the policy says
+    # until the agent runs with --allow-localhost=policy (spec 6.3, decision 7), so the
+    # ports take effect from then; the rule says what the node needs either way.
     - fromEntities:
         - host
+      toPorts:
+        - ports:
+            - port: "3100"
+              protocol: TCP
+            - port: "8080"
+              protocol: TCP
