@@ -10,12 +10,21 @@ does, joining the sources of a multi-source Application in one file:
     writes it (`quay.io/jetstack/charts`), so the chart is `oci://<repository>/<chart>`;
   - a path in this repository: `kustomize build` when the folder has a
     kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source;
-  - a source with only a `ref` contributes value files and renders nothing.
+  - a source with only a `ref` contributes value files and renders nothing;
+  - a source pinned at the placeholder digest (`sha256:` and 64 zeros, set until the
+    chart's first release publishes it) renders nothing, and the tool prints
+    `<app>: skipped, placeholder digest`.
 The bootstrap folder's own files (the root Application, the AppProjects, the
 Applications) are written as bootstrap.yaml. The output is for kubeconform and Checkov
 in CI (step 3.1).
 
+With --forbid-placeholders, the tool renders nothing and fails if any Application has
+a source at the placeholder digest; CI runs it on every pull request that is not a
+draft and on every push to main, so a placeholder is never merged (step 5.2 spec,
+decision 9).
+
 Usage: tools/render_manifests.py [--out DIR] [--kube-version VERSION]
+       tools/render_manifests.py --forbid-placeholders
 """
 import argparse
 import subprocess
@@ -26,6 +35,7 @@ import yaml
 
 REPO_URL = 'https://github.com/russetleaf/russetleaf-gitops.git'
 BOOTSTRAP = Path('bootstrap/onprem')
+PLACEHOLDER_DIGEST = 'sha256:' + '0' * 64
 
 
 def applications(folder):
@@ -51,6 +61,16 @@ def value_file(path, refs, repo_root):
 def sources(app):
     """An Application's sources, whether it has one (`source`) or several (`sources`)."""
     return app['spec'].get('sources') or [app['spec']['source']]
+
+
+def is_placeholder(source):
+    """Whether a source is pinned at the placeholder digest, not yet a published one."""
+    return str(source.get('targetRevision', '')) == PLACEHOLDER_DIGEST
+
+
+def placeholder_sources(app):
+    """An Application's sources pinned at the placeholder digest."""
+    return [source for source in sources(app) if is_placeholder(source)]
 
 
 def helm_command(app, chart, repo_root, kube_version):
@@ -89,32 +109,57 @@ def run(command):
 
 
 def render(app, repo_root, kube_version):
-    """Every source of an Application, rendered and joined."""
+    """Every source of an Application, rendered and joined; sources at the placeholder
+    digest are left out, and None is returned when nothing else is left to render."""
     parts = []
     for source in sources(app):
+        if is_placeholder(source):
+            continue
         if 'chart' in source:
             parts.append(run(helm_command(app, source, repo_root, kube_version)))
         elif 'path' in source:
             parts.append(render_path(app, source, repo_root))
     if not parts:
+        if placeholder_sources(app):
+            return None
         raise ValueError(f"{app['metadata']['name']}: no chart or path to render")
     return '\n---\n'.join(parts)
+
+
+def forbid_placeholders(apps):
+    """1, with each Application named, if any source is at the placeholder digest."""
+    found = [name for name, app in apps.items() if placeholder_sources(app)]
+    for name in found:
+        print(f'{name}: a source is pinned at the placeholder digest {PLACEHOLDER_DIGEST}; '
+              'set the published digest before this merges', file=sys.stderr)
+    if not found:
+        print('no placeholder digests')
+    return 1 if found else 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--out', default='rendered', type=Path)
     parser.add_argument('--kube-version', default='1.36.8')
+    parser.add_argument('--forbid-placeholders', action='store_true',
+                        help='render nothing; fail if any source is at the placeholder digest')
     args = parser.parse_args(argv)
     repo_root = Path.cwd()
+    apps = applications(repo_root / BOOTSTRAP)
+    if args.forbid_placeholders:
+        return forbid_placeholders(apps)
     args.out.mkdir(parents=True, exist_ok=True)
     failed = False
-    for name, app in applications(repo_root / BOOTSTRAP).items():
+    for name, app in apps.items():
         if name == 'root':
             continue
+        if placeholder_sources(app):
+            print(f'{name}: skipped, placeholder digest')
         try:
-            (args.out / f'{name}.yaml').write_text(render(app, repo_root, kube_version=args.kube_version))
-            print(f'rendered {name}')
+            manifests = render(app, repo_root, kube_version=args.kube_version)
+            if manifests is not None:
+                (args.out / f'{name}.yaml').write_text(manifests)
+                print(f'rendered {name}')
         except (ValueError, subprocess.CalledProcessError) as error:
             detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
             print(f'{name}: {detail}', file=sys.stderr)
