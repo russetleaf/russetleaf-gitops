@@ -1,0 +1,67 @@
+# The stress test with recovery on EKS (Phase 3 step 5.4): stress-recovery.js against
+# aws.russetleaf.dev's WordPress Service inside rl-use1, from the load profile's rate up
+# to 100 times it over an hour, then 10 minutes at the load profile's rate to measure
+# the recovery. Nothing stops it on a failed threshold, so the recovery is measured;
+# the operator watches the rl-k6 dashboard and stops it with
+# kubectl -n k6-operator delete testrun k6-aws-stress if the stack fails beyond
+# recovery. One runner, with breakpoint's CPU limit of 2 cores, so the generator is not
+# what saturates first. BASE_URL as in perf/aws-load. Applied by hand during a demo;
+# TESTID is set per run (README).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-aws-stress
+      - op: replace
+        path: /spec/script/configMap/file
+        value: stress-recovery.js
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: stress
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: stress
+      - op: replace
+        path: /spec/initializer/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/runner/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: aws-stress-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: aws-stress-manual
+      - op: replace
+        path: /spec/initializer/env/3/value
+        value: "false"
+      - op: replace
+        path: /spec/runner/env/3/value
+        value: "false"
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: BASE_URL
+          value: http://wordpress.wordpress.svc.cluster.local
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: BASE_URL
+          value: http://wordpress.wordpress.svc.cluster.local
+      - op: replace
+        path: /spec/runner/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: "2"
+            memory: 1Gi

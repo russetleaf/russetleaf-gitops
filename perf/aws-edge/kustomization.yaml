@@ -1,0 +1,63 @@
+# The small edge test on EKS (Phase 3 step 5.4): the request mix through CloudFront and
+# the ALB, the full path, at the load profile's rate for 2 minutes (about 600
+# requests), since every request counts toward the CloudFront Free plan's 1 million a
+# month (ADR 3009). Run only while the temporary WAF allow rule for the NAT gateways'
+# addresses is on both web ACLs (spec 5.4's two OpenTofu pull requests), with CloudFront's
+# cache hit rate read for the run. Applied by hand during a demo; TESTID is set per run
+# (README). Stopped with kubectl -n k6-operator delete testrun k6-aws-edge.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-aws-edge
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: load
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: load
+      - op: replace
+        path: /spec/initializer/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/runner/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: aws-edge-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: aws-edge-manual
+      - op: replace
+        path: /spec/initializer/env/3/value
+        value: "false"
+      - op: replace
+        path: /spec/runner/env/3/value
+        value: "false"
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: BASE_URL
+          value: https://aws.russetleaf.dev
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: BASE_URL
+          value: https://aws.russetleaf.dev
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: DURATION
+          value: 2m
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: DURATION
+          value: 2m
