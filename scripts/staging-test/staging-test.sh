@@ -512,6 +512,8 @@ function prometheus_value() {
 ########################################
 # The soak: requests through the Gateway for --minutes, counting 5xx answers, then
 # Prometheus for restarts and OOM kills in wordpress-staging
+# Pending the operator: spec 5.6 decision 23 (counting 5xx answers to the soak's own
+# requests, rather than reading them from Prometheus as the plan asks).
 # Globals:
 #   NAMESPACE, STAGING_GATEWAY, soak_minutes, POLL_SECONDS (read)
 # Arguments:

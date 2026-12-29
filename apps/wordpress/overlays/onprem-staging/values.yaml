@@ -36,10 +36,10 @@ cache:
 media:
   bucket: rl-onprem-staging-media-9qod2kqx
   region: us-east-1
-  # PENDING (spec 5.6, open question): staging has no media distribution, so its own
-  # uploads have the bucket's private address and do not load in a browser; the
-  # production posts' images keep https://media.russetleaf.dev, which the scrub's
-  # search-replace leaves alone.
+  # PENDING: spec 5.6 decision 8 (question 2), staging's media address. Staging has no
+  # media distribution, so its own uploads have the bucket's private address and do not
+  # load in a browser; the production posts' images keep https://media.russetleaf.dev,
+  # which the scrub's search-replace leaves alone.
   bucketUrl: https://rl-onprem-staging-media-9qod2kqx.s3.us-east-1.amazonaws.com
 
 # No mail: every address in the scrubbed copy is @example.invalid, and bounces would harm
@@ -48,9 +48,10 @@ media:
 mail:
   enabled: false
 
-# PENDING: decision 8 of step 5.2 (where personal-data exports are kept), set here to the
-# operator's answer as in apps/wordpress/overlays/onprem/values.yaml; the chart has no
-# default and refuses to render until it is set.
+# PENDING: decision 8 of step 5.2 (where personal-data exports are kept). No value yet:
+# privacyExports.location is to be set here to the operator's answer, bucket-root
+# (option A) or uploads (option B), as in apps/wordpress/overlays/onprem/values.yaml;
+# the chart has no default and refuses to render until it is set.
 
 replicaCount: 1
 

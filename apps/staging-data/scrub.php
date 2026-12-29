@@ -188,6 +188,8 @@ foreach ( array( 'https://russetleaf.dev', 'https://www.russetleaf.dev' ) as $rl
 
 // 4. The check: counts only. MariaDB's REGEXP is PCRE2, so the lookahead allows the two
 // domains; (?i) makes it case-insensitive whatever the column's collation.
+// Pending the operator: spec 5.6 decision 24 (MariaDB's REGEXP, counts per column,
+// rather than the Approach's `wp db search`).
 $rl_pattern = '(?i)[a-z0-9._%+-]+@(?!(example\\.invalid|russetleaf\\.dev)([^a-z0-9.-]|$))[a-z0-9.-]+\\.[a-z]{2,}';
 
 /**
