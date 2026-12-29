@@ -414,6 +414,25 @@
             ]
         },
         {
+            "file": "/rendered/logging-aws.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.logging-aws.logging-aws",
+                    "check_ids": [
+                        "CKV_K8S_38",
+                        "CKV_K8S_8",
+                        "CKV_K8S_9"
+                    ]
+                },
+                {
+                    "resource": "Pod.logging-aws.logging-aws.app.kubernetes.io/name-alloy.app.kubernetes.io/instance-logging-aws",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/logging-host.yaml",
             "findings": [
                 {

@@ -1,0 +1,32 @@
+# Who may reach Alloy in logging-aws (step 7.15, decision 1: A): the public Gateway's
+# Envoy (the ingress entity) on the Firehose port 8080 only, Prometheus on Alloy's own
+# port 12345 for its metrics, and the node, for the kubelet's probes. Alloy's UI and
+# API on 12345 are never routed from the Gateway. Ingress only: its egress (Loki, DNS)
+# stays open until step 6.3's default-deny policies, which add its egress rules.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: logging-aws
+  namespace: logging-aws
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: alloy
+      app.kubernetes.io/instance: logging-aws
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "12345"
+              protocol: TCP
+    - fromEntities:
+        - host

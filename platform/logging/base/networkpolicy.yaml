@@ -1,5 +1,6 @@
 # Who may reach Loki (spec 4.6, decision 3; ADR 1035): Grafana and Prometheus from
-# monitoring, Alloy from logging-host, Loki itself (its ring and its ruler's queries), and
+# monitoring, Alloy from logging-host and, for the AWS security events, from logging-aws
+# (step 7.15), Loki itself (its ring and its ruler's queries), and
 # the node, for the kubelet's probes. Ingress only: Loki's egress (S3, Alertmanager for
 # the ruler, the API server for the rules sidecar, DNS) stays open until step 6.3's
 # default-deny policies, which add its egress rules.
@@ -17,6 +18,9 @@ spec:
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: logging-host
+            app.kubernetes.io/name: alloy
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: logging-aws
             app.kubernetes.io/name: alloy
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
