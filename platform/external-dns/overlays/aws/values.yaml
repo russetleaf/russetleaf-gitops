@@ -1,9 +1,11 @@
 # ExternalDNS's values on rl-use1, the EKS cluster of aws.russetleaf.dev (Phase 3 step 2.2).
 # It keeps the ALB's origin record in the public Route 53 zone aws.russetleaf.dev in step
-# with the Ingresses: --policy=sync, so deleting an Ingress deletes its record; only names
-# under origin.aws.russetleaf.dev, so it can never touch the apex, which CloudFront serves,
-# or any other record in the zone; and TXT ownership records with the owner ID rl-use1, so
-# it changes only the records it created. AWS access comes from EKS Pod Identity (the
+# with the Ingresses: --policy=sync, so deleting an Ingress deletes its record; a domain
+# filter of origin.aws.russetleaf.dev, so ExternalDNS chooses only names under it and leaves
+# the apex, which CloudFront serves, and the zone's other records alone (a limit in its own
+# configuration only: narrowing the IAM role's write access to the same names is a decision
+# pending the operator for step 1.7, russetleaf-docs pull request #507); and TXT ownership
+# records with the owner ID rl-use1, so it changes only the records it created. AWS access comes from EKS Pod Identity (the
 # association for external-dns/external-dns is in russetleaf-infra/envs/aws, Phase 3
 # step 1.7), which needs no service account annotation. The chart has no digest value, so
 # the image's tag carries the digest; Renovate updates it with the chart's version.
