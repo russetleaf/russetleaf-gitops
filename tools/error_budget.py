@@ -16,7 +16,9 @@ seconds, and a point whose 5 minutes overlap an excluded window is left out of b
 
 A budget is exhausted only below zero. Exit status: 0 when every budget is within its
 SLO, 1 when one is exhausted, 2 when one has no data or the tool cannot read
-Prometheus, the specs or the exclusions.
+Prometheus, the specs or the exclusions. Whether the error-budget check blocks a
+promotion on 2 (fails closed) or lets it through is the step 8.1 spec's decision 5,
+pending the operator; the tool only reports the status.
 
 Where the tool runs, and so the Prometheus address it is given, is the step 8.1 spec's
 decision 1, pending the operator: the address comes from --prometheus-url or the

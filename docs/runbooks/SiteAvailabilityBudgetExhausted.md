@@ -1,7 +1,7 @@
 # Runbook: SiteAvailabilityBudgetExhausted
 
 - **Alert:** `SiteAvailabilityBudgetExhausted`
-- **Severity:** notice (`team="deploys"`, posted once to `#rl-deploys`, with no resolved notice)
+- **Severity:** notice (`team="deploys"`, posted to `#rl-deploys` when it starts firing and again every 24 hours while it fires, the route's `repeat_interval`, with no resolved notice)
 - **Components:** the site's availability SLO, the `error-budget` check on production pull requests
 - **Related decisions:** [ADR 1021](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1021-slos-and-error-budgets/)
 
@@ -11,7 +11,7 @@ Sloth's recorded series show the site's availability budget (99.5% over 28 days)
 
 ## Symptoms
 
-One message in `#rl-deploys`; usually `SiteAvailabilityBudgetBurn` fired before it. The next production promotion's `error-budget` check fails unless the budget has recovered or the pull request is labeled `fix` or `reliability`.
+A message in `#rl-deploys`, repeated every 24 hours while the budget stays exhausted; usually `SiteAvailabilityBudgetBurn` fired before it. The next production promotion's `error-budget` check fails unless the budget has recovered or the pull request is labeled `fix` or `reliability`.
 
 ## Impact
 
