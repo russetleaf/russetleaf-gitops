@@ -6,7 +6,7 @@
 - **Related decisions:** [ADR 1008](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1008-google-sign-in-for-admins/), [ADR 1059](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1059-google-workspace-identity/)
 
 > [!WARNING]
-> Draft, built ahead of Phase 1 step 5.8 ([spec](https://docs.russetleaf.dev/specs/phase-1/5.8-google-sign-in/)). The Google Cloud console's click path and the commands are not yet checked by the verifier against Google's, AWS's and External Secrets' documentation, nor rehearsed on staging; both happen in step 5.8 before it is used.
+> Draft, built ahead of Phase 1 step 5.8 ([spec](https://docs.russetleaf.dev/specs/phase-1/5.8-google-sign-in/)). The Google Cloud console's click path and the commands are not yet checked by the verifier against Google's, AWS's and External Secrets' documentation, nor rehearsed on staging; both happen in step 5.8 before it is used. This runbook is outside the step until the operator answers (5.8 spec line 51: "Pending the operator (scope, added 2026-12-29)").
 
 ## Summary
 

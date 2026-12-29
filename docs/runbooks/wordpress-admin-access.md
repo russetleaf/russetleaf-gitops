@@ -7,6 +7,8 @@
 
 > [!WARNING]
 > Draft, built ahead of Phase 1 step 5.8 ([spec](https://docs.russetleaf.dev/specs/phase-1/5.8-google-sign-in/)). Its commands are not yet checked by the verifier against the vendors' documentation, nor rehearsed on staging; both happen in step 5.8 before it is used.
+>
+> **Pending 5.8 decision 5:** whether OpenID Connect creates accounts at a first sign-in is decision 5 of the step 5.8 spec, pending the operator (recommendation B: creation off, accounts made beforehand with `wp-cli`). Every passage below marked "(pending 5.8 decision 5)" assumes that creation is on, as the draft was first written, and changes with the answer.
 
 ## Summary
 
@@ -14,8 +16,8 @@ No one can sign in to WordPress's admin area. Admins sign in only with their Goo
 
 ## Symptoms
 
-- `/wp-admin/` sends the browser to Google, and back to `/wp-login.php` with `login-error=` in the address and one of these messages: "This account is not allowed to sign in to this site." (from the must-use plugin `oidc-admins`: the account is not on the allow-list, its address is not verified, or it is outside the Workspace domain); "Can not authorize." (from OpenID Connect Generic Client: `oidc-admins` refused to let an account be created); "Your login could not be linked to an existing account. Contact the site administrator." (from OpenID Connect Generic Client: an existing account could not be linked); or another of the plugin's errors.
-- The admin signs in but sees only the profile page: the plugin created a new account with the default role, instead of linking the existing administrator.
+- `/wp-admin/` sends the browser to Google, and back to `/wp-login.php` with `login-error=` in the address and one of these messages: "This account is not allowed to sign in to this site." (from the must-use plugin `oidc-admins`: the account is not on the allow-list, its address is not verified, or it is outside the Workspace domain); "Can not authorize." (from OpenID Connect Generic Client: an account was not allowed to be created, by `oidc-admins` or, if creation is turned off, by the setting itself; pending 5.8 decision 5); "Your login could not be linked to an existing account. Contact the site administrator." (from OpenID Connect Generic Client: an existing account could not be linked); or another of the plugin's errors.
+- (Pending 5.8 decision 5: only while creation is on.) The admin signs in but sees only the profile page: the plugin created a new account with the default role, instead of linking the existing administrator.
 - Google's sign-in page fails, or Cloudflare Access refuses the account before WordPress is reached.
 
 ## Impact
@@ -42,7 +44,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n wordpress delete job "${job}"
     ```
 
-    Expected: the administrator `rl-admin` with the role `administrator`, and the address it was installed with. A second account with the admin's Google address and the role `subscriber` means the plugin created it instead of linking (the second cause below).
+    Expected: the administrator `rl-admin` with the role `administrator`, and the address it was installed with. A second account with the admin's Google address and the role `subscriber` means the plugin created it instead of linking (the second cause below; pending 5.8 decision 5, since with creation off no such account can appear).
 
 6. **Google:** the [Google Workspace Status Dashboard](https://www.google.com/appsstatus/dashboard/) for an outage of Google sign-in.
 7. **The network policy:** `kubectl -n wordpress get ciliumnetworkpolicy wordpress -o yaml | grep -A6 toFQDNs`. Expected: `accounts.google.com`, `oauth2.googleapis.com`, `openidconnect.googleapis.com` and `www.googleapis.com` on 443. Hubble shows drops to them with `hubble observe --namespace wordpress --verdict DROPPED`.
@@ -50,7 +52,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Likely causes
 
 - **The address is not on the allow-list,** or the overlay's `oidc.allowedEmails` or `oidc.hostedDomain` has a typing error.
-- **The administrator was not linked:** the plugin links an existing account only when its address equals the Google Account's verified address; the first-run Job installs `rl-admin` with the address in `install.adminEmail` (a Google group), so the first Google sign-in creates a new account with the default role instead.
+- **The administrator was not linked:** the plugin links an existing account only when its address equals the Google Account's verified address; the first-run Job installs `rl-admin` with the address in `install.adminEmail` (a Google group), so the first Google sign-in creates a new account with the default role instead (pending 5.8 decision 5: with creation off, the sign-in is refused with "Can not authorize." instead, and the fix is the same address change).
 - **Google is down,** or the OAuth client `rl-onprem-wordpress` was deleted, disabled or its secret changed without the Secrets Manager secret `rl/onprem/wordpress/oidc-client` being updated (see [`wordpress-oidc-client-rotation.md`](wordpress-oidc-client-rotation.md)).
 - **The network policy** lacks one of Google's hostnames, so the token or key request from the pod times out.
 - **Cloudflare Access** refuses the account (its policy), before WordPress is reached.
@@ -59,7 +61,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 Every fix below is a **command** run as a one-off Job like Check 5, with only the `command` changed, unless it says otherwise; each is recorded in the incident thread. None turns password logins on.
 
-- **Link the administrator to the admin's Google address** (risk low, reversible: set the old address back). When Check 5 shows a `subscriber` account with the admin's Google address, delete it first, since it holds the link to the Google identity (it has no posts): command `["wp", "user", "delete", "<subscriber ID>", "--yes"]`. Then set the administrator's address to the Google Account's: `["wp", "user", "update", "<administrator ID>", "--user_email=<name>@russetleaf.dev"]`. The next sign-in links the account by its verified address. Check with Check 5 again, then sign in.
+- **Link the administrator to the admin's Google address** (risk low, reversible: set the old address back). When Check 5 shows a `subscriber` account with the admin's Google address (pending 5.8 decision 5: possible only while creation is on), delete it first, since it holds the link to the Google identity (it has no posts): command `["wp", "user", "delete", "<subscriber ID>", "--yes"]`. Then set the administrator's address to the Google Account's: `["wp", "user", "update", "<administrator ID>", "--user_email=<name>@russetleaf.dev"]`. The next sign-in links the account by its verified address. Check with Check 5 again, then sign in.
 - **Correct the allow-list** (risk low, reversible, **Git change**): fix `oidc.allowedEmails` or `oidc.hostedDomain` in the site's values in this repository; Argo CD rolls the pods.
 - **Correct the network policy or the client secret** (risk low, reversible): a Git change to the chart's values for the policy; for the client, [`wordpress-oidc-client-rotation.md`](wordpress-oidc-client-rotation.md).
 - **An urgent change while Google is down** (risk medium): make it with `wp-cli` in a one-off Job, such as `["wp", "post", "update", "<ID>", "--post_status=draft"]` to take a post down, or `["wp", "option", "update", "<option>", "<value>"]`. A script that needs the REST API gets an application password with `wp user application-password create <user ID> <name> --porcelain`, run with `kubectl -n wordpress exec deploy/wordpress -c wordpress --` and never in a Job, since a Job's log reaches Loki and the command prints the password; save it in Bitwarden at once and revoke it with `wp user application-password delete <user ID> <uuid>` when the outage ends.
