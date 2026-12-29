@@ -42,6 +42,10 @@ spec:
   mariaDbRef:
     name: mariadb
     waitForIt: false
+  # PENDING the operator: step 4.5's decision 3 (IAM.22 for the key
+  # rl-onprem-db-physical-backup), whose recommended option A runs this template once a
+  # month so the key is never unused for 45 days; until it is answered the schedule
+  # stays suspended.
   schedule:
     suspend: true
   target: PreferReplica
