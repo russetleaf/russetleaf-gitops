@@ -50,6 +50,8 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: get-credentials
+          # jq comes with the image: its Dockerfile (aws/aws-cli, docker/Dockerfile at
+          # tag 2.44.10) installs it with dnf. Check again when Renovate bumps the tag.
           image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
           imagePullPolicy: IfNotPresent
           command:
