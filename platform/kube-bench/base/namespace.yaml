@@ -1,0 +1,17 @@
+# kube-bench's namespace (step 7.2; ADR 3001). Its Jobs read the host's processes
+# (hostPID) as root, which even the baseline Pod Security level forbids, so the namespace
+# runs at the privileged level, as Sidero Labs' method labels it (enforce, warn and
+# audit). Nothing else runs here: the three CronJobs in cronjobs.yaml are its only
+# workloads, and step 6.1's Kyverno exception kube-bench-host-access names exactly what
+# they need (README).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-bench
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/warn: privileged
+    pod-security.kubernetes.io/warn-version: v1.36
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/audit-version: v1.36

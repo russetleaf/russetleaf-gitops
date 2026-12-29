@@ -1,0 +1,25 @@
+# kube-bench (step 7.2; ADR 3001): the CIS 1.10 benchmark on each node, monthly and
+# after every upgrade, by Sidero Labs' method for Talos, in its own privileged namespace
+# (platform/kube-bench/README.md). It needs nothing from another Application, so wave 0.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-bench
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/kube-bench/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-bench
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

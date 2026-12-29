@@ -1,0 +1,44 @@
+# Trivy Operator (step 7.2): vulnerability, configuration, RBAC and exposed-secret
+# reports for every workload, and the NSA and Pod Security Standards compliance reports
+# as Prometheus metrics (spec decision 3, option A). The trivy-operator chart with its
+# values here, and platform/trivy-operator's own objects (ComplianceFailuresIncreased
+# and the Compliance dashboard). Its ServiceMonitor and PrometheusRule need the
+# Prometheus Operator's CRDs, which monitoring (wave -1) installs, so it syncs at wave 0.
+# The chart's CRDs are large, so the sync is server-side.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trivy-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://aquasecurity.github.io/helm-charts/
+      chart: trivy-operator
+      targetRevision: 0.39.0
+      helm:
+        releaseName: trivy-operator
+        valueFiles:
+          - $values/platform/trivy-operator/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/trivy-operator/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: trivy-operator
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

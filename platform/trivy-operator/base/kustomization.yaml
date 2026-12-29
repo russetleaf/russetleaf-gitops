@@ -1,0 +1,25 @@
+# Trivy Operator's own objects beside its chart (step 7.2): the alert
+# ComplianceFailuresIncreased (its promtool tests are in rules/tests/), and the Grafana
+# dashboard Compliance, in monitoring, where the dashboards of the other components are.
+# Grafana's sidecar loads every ConfigMap labeled grafana_dashboard. No kustomize
+# namespace, which would move the dashboard out of monitoring: the rule takes the
+# Application's destination namespace, trivy-operator.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: trivy-operator
+      app.kubernetes.io/part-of: trivy-operator
+      env: prod
+    includeSelectors: false
+resources:
+  - rules/trivy-operator.yaml
+configMapGenerator:
+  - name: trivy-operator-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/compliance.json
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    grafana_dashboard: "1"

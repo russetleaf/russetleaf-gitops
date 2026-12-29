@@ -1,0 +1,89 @@
+# Trivy Operator's values on rl-onprem (step 7.2): vulnerability, configuration, RBAC and
+# exposed-secret reports for every workload, and the cluster compliance reports as
+# Prometheus metrics. The chart is aquasecurity/trivy-operator 0.39.0 (Trivy Operator
+# 0.37.0); keys as in its values.yaml.
+#
+# - Compliance (spec decision 3, option A): the NSA and the two Pod Security Standards
+#   specifications only. The chart's older CIS specification (k8s-cis-1.23) is left out,
+#   since kube-bench runs CIS 1.10 by Sidero Labs' method (platform/kube-bench/), so the
+#   Compliance dashboard shows one CIS number. trivy_cluster_compliance needs no flag;
+#   metricsClusterComplianceInfo (trivy_compliance_info, the per-control metric the
+#   chart warns raises cardinality) stays off.
+# - Scan Jobs: at most two at once, each held to the chart's Trivy limit of 500M, so
+#   scans take at most about 1 GB of a node's memory; both the operator and its scan
+#   Jobs stay off rl-onprem-cp02, which becomes the LLM node in Phase 2.
+# - The infrastructure assessment is off: its node-collector Job mounts the nodes'
+#   /etc, /var/lib and /lib/systemd, which the restricted namespace refuses and which
+#   kube-bench's Sidero Labs skip list shows Talos does not have where the collector
+#   looks. Turning it on is the step 7.2 spec's pending decision 5.
+# - Every pod runs as UID 65534 within the restricted Pod Security profile, with images
+#   pinned by tag and digest; Renovate updates them with the chart's version.
+operator:
+  scanJobsConcurrentLimit: 2
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: true
+  metricsClusterComplianceInfo: false
+  # The report kinds' own metrics stay at the chart's defaults (findings on, the
+  # high-cardinality per-ID metrics off).
+
+image:
+  registry: mirror.gcr.io
+  repository: aquasec/trivy-operator
+  tag: 0.37.0@sha256:4dfe61ed257069e865b695f4bf9b7a03c858507aa14a281358902c7716048a46
+
+trivy:
+  image:
+    registry: mirror.gcr.io
+    repository: aquasec/trivy
+    tag: 0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+
+trivyOperator:
+  scanJobAffinity: &off-cp02
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                  - rl-onprem-cp02
+  scanJobPodTemplatePodSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  scanJobPodTemplateContainerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    privileged: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+
+compliance:
+  specs:
+    - k8s-nsa-1.0
+    - k8s-pss-baseline-0.1
+    - k8s-pss-restricted-0.1
+
+serviceMonitor:
+  enabled: true
+
+affinity: *off-cp02
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

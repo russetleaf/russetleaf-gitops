@@ -1,0 +1,233 @@
+# kube-bench on rl-onprem (step 7.2; ADR 3001), by Sidero Labs' method for Talos
+# ("Talos default hardening and CIS compliance", Talos v1.14): CIS 1.10
+# (--benchmark cis-1.10), with Sidero Labs' skip lists, in the privileged namespace
+# kube-bench, the Job reading the host's processes through hostPID as root, with no
+# host paths mounted.
+#
+# One CronJob per node, pinned with nodeName, since every node here is a control-plane
+# node that also runs workloads. Each Job runs both target sets, --targets master,node,
+# with one --skip that joins Sidero Labs' two lists (control plane 1.1.1-1.1.8,
+# 1.1.11-1.1.19, 1.2.5-1.2.8; node 4.1.1, 4.1.5, 4.1.6, 4.1.9, 4.1.10, 4.2.1-4.2.3). This
+# departs from Sidero Labs' two separate Jobs (--targets master, --targets node) only in
+# layout: the checks run and skipped are the same. Skipped checks print as [INFO].
+#
+# - The image is pinned by tag and digest in kustomization.yaml's images list (step
+#   6.1's disallow-latest-tag; Sidero Labs' page uses aquasec/kube-bench:latest), from
+#   mirror.gcr.io, the registry Trivy Operator's chart uses for Aqua's images; the
+#   digest is the same as Docker Hub's.
+# - --json prints one JSON document to the log, which Alloy sends to Loki (step 4.6);
+#   the Compliance dashboard reads its Totals.
+# - On the first of each month, an hour apart, at 03:00, 04:00 and 05:00 New York time
+#   (ADR 1062), outside the monthly maintenance window (the first Saturday, 09:00-13:00,
+#   ADR 1063). After an upgrade, each node's Job is started by hand
+#   (kubectl -n kube-bench create job --from=cronjob/kube-bench-<node>
+#   kube-bench-<node>-upgrade-<date>), as the upgrade runbook says.
+# - Never retried; a Job is deleted a week after it finishes (ttlSecondsAfterFinished),
+#   its result kept in Loki.
+# - Hardening beyond Sidero Labs' manifest, which reading the processes does not need:
+#   no ServiceAccount token, no privilege escalation, every capability dropped, a
+#   read-only root file system and the runtime's seccomp profile. The first run on each
+#   node confirms that the results match a run without them.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kube-bench-rl-onprem-cp01
+spec:
+  schedule: "0 3 1 * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: kube-bench
+            app.kubernetes.io/instance: kube-bench-rl-onprem-cp01
+        spec:
+          nodeName: rl-onprem-cp01
+          hostPID: true
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: kube-bench
+              image: mirror.gcr.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - master,node
+                - --benchmark
+                - cis-1.10
+                - --skip
+                - "1.1.1,1.1.2,1.1.3,1.1.4,1.1.5,1.1.6,1.1.7,1.1.8,1.1.11,1.1.12,1.1.13,1.1.14,1.1.15,1.1.16,1.1.17,1.1.18,1.1.19,1.2.5,1.2.6,1.2.7,1.2.8,4.1.1,4.1.5,4.1.6,4.1.9,4.1.10,4.2.1,4.2.2,4.2.3"
+                - --json
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kube-bench-rl-onprem-cp02
+spec:
+  schedule: "0 4 1 * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: kube-bench
+            app.kubernetes.io/instance: kube-bench-rl-onprem-cp02
+        spec:
+          nodeName: rl-onprem-cp02
+          hostPID: true
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: kube-bench
+              image: mirror.gcr.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - master,node
+                - --benchmark
+                - cis-1.10
+                - --skip
+                - "1.1.1,1.1.2,1.1.3,1.1.4,1.1.5,1.1.6,1.1.7,1.1.8,1.1.11,1.1.12,1.1.13,1.1.14,1.1.15,1.1.16,1.1.17,1.1.18,1.1.19,1.2.5,1.2.6,1.2.7,1.2.8,4.1.1,4.1.5,4.1.6,4.1.9,4.1.10,4.2.1,4.2.2,4.2.3"
+                - --json
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: kube-bench-rl-onprem-cp03
+spec:
+  schedule: "0 5 1 * *"
+  timeZone: America/New_York
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 604800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: kube-bench
+            app.kubernetes.io/instance: kube-bench-rl-onprem-cp03
+        spec:
+          nodeName: rl-onprem-cp03
+          hostPID: true
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: kube-bench
+              image: mirror.gcr.io/aquasec/kube-bench
+              imagePullPolicy: IfNotPresent
+              command:
+                - kube-bench
+                - run
+                - --targets
+                - master,node
+                - --benchmark
+                - cis-1.10
+                - --skip
+                - "1.1.1,1.1.2,1.1.3,1.1.4,1.1.5,1.1.6,1.1.7,1.1.8,1.1.11,1.1.12,1.1.13,1.1.14,1.1.15,1.1.16,1.1.17,1.1.18,1.1.19,1.2.5,1.2.6,1.2.7,1.2.8,4.1.1,4.1.5,4.1.6,4.1.9,4.1.10,4.2.1,4.2.2,4.2.3"
+                - --json
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                privileged: false
+                readOnlyRootFilesystem: true
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi
