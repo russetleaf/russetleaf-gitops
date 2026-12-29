@@ -168,9 +168,13 @@ spec:
               protocol: TCP
 ---
 # Grafana: the HTTPRoute grafana (monitoring.russetleaf.dev) through the gateway's
-# Envoy, and Prometheus's scrape; out to its data sources (Prometheus, Alertmanager,
-# and Loki's gateway from step 4.6, spec 6.3 decision 7B) and the API server, which its
-# sidecars watch for dashboards and data sources.
+# Envoy, and Prometheus's scrape; out to its data sources (Prometheus and Alertmanager)
+# and the API server, which its sidecars watch for dashboards and data sources.
+#
+# The last egress rule, to Loki's gateway in logging, depends on the branch
+# prep-6.3-loki-gateway (spec 6.3's decision 7, answered there and not yet merged); it
+# matches nothing until that branch is merged, and goes if that branch changes the
+# gateway's labels or port, or is dropped.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -229,6 +233,7 @@ spec:
         - ports:
             - port: "9093"
               protocol: TCP
+    # Depends on prep-6.3-loki-gateway (see above).
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: logging
@@ -369,7 +374,10 @@ spec:
 ---
 # The blackbox exporter: Prometheus calls it on 9115 for each probe, and it probes the
 # public Gateway's Envoy (the ingress entity) on port 80 with the site's Host header
-# (probe.yaml). WordPress's targets replace that probe in step 5.2.
+# (probe.yaml). WordPress's targets replace that probe in step 5.2. The gateway's own
+# policy, network-policies-gateway, does not admit the exporter while the operator's
+# decision on the probe's path is pending (spec 6.3); this egress rule only states what
+# the probe uses today.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

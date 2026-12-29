@@ -84,7 +84,9 @@ spec:
 ---
 # The repo server: Git and the charts' repositories, by DNS name. GitHub serves the
 # repository and the releases the Helm repositories on GitHub Pages point to; the OCI
-# registries (quay.io, ghcr.io) serve their blobs from their CDNs.
+# registries (quay.io, ghcr.io) serve their blobs from their CDNs; Kustomize fetches the
+# upstream files that platform/ pins by URL (the Gateway API CRDs among them) from
+# raw.githubusercontent.com.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -138,6 +140,7 @@ spec:
               protocol: TCP
     - toFQDNs:
         - matchName: github.com
+        - matchName: raw.githubusercontent.com
         - matchName: objects.githubusercontent.com
         - matchName: release-assets.githubusercontent.com
         - matchName: ghcr.io

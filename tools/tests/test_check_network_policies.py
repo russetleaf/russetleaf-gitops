@@ -49,7 +49,7 @@ class Coverage(unittest.TestCase):
                         policy('web', 'other', {'app.kubernetes.io/name': 'web'}))
         problems = cnp.check(docs)
         self.assertTrue(any('shop/web: no CiliumNetworkPolicy' in p for p in problems))
-        self.assertTrue(any('other/web: selects no rendered pod' in p for p in problems))
+        self.assertTrue(any('other/web: selects no pod' in p for p in problems))
 
     def test_host_network_pods_need_no_policy(self):
         docs = rendered(deployment('agent', 'shop', {'app': 'agent'}, host=True))
@@ -77,11 +77,19 @@ class Selectors(unittest.TestCase):
                         policy('web', 'shop', {'app.kubernetes.io/name': 'web'}),
                         policy('wbe', 'shop', {'app.kubernetes.io/name': 'wbe'}))
         self.assertEqual(len(cnp.check(docs)), 1)
-        self.assertIn('shop/wbe: selects no rendered pod', cnp.check(docs)[0])
+        self.assertIn('shop/wbe: selects no pod', cnp.check(docs)[0])
 
     def test_a_runtime_policy_may_select_nothing(self):
         docs = rendered(policy('mariadb', 'wordpress', {'app.kubernetes.io/name': 'mariadb'}))
         self.assertEqual(cnp.check(docs), [])
+
+    def test_a_named_namespace_overrides_the_policy_namespace(self):
+        selector = {'matchLabels': {'k8s:io.kubernetes.pod.namespace': 'monitoring', 'app': 'p'}}
+        self.assertTrue(cnp.selects(selector, 'monitoring', {'app': 'p'}, 'shop'))
+        self.assertFalse(cnp.selects(selector, 'shop', {'app': 'p'}, 'shop'))
+
+    def test_a_cluster_wide_selector_without_a_namespace_matches_anywhere(self):
+        self.assertTrue(cnp.selects({'matchLabels': {'app': 'p'}}, 'any', {'app': 'p'}, None))
 
     def test_source_prefixes_and_expressions(self):
         selector = {'matchLabels': {'k8s:app': 'web'},
@@ -96,7 +104,68 @@ class Selectors(unittest.TestCase):
         self.assertEqual(cnp.check(docs), [])
 
 
+class Peers(unittest.TestCase):
+    WEB = {'app.kubernetes.io/name': 'web'}
+    DB = {'app.kubernetes.io/name': 'db'}
+
+    def with_ingress(self, peers, namespace='shop'):
+        pol = policy('web', namespace, self.WEB, [DNS_RULE])
+        pol['spec']['ingress'] = [{'fromEndpoints': peers}]
+        return pol
+
+    def test_a_peer_in_the_same_namespace_passes(self):
+        docs = rendered(deployment('web', 'shop', self.WEB), deployment('db', 'shop', self.DB),
+                        policy('db', 'shop', self.DB), self.with_ingress([{'matchLabels': self.DB}]))
+        self.assertEqual(cnp.check(docs), [])
+
+    def test_a_mistyped_peer_fails(self):
+        docs = rendered(deployment('web', 'shop', self.WEB),
+                        self.with_ingress([{'matchLabels': {'app.kubernetes.io/name': 'dbb'}}]))
+        problems = cnp.check(docs)
+        self.assertEqual(len(problems), 1)
+        self.assertIn('fromEndpoints', problems[0])
+
+    def test_a_peer_without_a_namespace_is_looked_for_in_the_policy_namespace(self):
+        docs = rendered(deployment('web', 'shop', self.WEB), deployment('db', 'other', self.DB),
+                        policy('db', 'other', self.DB), self.with_ingress([{'matchLabels': self.DB}]))
+        self.assertEqual(len(cnp.check(docs)), 1)
+
+    def test_a_peer_in_a_named_namespace_passes(self):
+        peer = {'matchLabels': {'k8s:io.kubernetes.pod.namespace': 'other', **self.DB}}
+        docs = rendered(deployment('web', 'shop', self.WEB), deployment('db', 'other', self.DB),
+                        policy('db', 'other', self.DB), self.with_ingress([peer]))
+        self.assertEqual(cnp.check(docs), [])
+
+    def test_a_host_network_peer_fails(self):
+        docs = rendered(deployment('web', 'shop', self.WEB), deployment('db', 'shop', self.DB, host=True),
+                        self.with_ingress([{'matchLabels': self.DB}]))
+        self.assertEqual(len(cnp.check(docs)), 1)
+
+    def test_a_listed_runtime_peer_passes(self):
+        peer = {'matchLabels': {'k8s:io.kubernetes.pod.namespace': 'monitoring', 'app.kubernetes.io/name': 'prometheus'}}
+        docs = rendered(deployment('web', 'shop', self.WEB), self.with_ingress([peer]))
+        self.assertEqual(cnp.check(docs), [])
+
+    def test_to_endpoints_are_checked(self):
+        pol = policy('web', 'shop', self.WEB, [DNS_RULE, {'toEndpoints': [{'matchLabels': {'app': 'nothing'}}]}])
+        problems = cnp.check(rendered(deployment('web', 'shop', self.WEB), pol))
+        self.assertEqual(len(problems), 1)
+        self.assertIn('toEndpoints', problems[0])
+
+
 class Rules(unittest.TestCase):
+    def test_kube_dns_needs_kube_system(self):
+        elsewhere = {'toEndpoints': [{'matchLabels': {'k8s:io.kubernetes.pod.namespace': 'shop', 'k8s:k8s-app': 'kube-dns'}}]}
+        no_namespace = {'toEndpoints': [{'matchLabels': {'k8s:k8s-app': 'kube-dns'}}]}
+        self.assertTrue(cnp.is_kube_dns(DNS_RULE))
+        self.assertFalse(cnp.is_kube_dns(elsewhere))
+        self.assertFalse(cnp.is_kube_dns(no_namespace))
+
+    def test_fqdn_with_dns_to_a_lookalike_fails(self):
+        lookalike = {**DNS_RULE, 'toEndpoints': [{'matchLabels': {'k8s:k8s-app': 'kube-dns'}}]}
+        rule = {'toFQDNs': [{'matchName': 'example.com'}]}
+        self.assertIn('never learns', cnp.check_rules('p', {'egress': [lookalike, rule]})[0])
+
     def test_fqdn_mixed_with_endpoints_fails(self):
         rule = {'toFQDNs': [{'matchName': 'example.com'}], 'toEntities': ['world']}
         problems = cnp.check_rules('p', {'egress': [DNS_RULE, rule]})

@@ -6,13 +6,17 @@
 # steps are allowed" (https://docs.cilium.io/en/stable/network/servicemesh/ingress/).
 # This policy selects that identity as Cilium's example does
 # (https://docs.cilium.io/en/stable/network/servicemesh/ingress-and-network-policy/)
-# and admits only:
-# - cloudflared, the tunnel, so every request has passed Cloudflare Access; requests
-#   from other pods, from the LAN and from WireGuard clients through the NodePort
-#   Gateway are refused once the policy is enforced;
-# - the blackbox exporter, whose probe of the site (platform/monitoring/base/probe.yaml)
-#   sends the fixed Host header russetleaf.dev (blackbox-values.yaml), so it reaches
-#   only the site's route.
+# and admits only cloudflared, the tunnel, so every request has passed Cloudflare
+# Access; requests from other pods, from the LAN and from WireGuard clients through the
+# NodePort Gateway are refused once the policy is enforced.
+#
+# The blackbox exporter's probe of the site (platform/monitoring/base/probe.yaml) also
+# goes to the gateway's Service from inside the cluster. Whether it becomes a second
+# source here, or the probe moves to the public address through Cloudflare, is a
+# decision pending with the operator (spec 6.3); until it is answered the exporter is
+# not admitted, and the policy is not enforced, since enforcing it as written would
+# fail that probe and fire SiteDown.
+#
 # Out of Envoy, it allows only the HTTPRoutes' backends, each of whose own policies
 # admits the ingress entity on the same port: Argo CD's server, the Hubble UI, Grafana
 # and the smoke page. A new HTTPRoute adds its backend here.
@@ -41,9 +45,6 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: cloudflared
             app.kubernetes.io/name: cloudflared
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: monitoring
-            app.kubernetes.io/name: prometheus-blackbox-exporter
   egress:
     - toEndpoints:
         - matchLabels:
