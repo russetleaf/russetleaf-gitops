@@ -2,10 +2,12 @@
 # of the same hostname (created in russetleaf-infra's envs/onprem, as the other admin
 # interfaces' are; spec, Approach, "Access for people").
 #
-# The hostname is PENDING the operator: the naming standard names the admin hostnames
-# deploy, network and monitoring, and no MLflow hostname yet. experiments, the service
-# rather than the software, follows its public hostname rule and is proposed as a rule
-# for the standard (README).
+# The hostname is PENDING the operator: Phase 2 step 4.4 decision 2 (russetleaf-docs
+# pull request #729; README), since it is a name published in the public zone and needs
+# a new rule in the naming standard, whose admin hostnames are deploy, network and
+# monitoring, with no MLflow hostname yet. The draft uses the recommended option A,
+# experiments (the service rather than the software); option B is models, and option C
+# removes this HTTPRoute (no public hostname).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

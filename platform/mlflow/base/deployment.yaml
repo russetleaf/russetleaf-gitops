@@ -70,6 +70,8 @@ spec:
             - --artifacts-destination
             - s3://rl-onprem-mlflow-artifacts-<suffix>/
             - --allowed-hosts
+            # The public hostname, the last entry, is PENDING Phase 2 step 4.4 decision 2
+            # (route.yaml)
             - mlflow-server.mlflow.svc.cluster.local:5000,mlflow-server.mlflow.svc.cluster.local,mlflow-server.mlflow:5000,experiments.russetleaf.dev
             # Decision 1, PENDING the operator; option A (recommended): MLflow's basic
             # authentication. Under option B, this pair, MLFLOW_AUTH_* and
