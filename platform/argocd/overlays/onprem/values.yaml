@@ -120,6 +120,16 @@ configs:
     # in to it until Dex runs, and its automated syncs need no sign-in. url, which SSO
     # needs, comes from global.domain above.
     admin.enabled: "false"
+    # A sync to any revision other than the Application's targetRevision (argocd app
+    # sync <app> --revision <other>) needs the override action, not only sync (spec 4.7,
+    # decision 24A), so only a reviewed revision of main is deployed. Argo CD's RBAC page
+    # (https://argo-cd.readthedocs.io/en/release-3.6/operator-manual/rbac/, "The override
+    # action"): "It is recommended to set this setting to 'true' and only grant the
+    # override privilege per AppProject to the users that actually need this behavior."
+    # Only role:admin (platform-admin) holds override, from Argo CD's built-in policy
+    # (assets/builtin-policy.csv at v3.6.6: p, role:admin, applications, override, */*,
+    # allow); role:operator and role:readonly do not.
+    application.sync.requireOverridePrivilegeForRevisionSync: "true"
     oidc.config: |
       name: Google
       issuer: https://login.russetleaf.dev
@@ -151,7 +161,11 @@ configs:
   # Argo CD's action/<group>/<kind>/<action-name> format; TO TEST IN KIND before the
   # merge: as a member of the operator group, `argocd app actions run <app> restart
   # --kind Deployment` (and StatefulSet, DaemonSet) is allowed, and as a member of
-  # read-only it is refused. No default policy, so a user in none of the groups sees
+  # read-only it is refused; and, for decision 24A (the override flag in cm above), as a
+  # member of the operator group `argocd app sync <app>` to its targetRevision main is
+  # allowed and `argocd app sync <app> --revision <other commit>` is refused as
+  # permission denied, while as a member of platform-admin the same --revision sync is
+  # allowed. No default policy, so a user in none of the groups sees
   # nothing (Dex refuses such a user before Argo CD does).
   rbac:
     policy.default: ""
