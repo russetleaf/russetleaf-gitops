@@ -41,7 +41,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Escalation
 
-If the automatic recovery fails or the replica stays broken past a working day, treat it as SEV2 under the [incident response runbook](incident-response.md), and take a manual backup first (`kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)`).
+If the automatic recovery fails or the replica stays broken past a working day, treat it as SEV2 under the [incident response runbook](incident-response.md), and take a manual backup first (`kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-$(date -u +%Y%m%d%H%M)`). From step 4.7 on, that command needs a member of `russetleaf-platform-admin@russetleaf.dev`: the `operator` role may not create Jobs, since a Job's pod can take any ServiceAccount's rights and mount any Secret in its namespace (step 4.7, `platform/rbac/base/clusterroles.yaml`).
 
 ## Related
 
