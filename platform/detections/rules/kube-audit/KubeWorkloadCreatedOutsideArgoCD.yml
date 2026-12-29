@@ -42,6 +42,7 @@ detection:
       - system:kube-controller-manager
       - system:serviceaccount:monitoring:monitoring-kube-prometheus-operator
       - system:serviceaccount:mariadb-operator:mariadb-operator
+      - system:serviceaccount:keda:keda-operator
   condition: selection and not 1 of filter_*
 fields:
   - objectRef.namespace
