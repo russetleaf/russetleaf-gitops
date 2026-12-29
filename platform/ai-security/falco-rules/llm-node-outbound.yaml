@@ -1,0 +1,68 @@
+# Unexpected outbound connections from the LLM node (Phase 2 step 5.1 spec, Approach,
+# "Falco"; the Phase 2 design's runtime security section): rl-onprem-cp02 should only
+# download model files, so a connection from any container on it to an address outside
+# the private ranges is reported, other than the expected ones below. The
+# CiliumNetworkPolicies block such connections too; this rule reports the attempt.
+#
+# DRAFT: no Application loads these files (README.md).
+#
+# - The node: evt.hostname, which the Falco chart sets to the pod's node name
+#   (FALCO_HOSTNAME from spec.nodeName, falcoHostnameEnv true by default in chart
+#   9.2.2).
+# - The attempt: Falco's own macro outbound without its last clause, which keeps only
+#   connections that succeeded or are in progress; a blocking connect that Cilium
+#   drops ends in a timeout, and is reported too. In-cluster peers (pods, Services,
+#   kube-dns, the API server) are in the private ranges and never match.
+# - Containers only: the node's own services (the kubelet and containerd pulling
+#   images) are not containers and are not watched.
+# - Expected: each by container and port, since the destinations are DNS names whose
+#   addresses change (S3, GitHub's documented addresses), which a Falco condition
+#   cannot follow; the CiliumNetworkPolicies hold each container to its names.
+#   * llama.cpp's init container fetch-model, to the model mirror bucket on 443;
+#   * the evaluation runners (Phase 2 step 4.2, namespace
+#     actions-runner-controller-runners), to GitHub on 443; they run under gVisor
+#     (Phase 1 step 6.5), whose system calls the node's Falco sees only if step 7.1's
+#     decision 1 (the gVisor runner pods, pending) makes it so;
+#   * Falco's falcoctl containers, to ghcr.io on 443, while step 7.1's decision 2
+#     (pending) keeps falcoctl following the upstream rules.
+# - PENDING the build: the node's first day of events is read before the rule is
+#   trusted (the containers of the control plane and of the node's DaemonSets, such as
+#   the API server calling an outside OIDC issuer); an expected connection found there
+#   is added below with its reason, never silenced.
+- macro: rl_llm_node
+  condition: (evt.hostname = rl-onprem-cp02)
+
+- macro: rl_outbound_attempt
+  condition: >
+    ((evt.type = connect or
+      (evt.type in (sendto, sendmsg) and
+       fd.l4proto != tcp and fd.connected = false and fd.name_changed = true)) and
+     (fd.typechar = 4 or fd.typechar = 6) and
+     (fd.ip != "0.0.0.0" and fd.net != "127.0.0.0/8" and not fd.snet in (rfc_1918_addresses)))
+
+- list: rl_falcoctl_containers
+  items: [falcoctl-artifact-install, falcoctl-artifact-follow]
+
+- macro: rl_llm_node_expected_outbound
+  condition: >
+    ((rl_llama_cpp_fetch_model and fd.sport = 443)
+     or (k8s.ns.name = actions-runner-controller-runners and fd.sport = 443)
+     or (k8s.ns.name = falco and container.name in (rl_falcoctl_containers) and fd.sport = 443))
+
+- rule: Unexpected outbound connection from rl-onprem-cp02
+  desc: >
+    A container on the LLM node, rl-onprem-cp02, tried to connect to an address
+    outside the private ranges, other than llama.cpp's model download, the
+    evaluation runners' calls to GitHub and falcoctl's rule updates.
+  condition: >
+    rl_outbound_attempt
+    and container
+    and rl_llm_node
+    and not rl_llm_node_expected_outbound
+  output: >
+    Unexpected outbound connection from rl-onprem-cp02 | connection=%fd.name server_ip=%fd.sip
+    server_port=%fd.sport protocol=%fd.l4proto result=%evt.res process=%proc.name
+    command=%proc.cmdline parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: ERROR
+  tags: [russetleaf, container, network, mitre_command_and_control, T1071]

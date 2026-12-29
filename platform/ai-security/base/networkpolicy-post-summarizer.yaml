@@ -1,0 +1,84 @@
+# The summarizer's network policy (Phase 2 step 5.1 spec, Approach, "Network policies";
+# the Phase 2 design's network policies table, row "Summarizer").
+#
+# DRAFT: no Application syncs this folder (README.md). On the build, the file moves to
+# apps/post-summarizer/base/networkpolicy.yaml. PENDING step 2.4's decision 3: under
+# its option A, step 2.4 writes a first policy of the same name at layers 3 and 4 and
+# this one replaces it, narrowing WordPress's rule to layer 7; under option B, this is
+# the namespace's first policy.
+#
+# Every pod in the namespace (the summarizer's Rollout and its sweep CronJob, both from
+# the summarizer's chart, step 2.4): the selector is empty so that it does not depend
+# on the chart's labels, which are not yet written, and the namespace holds nothing
+# else. A policy with an ingress and an egress section puts the pods into default deny
+# in both directions, so both lists are complete.
+#
+# In: Prometheus only.
+# Out: DNS through kube-dns (Cilium's DNS rule, which toFQDNs needs to learn the
+# names' addresses); SQS in us-east-1 by DNS name, on 443; the LiteLLM gateway's proxy
+# port; and WordPress's site port at layer 7, GET and POST on /wp-json/ paths only, so
+# /wp-login.php, /wp-admin/ and xmlrpc.php are dropped by Cilium's proxy. The
+# summarizer calls WordPress's in-cluster Service (wordpress.wordpress, port 80, whose
+# target is the pods' port 8080; Cilium sees the pod port), never the public site.
+# Nothing else.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: post-summarizer
+  namespace: post-summarizer
+spec:
+  endpointSelector: {}
+  ingress:
+    # PENDING step 2.4: the metrics port of the summarizer's chart, added here as
+    # toPorts once the chart sets it; until then Prometheus may reach any port of
+    # these pods, and nothing else may reach any.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: sqs.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: llm-gateway
+            app.kubernetes.io/name: litellm
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+    # Layer 7: Cilium's HTTP rules match the method and the path as regular
+    # expressions against the whole value, so "/wp-json/.*" admits every REST route
+    # (the read, GET /wp-json/wp/v2/posts/<id>, and the write-back, whose route is
+    # step 2.3's decision 1, PENDING, under /wp-json/ in every option) and nothing
+    # outside it.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: wordpress
+            app.kubernetes.io/name: wordpress
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+          rules:
+            http:
+              - method: GET
+                path: "/wp-json/.*"
+              - method: POST
+                path: "/wp-json/.*"

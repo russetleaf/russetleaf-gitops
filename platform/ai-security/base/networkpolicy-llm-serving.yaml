@@ -1,0 +1,65 @@
+# llama.cpp's network policy (Phase 2 step 5.1 spec, Approach, "Network policies";
+# the Phase 2 design's network policies table, row "llama.cpp (the LLM node)").
+#
+# DRAFT: no Application syncs this folder (README.md). On the build, the file moves to
+# platform/llm-serving/base/networkpolicy.yaml (step 3.1 left the namespace's network
+# rules to this step).
+#
+# In: the server's port 8080 from the LiteLLM gateway and from Prometheus (the
+# ServiceMonitor llama-cpp). The kubelet's probes need no rule: Cilium admits traffic
+# from the pod's own node unless the agent runs with --allow-localhost=policy, which
+# the cluster's Cilium values do not set.
+#
+# Out: DNS through kube-dns, and the model mirror bucket's S3 endpoint on 443. A
+# network policy applies to the pod, not to one container, so the server container
+# could reach the bucket as the init container does: "llama.cpp's server nothing
+# outbound" is held by Falco instead (falco-rules/llm-node-outbound.yaml alerts on
+# any outbound connection from the llama-cpp container), and the bucket's key is
+# read-only (Phase 2 step 1.2, rl-onprem-llm-serving).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: llama-cpp
+  namespace: llm-serving
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: llama-cpp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: llm-gateway
+            app.kubernetes.io/name: litellm
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # The bucket by name. The AWS CLI addresses a bucket in us-east-1 either as
+    # <bucket>.s3.amazonaws.com or as <bucket>.s3.us-east-1.amazonaws.com, depending
+    # on its S3 endpoint setting, so both are listed. PENDING step 1.2's output: the
+    # bucket's suffix (rl-onprem-model-mirror-<suffix>); until it is known, the
+    # pattern admits any bucket of that prefix, and each is replaced by matchName with
+    # the bucket's full name once envs/onprem's output gives it, so that no other
+    # account's bucket of the same prefix is reachable.
+    - toFQDNs:
+        - matchPattern: "rl-onprem-model-mirror-*.s3.amazonaws.com"
+        - matchPattern: "rl-onprem-model-mirror-*.s3.us-east-1.amazonaws.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

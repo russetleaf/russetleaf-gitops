@@ -1,0 +1,15 @@
+# Phase 2 step 5.1's network policies, built ahead of the step (README.md). DRAFT: no
+# Application syncs this folder; each file names the folder it moves to on the build.
+# The Falco rules (falco-rules/) and the token allow-list (token-allow-list.yaml) are
+# not Kubernetes objects of this folder and are not listed here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: ai-security
+      env: prod
+    includeSelectors: false
+resources:
+  - networkpolicy-post-summarizer.yaml
+  - networkpolicy-wordpress.yaml
+  - networkpolicy-llm-serving.yaml

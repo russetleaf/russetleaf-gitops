@@ -1,0 +1,32 @@
+# Phase 2 step 5.1's entries for Kyverno's service-account token allow-list (ADR 1031:
+# token mounting off by default, "enabled only for workloads that call the Kubernetes
+# API (operators, Argo CD, KEDA, External Secrets)").
+#
+# DRAFT, and not a Kubernetes object: the allow-list is the list callsTheApi in the
+# MutatingPolicy pod-service-account-token
+# (platform/kyverno-policies/base/project/pod-service-account-token.yaml, Phase 1
+# step 6.1, not yet on main). On the build, each entry's serviceAccount is added to
+# that list, in alphabetical order, and its reason to the policy's comment "Why each
+# one calls the API".
+#
+# PENDING step 2.1's decision 2: if it is answered A, step 2.1 adds KEDA's entries
+# with KEDA itself and this step adds none; otherwise this step adds them.
+#
+# The names are the ones KEDA's chart 2.21.2 renders with the release name keda in
+# the namespace keda (helm template, read on 2026-12-29): one ServiceAccount per
+# Deployment, each with automountServiceAccountToken true.
+entries:
+  - serviceAccount: keda/keda-metrics-server
+    deployment: keda-operator-metrics-apiserver
+    reason: serves the external metrics API to the HPA and reads ScaledObjects
+  - serviceAccount: keda/keda-operator
+    deployment: keda-operator
+    reason: reads ScaledObjects and TriggerAuthentications and scales their targets
+  - serviceAccount: keda/keda-webhook
+    deployment: keda-admission-webhooks
+    reason: validates ScaledObjects against their scale targets
+# Not on the list, on purpose: the step's three workloads call no Kubernetes API, so
+# their pods start without a token (the summarizer, whose chart sets no token, step
+# 2.4; the LiteLLM gateway and llama.cpp, whose drafts already set
+# automountServiceAccountToken: false). The evaluation runners' ServiceAccount is step
+# 5.5's (Phase 1) and step 4.2's.
