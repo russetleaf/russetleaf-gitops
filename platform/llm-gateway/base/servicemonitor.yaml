@@ -1,0 +1,24 @@
+# LiteLLM's Prometheus metrics (the prometheus callback in config.yaml) on the proxy
+# port. /metrics needs a key by default (LiteLLM from v1.85.0); Prometheus sends the
+# metrics key (externalsecrets.yaml), PENDING the operator (README). Prometheus reads
+# ServiceMonitors from every namespace (platform/monitoring/overlays/onprem/values.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: litellm
+  namespace: llm-gateway
+  labels:
+    app.kubernetes.io/name: litellm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: litellm
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      authorization:
+        type: Bearer
+        credentials:
+          name: llm-gateway-metrics-key
+          key: key

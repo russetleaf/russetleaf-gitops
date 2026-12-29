@@ -1,0 +1,39 @@
+# LiteLLM's proxy configuration, the routing settings the Phase 2 design keeps in
+# russetleaf-gitops (Phase 2 step 2.2 spec, Approach, "Config").
+#
+# - Models: Claude Haiku 5.5 through the United States inference profile (step 1.2,
+#   decision 1, answered A) and Amazon Nova Lite in-Region with its bare ID, both
+#   through Bedrock's Converse API in us-east-1. The model names are the ones step
+#   4.1's evaluation run uses (summarizer-haiku, summarizer-nova); step 3.2 adds
+#   summarizer-local. The Bedrock key is the shared credentials file the Deployment
+#   mounts (AWS_SHARED_CREDENTIALS_FILE), so no key appears here.
+# - turn_off_message_logging: LiteLLM's kill-switch that keeps prompts and responses
+#   out of its logs and its OpenTelemetry spans; request metadata is still logged.
+# - The Prometheus callback serves /metrics; require_auth_for_metrics_endpoint keeps
+#   LiteLLM's default (a key is needed), PENDING the operator (README).
+# - No OpenTelemetry callback: tracing is turned on in step 5.2.
+# - upperbound_key_generate_params is not set: an upper bound below 30d would refuse
+#   decision 3's monthly keys (spec, Approach, "Upper bounds").
+# - store_prompts_in_spend_logs stays off, so the spend logs in the database hold no
+#   request or response text.
+model_list:
+  - model_name: summarizer-haiku
+    litellm_params:
+      model: bedrock/converse/us.anthropic.claude-haiku-5-5
+      aws_region_name: us-east-1
+  - model_name: summarizer-nova
+    litellm_params:
+      model: bedrock/converse/amazon.nova-lite-v1:0
+      aws_region_name: us-east-1
+litellm_settings:
+  callbacks:
+    - prometheus
+  require_auth_for_metrics_endpoint: true
+  turn_off_message_logging: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Decision 2, PENDING the operator; the default is its recommended option A (the
+  # CloudNativePG cluster llm-gateway-db). Under option B, this line and DATABASE_URL
+  # in the Deployment are removed.
+  database_url: os.environ/DATABASE_URL
+  store_prompts_in_spend_logs: false
