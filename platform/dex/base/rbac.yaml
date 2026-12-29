@@ -1,0 +1,70 @@
+# Dex's own RBAC (spec 4.7, decision 17A), in place of the chart's, which values.yaml
+# turns off (rbac.create: false). The chart's Role grants every verb on every resource
+# in dex.coreos.com; this Role lists the twelve resources Dex v2.46.1's Kubernetes
+# storage defines (storage/kubernetes/types.go, with its own plurals, signingkeies and
+# offlinesessionses among them) and only the verbs its client calls
+# (storage/kubernetes/client.go: GET for get and list, POST for create, PUT for
+# update, DELETE for delete; no patch, watch or deletecollection). A Dex upgrade that
+# adds a storage type or a call needs this Role changed first (improvements list,
+# I1-122). The names are the chart's, so the objects replace its own in place.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dex
+  namespace: dex
+rules:
+  - apiGroups: ["dex.coreos.com"]
+    resources:
+      - authcodes
+      - authrequests
+      - authsessions
+      - connectors
+      - devicerequests
+      - devicetokens
+      - oauth2clients
+      - offlinesessionses
+      - passwords
+      - refreshtokens
+      - signingkeies
+      - useridentities
+    verbs: ["get", "list", "create", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dex
+  namespace: dex
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dex
+subjects:
+  - kind: ServiceAccount
+    name: dex
+    namespace: dex
+---
+# Dex creates its CRDs at start-up when they are missing (crdHandling's default,
+# ensure), with a POST to customresourcedefinitions, and never lists them, so this
+# ClusterRole grants create only: less than the chart's, which also grants list.
+# Installing the CRDs from Git with crdHandling: check would remove it (I1-122).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dex
+rules:
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dex-cluster
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dex
+subjects:
+  - kind: ServiceAccount
+    name: dex
+    namespace: dex

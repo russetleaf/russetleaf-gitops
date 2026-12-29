@@ -1,6 +1,6 @@
 # platform/dex's own objects (step 4.7), beside Dex's chart in the same Application: its
 # ExternalSecrets, Grafana's client secret in monitoring, the route on the Gateway and
-# the network policy.
+# the network policy, and Dex's own RBAC (decision 17A).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -8,3 +8,4 @@ resources:
   - grafana-externalsecret.yaml
   - httproute.yaml
   - networkpolicy.yaml
+  - rbac.yaml

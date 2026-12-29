@@ -30,7 +30,12 @@ jobs:
     # and the CRDs catalog at a fixed commit for Argo CD's and Cilium's kinds), and
     # scanned by Checkov. The charts' existing findings are in .checkov-manifests.baseline,
     # so a change that adds a finding fails; a chart upgrade that changes them updates
-    # the baseline in the same pull request, after reading the new findings.
+    # the baseline in the same pull request, after reading the new findings. The JSON
+    # holds no reasons: a finding the project's own manifests add is accepted only as a
+    # controlled deviation (NIST SP 800-53 CM-6 c.), recorded with its check, the CIS
+    # item, why the access is required, what uses it and the controls that limit it in
+    # the statement of applicability's "Accepted configuration deviations"
+    # (https://docs.russetleaf.dev/security/controls-matrix/#accepted-configuration-deviations).
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

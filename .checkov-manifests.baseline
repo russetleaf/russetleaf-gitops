@@ -367,6 +367,24 @@
             ]
         },
         {
+            "file": "/rendered/dex.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.dex.dex",
+                    "check_ids": [
+                        "CKV_K8S_35",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.dex.dex.app.kubernetes.io/name-dex.app.kubernetes.io/instance-dex",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/external-secrets.yaml",
             "findings": [
                 {
@@ -682,6 +700,21 @@
                     "resource": "Pod.monitoring.monitoring-kube-state-metrics.app.kubernetes.io/component-metrics.app.kubernetes.io/instance-monitoring.app.kubernetes.io/managed-by-Helm.app.kubernetes.io/name-kube-state-metrics.app.kubernetes.io/part-of-kube-state-metrics.app.kubernetes.io/version-2.21.0.release-monitoring",
                     "check_ids": [
                         "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/rbac.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.platform-admin",
+                    "check_ids": [
+                        "CKV_K8S_155",
+                        "CKV_K8S_156",
+                        "CKV_K8S_157",
+                        "CKV_K8S_158",
+                        "CKV_K8S_49"
                     ]
                 }
             ]

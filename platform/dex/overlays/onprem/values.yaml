@@ -52,14 +52,18 @@ resources:
     cpu: 200m
     memory: 128Mi
 
-# Dex's own CRDs (dex.coreos.com) are created by Dex at start-up under the chart's
-# ClusterRole, which grants list and create on CustomResourceDefinitions cluster-wide:
-# accepted as the chart's design (spec 4.7); installing them from Git instead is an
-# improvement (russetleaf-docs improvements list, I1-122). Dex finds its namespace
-# from its ServiceAccount token, which stays mounted (the default).
+# The chart's RBAC is off (spec 4.7, decision 17A): its Role grants every verb on every
+# resource in dex.coreos.com, and its ClusterRole, which sits inside the same
+# rbac.create condition, list and create on CustomResourceDefinitions. base/rbac.yaml
+# gives Dex a Role with the twelve resources and five verbs its storage uses, and a
+# ClusterRole with create only on CustomResourceDefinitions, with which Dex creates its
+# CRDs at start-up; installing them from Git instead is an improvement (russetleaf-docs
+# improvements list, I1-122). Dex finds its namespace from its ServiceAccount token,
+# which stays mounted (the default), and calls the API server with it (Checkov's
+# CKV_K8S_38, accepted in .checkov-manifests.baseline under decision 17A).
 rbac:
-  create: true
-  createClusterScoped: true
+  create: false
+  createClusterScoped: false
 
 # The Google connector's client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET) and Grafana's
 # static-client secret (GRAFANA_CLIENT_SECRET), from base/externalsecrets.yaml.
@@ -145,13 +149,12 @@ config:
         serviceAccountFilePath: /etc/dex-google/key.json
         # The Workspace user the service account impersonates: a dedicated user that
         # holds only Groups Reader and that only Dex uses (spec 4.7, decision 11,
-        # answered C on 2026-12-28; the Google setup guide for Dex, Part 7). PENDING:
-        # its name waits on spec 4.7, decision 19. This value is a placeholder that
-        # matches no user, so group lookups fail and every sign-in is refused until
-        # the name is recorded and this line is changed. The address is neither a
-        # secret nor a person's, so it is written here, as the groups' addresses are.
+        # answered C on 2026-12-28; the Google setup guide for Dex, Part 7), named
+        # russetleaf-dex-groups@russetleaf.dev by decision 19 (answered A on
+        # 2026-12-28). The address is neither a secret nor a person's, so it is
+        # written here, as the groups' addresses are.
         domainToAdminEmail:
-          russetleaf.dev: dex-user-name-pending@russetleaf.dev
+          russetleaf.dev: russetleaf-dex-groups@russetleaf.dev
 
   # Every client asks for the groups scope. kubernetes and argocd-cli are public
   # clients without redirect URIs, so Dex accepts only loopback redirects for them
