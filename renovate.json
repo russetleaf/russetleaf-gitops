@@ -4,9 +4,9 @@
     "github>russetleaf/russetleaf-docs//renovate/default"
   ],
   "argocd": {
-    "description": "The Helm charts that Argo CD Applications install (their chart and targetRevision). Renovate's argocd manager matches no file until a pattern is set (I1-150); a matched file without an argoproj.io apiVersion is skipped.",
+    "description": "The Helm charts that Argo CD Applications install (their chart and targetRevision); the Applications are only in bootstrap/onprem. Renovate's argocd manager matches no file until a pattern is set (I1-150); a matched file without an argoproj.io apiVersion is skipped.",
     "managerFilePatterns": [
-      "/^(bootstrap|platform)/.+\\.ya?ml$/"
+      "/^bootstrap/onprem/.+\\.ya?ml$/"
     ]
   },
   "customManagers": [
