@@ -29,19 +29,19 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     ```
 
     The log shows why: an invalid token (`Provided Tunnel token is not valid`), no route to Cloudflare (timeouts to port 7844), or a crash.
-2. **The token's Secret exists:** `kubectl -n cloudflared get secret cloudflared-tunnel-token` (it is made by hand until External Secrets has AWS, so a rebuild without it leaves the pods failing).
+2. **The token's Secret exists and is synced:** `kubectl -n cloudflared get externalsecret cloudflared-tunnel-token` shows `SecretSynced` and `READY` `True`, and `kubectl -n cloudflared get secret cloudflared-tunnel-token` lists the Secret. The `ExternalSecret` writes it from the Secrets Manager entry `rl/onprem/cloudflared/tunnel-token`, which OpenTofu keeps current; `SecretSyncedError` means External Secrets cannot read the entry (`kubectl -n cloudflared describe externalsecret cloudflared-tunnel-token` gives the reason; the store's own key is checked as in the credential leak runbook's External Secrets bootstrap key fix).
 3. **Cloudflare's view:** in the Cloudflare dashboard, **Networking → Tunnels** shows `rl-onprem`; select it, and its overview page's **Connectors** list shows the replicas (in the Zero Trust dashboard, **Zero Trust → Networks → Connectors**).
 4. **The site's internet connection:** the router's WAN status (`rl-onprem-rt01`'s web interface, **Status**), and from the workstation on the site network, `curl -sI https://www.cloudflare.com/ | head -1` (`HTTP/2 200` or a redirect means the connection works).
 
 ## Likely causes
 
-- The tunnel's token was replaced (a rotation) without the Secret being updated.
+- The tunnel's token was replaced (a rotation) and the `ExternalSecret` has not refreshed yet (it refreshes hourly), or cannot read Secrets Manager.
 - The site's internet connection is down (ISP or router).
 - The pods cannot be scheduled (nodes down, or both replicas' nodes unavailable).
 
 ## Fixes
 
-- **Pods failing on a stale token** (risk low, reversible, command): put the current token in the Secret, as in `envs/onprem`'s README in russetleaf-infra ("The tunnel token in the cluster"), then `kubectl -n cloudflared rollout restart deployment/cloudflared`.
+- **Pods failing on a stale token** (risk low, reversible, command): sync the `ExternalSecret` at once rather than at its next refresh, then restart cloudflared: `kubectl -n cloudflared annotate externalsecret cloudflared-tunnel-token force-sync="$(date +%s)" --overwrite`, then, once `kubectl -n cloudflared get externalsecret cloudflared-tunnel-token` shows `SecretSynced`, `kubectl -n cloudflared rollout restart deployment/cloudflared`. Never edit the Secret by hand: the `ExternalSecret` overwrites it with the entry's value. If the entry itself is stale, OpenTofu writes it again from the tunnel (`envs/onprem`'s plan and apply in russetleaf-infra).
 - **The token may have leaked** (risk medium, command and OpenTofu): the tunnel token's fix in the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/).
 - **Internet down:** nothing in the cluster helps; record it in the thread and check the status page of the internet provider.
 

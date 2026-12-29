@@ -1,15 +1,15 @@
 # cloudflared for the Cloudflare Tunnel rl-onprem (step 4.3): two replicas on different
 # nodes, each opening its own connections out to Cloudflare, so the site needs no
 # inbound port. The tunnel is remotely managed: its routes are in russetleaf-infra
-# envs/onprem, and the token is the Secret cloudflared-tunnel-token, created by the
-# operator from OpenTofu's output until External Secrets has its AWS store (step 4.2),
-# and read from a file (--token-file).
+# envs/onprem, and the token is the Secret cloudflared-tunnel-token, synced by External
+# Secrets from Secrets Manager (externalsecret.yaml) and read from a file (--token-file).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
   - deployment.yaml
   - pdb.yaml
+  - externalsecret.yaml
 # The image by tag and digest; Renovate updates both.
 images:
   - name: docker.io/cloudflare/cloudflared

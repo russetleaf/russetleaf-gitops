@@ -5,3 +5,5 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
+    # May use the ClusterSecretStore external-secrets-aws (the tunnel token).
+    russetleaf.dev/external-secrets: "true"
