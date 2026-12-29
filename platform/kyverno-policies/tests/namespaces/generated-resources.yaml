@@ -1,0 +1,33 @@
+# The LimitRange and ResourceQuota namespace-quota generates for the wordpress namespace.
+# One file for both: the Kyverno CLI compares every resource a generating policy makes
+# with the result's generatedResource file, so a file holding only one of them fails on
+# the other ("resource with name namespace-quota not found in manifest").
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: namespace-quota
+  namespace: wordpress
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+        ephemeral-storage: 128Mi
+      default:
+        memory: 256Mi
+        ephemeral-storage: 1Gi
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: namespace-quota
+  namespace: wordpress
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 8Gi
+    limits.memory: 12Gi
+    requests.ephemeral-storage: 10Gi
+    limits.ephemeral-storage: 20Gi
+    pods: "40"

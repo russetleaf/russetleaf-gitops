@@ -23,11 +23,5 @@ results:
     policy: namespace-quota
     kind: Namespace
     resources: [wordpress]
-    generatedResource: generated-limitrange.yaml
-    result: pass
-  - isGeneratingPolicy: true
-    policy: namespace-quota
-    kind: Namespace
-    resources: [wordpress]
-    generatedResource: generated-resourcequota.yaml
+    generatedResource: generated-resources.yaml
     result: pass
