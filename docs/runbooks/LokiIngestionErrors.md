@@ -82,7 +82,52 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n logging logs deployment/logging-loki-gateway --since=2m | grep -cE '\] +401 "'
     ```
 
-    Expected: `annotated` three times, `restarted` three times, the three rollouts complete, then `0`. The organization **Security**'s data source **Loki** holds the `security` password typed in by hand, so after a rotation enter the new one there too, with [`grafana-security-org-missing.md`](grafana-security-org-missing.md)'s fixes 3 and 4 (editing the existing data source rather than creating it).
+    Expected: `annotated` three times, `restarted` three times, the three rollouts complete, then `0`.
+
+    The organization **Security**'s data source **Loki** holds the `security` password typed in by hand, not from Secrets Manager, so after a rotation enter the new one there too. The click path follows Grafana's documentation: "Click **Connections** in the left-side menu. Click **Data sources**. Select the data source" ([Data source management](https://grafana.com/docs/grafana/latest/administration/data-source-management/)); "**Basic authentication** … Enter the user name and password for your Loki server", and "Click **Save & test** at the bottom of the settings. … When the test succeeds, Grafana displays a success message confirming the data source is working" ([Configure the Loki data source](https://grafana.com/docs/grafana/latest/datasources/loki/configure/)). Grafana's documentation does not describe how a saved password is replaced; Grafana's source (`SecretInput` in `@grafana/ui`) shows a saved password as a disabled field reading `configured`, with a **Reset** button beside it that empties the field.
+
+    1. **Put the `security` password on the clipboard,** in the operator's own terminal. The profile `rl-onprem-admin` is russetleaf-onprem with the `admin` permission set, which may read the Secrets Manager entry `rl/onprem/logging/loki-gateway-credentials`. First check the AWS sign-in:
+
+        ```bash
+        aws sts get-caller-identity --profile rl-onprem-admin
+        ```
+
+        Expected: JSON whose `"Arn"` ends `assumed-role/AWSReservedSSO_admin_<suffix>/<user>`. If it fails with an expired or missing token, sign in, in a block of its own, since it opens the browser:
+
+        ```bash
+        aws sso login --sso-session russetleaf
+        ```
+
+        The AWS access portal, `https://russetleaf.awsapps.com/start`, asks, in the order it shows them, for the IAM Identity Center user's name and its password, both in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a touch of a YubiKey, its MFA device. Then, if it appears, an approval screen for a client whose name begins with `botocore-client-` (AWS's documentation does not name its buttons): select the button that allows the access, not the one that denies it. Expected: the terminal prints `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then:
+
+        ```bash
+        aws secretsmanager get-secret-value --profile rl-onprem-admin --region us-east-1 \
+          --secret-id rl/onprem/logging/loki-gateway-credentials --query SecretString --output text \
+          | jq -j '.security // empty' | wl-copy -n >/dev/null 2>&1
+        [ -n "$(wl-paste -n)" ] && echo "Password on the clipboard" || echo "Password NOT on the clipboard"
+        ```
+
+        Expected: `Password on the clipboard`; the value is never shown.
+
+    2. **Open the data source:** in Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (through Cloudflare Access, with its Google login method or the one-time PIN, then the admin account until step 4.7, user `admin` and the password from the Bitwarden item `rl-onprem - Grafana admin login`; from step 4.7 on, a member of the platform-admin group through Google sign-in), switch to the organization **Security** if it is not the current one (the user icon in the top right corner > **Switch organization** > **Switch to** next to **Security**); then **Connections** (left-side menu) > **Data sources** > **Loki**.
+
+        Expected: the data source's **Settings** tab, with **Connection** > **URL** `http://logging-loki-gateway.logging.svc`, and under **Authentication** the method **Basic authentication**, **User** `security` and **Password** showing `configured`.
+
+    3. **Replace the password:** under **Authentication**, select **Reset** beside **Password**; paste the clipboard into the empty **Password** field; leave **User** `security` and every other setting as they are; select **Save & test** at the bottom of the settings.
+
+        Expected: a green success message confirming the data source is working (its exact text is checked on the screen), and **Password** showing `configured` again. A `401` or authentication error means the pasted value is not the current one: repeat steps 1 and 3.
+
+    4. **Clear the clipboard:**
+
+        ```bash
+        wl-copy --clear
+        ```
+
+        Expected: no output.
+
+    5. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last 15 minutes.
+
+        Expected: audit events from after the rotation.
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation

@@ -166,7 +166,11 @@ gateway:
   # The image's own UID and GID, 101, which are also the chart's defaults: the image's
   # README says to rebuild the image with other build arguments to run as a different
   # user ("rebuild the image using the following Docker build arguments"), so the
-  # vendor's documented user is kept rather than a high UID of our own.
+  # vendor's documented user is kept rather than a high UID of our own. Checkov's
+  # CKV_K8S_40 ("Containers should run as a high UID to avoid host conflict", UID
+  # 10000 or more) fails on it; whether to run as a high UID, baseline the finding or
+  # set hostUsers: false is pending the operator (spec 6.3, decision 14), so CI's
+  # Checkov job fails until it is answered.
   podSecurityContext:
     fsGroup: 101
     runAsGroup: 101
