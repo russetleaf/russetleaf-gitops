@@ -1,0 +1,132 @@
+# Argo CD's values on rl-use1, the EKS cluster of the AWS demo stack (Phase 3 step 1.8),
+# applied on top of ../onprem/values.yaml: the chart version, the notification triggers,
+# the subscription to #rl-deploys and the Application health check stay the on-premises
+# ones. russetleaf-infra installs the chart with both files at every demo-up, and Argo CD
+# then manages itself from them (Phase 3 step 2.1).
+#
+# There is no public endpoint: the Service stays ClusterIP and the UI is reached only with
+#   kubectl -n argocd port-forward svc/argocd-server 8080:443
+# so the links in the notifications point at that address.
+global:
+  domain: localhost:8080
+  additionalLabels:
+    cluster: rl-use1
+
+# No gateway or Cloudflare in front of the server on AWS, so the server keeps the chart's
+# default and serves TLS itself, also through the port-forward.
+configs:
+  params:
+    server.insecure: false
+
+# The bot token is in the Secret argocd-notifications-secret (key slack-token), written by
+# OpenTofu from Secrets Manager (rl/aws/argocd/slack-token) through a write-only argument,
+# so the chart still does not create it (notifications.secret.create: false, on premises).
+#
+# Each message to #rl-deploys starts with [aws], and so does its attachment's title, so a
+# deploy on the demo stack is never mistaken for one on rl-onprem. The templates are the
+# on-premises ones (Argo CD 3.6.6's catalog) with that prefix and only their message and
+# Slack parts, since Slack is the only notification service configured.
+notifications:
+  templates:
+    template.app-sync-succeeded: |
+      message: |
+        [aws] {{if eq .serviceType "slack"}}:white_check_mark:{{end}} Application {{.app.metadata.name}} has been successfully synced at {{.app.status.operationState.finishedAt}}.
+        Sync operation details are available at: {{.context.argocdUrl}}/applications/{{.app.metadata.name}}?operation=true .
+      slack:
+        attachments: |
+          [{
+            "title": "[aws] {{ .app.metadata.name}}",
+            "title_link":"{{.context.argocdUrl}}/applications/{{.app.metadata.name}}",
+            "color": "#18be52",
+            "fields": [
+            {
+              "title": "Sync Status",
+              "value": "{{.app.status.sync.status}}",
+              "short": true
+            },
+            {
+              "title": {{- if .app.spec.source }} "Repository" {{- else if .app.spec.sources }} "Repositories" {{- end }},
+              "value": {{- if .app.spec.source }} ":arrow_heading_up: {{ .app.spec.source.repoURL }}" {{- else if .app.spec.sources }} "{{- range $index, $source := .app.spec.sources }}{{ if $index }}\n{{ end }}:arrow_heading_up: {{ $source.repoURL }}{{- end }}" {{- end }},
+              "short": true
+            }
+            {{range $index, $c := .app.status.conditions}}
+            ,
+            {
+              "title": "{{$c.type}}",
+              "value": "{{$c.message}}",
+              "short": true
+            }
+            {{end}}
+            ]
+          }]
+        deliveryPolicy: Post
+        groupingKey: ""
+        notifyBroadcast: false
+    template.app-sync-failed: |
+      message: |
+        [aws] {{if eq .serviceType "slack"}}:exclamation:{{end}}  The sync operation of application {{.app.metadata.name}} has failed at {{.app.status.operationState.finishedAt}} with the following error: {{.app.status.operationState.message}}
+        Sync operation details are available at: {{.context.argocdUrl}}/applications/{{.app.metadata.name}}?operation=true .
+      slack:
+        attachments: |
+          [{
+            "title": "[aws] {{ .app.metadata.name}}",
+            "title_link":"{{.context.argocdUrl}}/applications/{{.app.metadata.name}}",
+            "color": "#E96D76",
+            "fields": [
+            {
+              "title": "Sync Status",
+              "value": "{{.app.status.sync.status}}",
+              "short": true
+            },
+            {
+              "title": {{- if .app.spec.source }} "Repository" {{- else if .app.spec.sources }} "Repositories" {{- end }},
+              "value": {{- if .app.spec.source }} ":arrow_heading_up: {{ .app.spec.source.repoURL }}" {{- else if .app.spec.sources }} "{{- range $index, $source := .app.spec.sources }}{{ if $index }}\n{{ end }}:arrow_heading_up: {{ $source.repoURL }}{{- end }}" {{- end }},
+              "short": true
+            }
+            {{range $index, $c := .app.status.conditions}}
+            ,
+            {
+              "title": "{{$c.type}}",
+              "value": "{{$c.message}}",
+              "short": true
+            }
+            {{end}}
+            ]
+          }]
+        deliveryPolicy: Post
+        groupingKey: ""
+        notifyBroadcast: false
+    template.app-health-degraded: |
+      message: |
+        [aws] {{if eq .serviceType "slack"}}:exclamation:{{end}} Application {{.app.metadata.name}} has degraded.
+        Application details: {{.context.argocdUrl}}/applications/{{.app.metadata.name}}.
+      slack:
+        attachments: |
+          [{
+            "title": "[aws] {{ .app.metadata.name}}",
+            "title_link": "{{.context.argocdUrl}}/applications/{{.app.metadata.name}}",
+            "color": "#f4c030",
+            "fields": [
+            {
+              "title": "Health Status",
+              "value": "{{.app.status.health.status}}",
+              "short": true
+            },
+            {
+              "title": {{- if .app.spec.source }} "Repository" {{- else if .app.spec.sources }} "Repositories" {{- end }},
+              "value": {{- if .app.spec.source }} ":arrow_heading_up: {{ .app.spec.source.repoURL }}" {{- else if .app.spec.sources }} "{{- range $index, $source := .app.spec.sources }}{{ if $index }}\n{{ end }}:arrow_heading_up: {{ $source.repoURL }}{{- end }}" {{- end }},
+              "short": true
+            }
+            {{range $index, $c := .app.status.conditions}}
+            ,
+            {
+              "title": "{{$c.type}}",
+              "value": "{{$c.message}}",
+              "short": true
+            }
+            {{end}}
+            ]
+          }]
+        deliveryPolicy: Post
+        groupingKey: ""
+        notifyBroadcast: false
