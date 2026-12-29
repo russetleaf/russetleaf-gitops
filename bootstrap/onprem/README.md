@@ -8,7 +8,7 @@ The root Application of the on-premises cluster `rl-onprem` syncs this folder ([
 
 Cilium syncs only by hand, since a broken networking change would stop Argo CD from syncing its revert; everything else syncs automatically. The Cilium and Argo CD values files are also what `envs/onprem` renders for a fresh bootstrap, so the two never differ.
 
-## The Secrets from Secrets Manager
+## The secrets from Secrets Manager
 
 The Secrets that cloudflared, Alertmanager, Grafana and Argo CD Notifications read are not made by hand: each is written by its `ExternalSecret` from an entry in Secrets Manager in russetleaf-onprem (improvement I1-106), and refreshed hourly.
 
