@@ -1,0 +1,83 @@
+# Exceptions for the monitoring-host namespace (step 4.4), which runs at the privileged
+# Pod Security level for the monitoring pods that need the host (naming standard:
+# <workload>-<policy group>).
+#
+# node-exporter (kube-prometheus-stack's prometheus-node-exporter, release monitoring):
+# the host's network and process namespaces, the read-only host paths /, /proc and /sys
+# it reports on, and its port 9100, which the API server copies to hostPort since the pod
+# uses the host network.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: node-exporter-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-namespaces
+      kind: ValidatingPolicy
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+    - name: disallow-host-ports
+      kind: ValidatingPolicy
+  allowedValues:
+    - control:hostNetwork
+    - control:hostPID
+    - /
+    - /proc
+    - /sys
+    - "9100"
+  matchConditions:
+    - name: node-exporter-in-monitoring-host
+      expression: >-
+        object.metadata.namespace == 'monitoring-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'prometheus-node-exporter'
+---
+# The control-plane agent (platform/monitoring/base/control-plane-agent.yaml): the host's
+# network, to reach etcd's, the controller manager's and the scheduler's metrics on the
+# node's loopback address, and probes that name that address (127.0.0.1:9095), since it
+# listens there only. disallow-host-probes has no allowed values, so the exception skips
+# it, and the compensating control holds every probe to 127.0.0.1.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: control-plane-agent-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-namespaces
+      kind: ValidatingPolicy
+  allowedValues:
+    - control:hostNetwork
+  matchConditions:
+    - name: agent-in-monitoring-host
+      expression: >-
+        object.metadata.namespace == 'monitoring-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'monitoring-control-plane-agent'
+---
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: control-plane-agent-host-probes
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-probes
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: agent-in-monitoring-host
+      expression: >-
+        object.metadata.namespace == 'monitoring-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'monitoring-control-plane-agent'
+  validations:
+    - expression: >-
+        (object.kind == 'Pod' ? object.spec : object.spec.template.spec).containers.all(container,
+          [container.?livenessProbe.?httpGet.?host.orValue('127.0.0.1'),
+           container.?readinessProbe.?httpGet.?host.orValue('127.0.0.1'),
+           container.?startupProbe.?httpGet.?host.orValue('127.0.0.1')].all(host, host == '127.0.0.1'))
+      message: The control-plane agent's probes may name only 127.0.0.1.

@@ -1,0 +1,30 @@
+# Kyverno's policies (Phase 1 step 6.1; russetleaf-docs spec 6.1): the policy set, its
+# exceptions and the ValidatingAdmissionPolicy backstop, from
+# platform/kyverno-policies/overlays/onprem. An Application of its own (naming standard:
+# <directory name>-<purpose>), a wave after the kyverno Application, so Kyverno's CRDs and
+# webhooks are ready before any policy, and the policies change apart from the engine.
+# Every policy starts in audit mode (platform/kyverno-policies/README.md).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/kyverno-policies/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

@@ -1,0 +1,14 @@
+# rotation-pod unchanged: its ServiceAccount calls the API.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rotation-pod
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: secret-rotation
+    env: prod
+spec:
+  serviceAccountName: secret-rotation
+  containers:
+    - name: rotate
+      image: ghcr.io/russetleaf/rl-secret-rotation:v1.0.0

@@ -1,0 +1,29 @@
+# Every ValidatingPolicy (the library's copies and the project's own), until the audit
+# week ends (spec 6.1, "Rollout to enforce"):
+# - validationActions Audit: violations are reported, never refused; each policy moves to
+#   Deny in its own pull request, by leaving this patch (base/kustomization.yaml);
+# - failurePolicy Fail with a 5-second webhook timeout (ADR 1035): a policy that cannot
+#   be evaluated refuses the request rather than letting it through;
+# - the namespaces Kyverno never sees (kube-system, kyverno, argocd), the same exclusion
+#   as the chart's config.webhooks, repeated here because whether that setting reaches
+#   the CEL policies' webhooks is not documented.
+# The name is ignored: the patch's target in base/kustomization.yaml selects the policies.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: validating-defaults
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 5
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd

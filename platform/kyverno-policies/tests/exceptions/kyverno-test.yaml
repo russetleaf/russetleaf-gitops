@@ -1,0 +1,72 @@
+# kyverno test for the workload exceptions, with the library's Pod Security policies they
+# exempt from (CI's kyverno-test job; README.md): a partial exception passes only the
+# listed values, a whole exception skips only when its compensating controls hold, and
+# neither reaches another namespace.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: exceptions
+policies:
+  - ../../library/pod-security-vpol/baseline/disallow-host-path/disallow-host-path.yaml
+  - ../../library/pod-security-vpol/baseline/disallow-host-ports/disallow-host-ports.yaml
+  - ../../library/pod-security-vpol/baseline/disallow-capabilities/disallow-capabilities.yaml
+  - ../../library/pod-security-vpol/baseline/disallow-host-namespaces/disallow-host-namespaces.yaml
+  - ../../library/pod-security-vpol/restricted/require-run-as-nonroot/require-run-as-nonroot.yaml
+  - ../../library/best-practices-vpol/require-ro-rootfs/require-ro-rootfs.yaml
+resources:
+  - resources.yaml
+exceptions:
+  - ../../base/exceptions/logging-host.yaml
+  - ../../base/exceptions/monitoring-host.yaml
+  - ../../base/exceptions/local-path-storage.yaml
+results:
+  - isValidatingPolicy: true
+    policy: disallow-host-path
+    kind: Pod
+    resources: [alloy-abcde, node-exporter-abcde, helper-pod-create-pvc-1234]
+    result: pass
+  - isValidatingPolicy: true
+    policy: disallow-host-path
+    kind: Pod
+    resources: [alloy-wider, alloy-elsewhere]
+    result: fail
+  - isValidatingPolicy: true
+    policy: disallow-host-ports
+    kind: Pod
+    resources: [alloy-abcde]
+    result: pass
+  - isValidatingPolicy: true
+    policy: disallow-capabilities
+    kind: Pod
+    resources: [alloy-abcde]
+    result: pass
+  - isValidatingPolicy: true
+    policy: disallow-capabilities
+    kind: Pod
+    resources: [alloy-wider]
+    result: fail
+  - isValidatingPolicy: true
+    policy: disallow-host-namespaces
+    kind: Pod
+    resources: [node-exporter-abcde]
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-run-as-nonroot
+    kind: Pod
+    resources: [alloy-abcde]
+    result: skip
+  - isValidatingPolicy: true
+    policy: require-run-as-nonroot
+    kind: Pod
+    resources: [alloy-wider]
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-ro-rootfs
+    kind: Pod
+    resources: [helper-pod-create-pvc-1234]
+    result: skip
+  - isValidatingPolicy: true
+    policy: require-ro-rootfs
+    kind: Pod
+    resources: [helper-pod-other-image]
+    result: fail

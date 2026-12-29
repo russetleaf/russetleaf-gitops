@@ -40,6 +40,17 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The mirror list's sources, by tag and digest (.github/mirror-images.txt, copied into GHCR by mirror-images.yml; step 6.1, decision 2A).",
+      "managerFilePatterns": [
+        "/^\\.github/mirror-images\\.txt$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64}) ghcr\\.io/russetleaf/"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -127,6 +138,70 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "Kyverno's chart, its images and the kyverno CLI that CI tests the policies with, in one pull request, so the engine and the CLI stay at one version (step 6.1). Kyverno supports each release for about three months, so a new minor is read and merged by hand, with the policy library's copy in platform/kyverno-policies/library moved to the matching release branch (its README).",
+      "matchPackageNames": [
+        "ghcr.io/kyverno/charts/kyverno",
+        "/^ghcr\\.io/kyverno/(kyverno|kyvernopre|kyverno-cli|background-controller|cleanup-controller|reports-controller|readiness-checker)$/",
+        "kyverno/kyverno"
+      ],
+      "groupName": "kyverno",
+      "automerge": false
+    },
+    {
+      "description": "Policy Reporter's chart and its image in one pull request (step 6.1).",
+      "matchPackageNames": [
+        "ghcr.io/kyverno/charts/policy-reporter",
+        "ghcr.io/kyverno/policy-reporter"
+      ],
+      "groupName": "policy-reporter"
+    },
+    {
+      "description": "The mirror list (step 6.1, decision 2A): merging an update to an active (unpaused) entry publishes a new copy to GHCR from mirror-images.yml, a production change, so it never merges by itself.",
+      "matchFileNames": [
+        ".github/mirror-images.txt"
+      ],
+      "automerge": false,
+      "prBodyNotes": [
+        "Merging this updates the tag and digest in `.github/mirror-images.txt`. `mirror-images.yml` publishes a new signed copy to `ghcr.io/russetleaf` only for active entries; an entry paused with the prefix `# pending: ` is updated in the list and publishes nothing. When an active entry changes, review this as a production change; references to the copy move in a later pull request, once the workflow has run on `main`."
+      ]
+    },
+    {
+      "description": "Cilium's chart and the mirror list's entries for the images it pins (certgen, Hubble UI) in one pull request, so the copies stay at the digests the chart's values name (step 6.1).",
+      "matchPackageNames": [
+        "cilium",
+        "quay.io/cilium/certgen",
+        "quay.io/cilium/hubble-ui",
+        "quay.io/cilium/hubble-ui-backend"
+      ],
+      "groupName": "cilium",
+      "prBodyNotes": [
+        "Set the mirror list's Cilium entries (`.github/mirror-images.txt`) to the tags and digests the chart's `values.yaml` pins at this version, which may differ from the newest tags."
+      ]
+    },
+    {
+      "description": "Argo CD's chart and the mirror list's entry for its Redis image in one pull request, so the copy stays at the tag the chart's values name (step 6.1).",
+      "matchPackageNames": [
+        "argo-cd",
+        "ecr-public.aws.com/docker/library/redis"
+      ],
+      "groupName": "argo-cd",
+      "prBodyNotes": [
+        "Set the mirror list's Redis entry (`.github/mirror-images.txt`) to the tag the chart's `values.yaml` names at this version, with that tag's image index digest."
+      ]
+    },
+    {
+      "description": "Playwright's browser image on the mirror list (spec 5.11, decision 2B): tag and digest in its own pull request, merged before russetleaf-wordpress's Playwright group moves the library and the references to the copy.",
+      "matchFileNames": [
+        ".github/mirror-images.txt"
+      ],
+      "matchPackageNames": [
+        "mcr.microsoft.com/playwright"
+      ],
+      "prBodyNotes": [
+        "Once `mirror-images.yml` has published this tag on `main`, russetleaf-wordpress's Playwright group (`@playwright/test`, `@axe-core/playwright` and the `ghcr.io/russetleaf/playwright` references) moves to it, with new screenshot baselines (spec 5.11, decision 1A)."
+      ]
     }
   ]
 }

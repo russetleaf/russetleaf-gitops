@@ -1,0 +1,91 @@
+# The project's own (naming standard: <subject>-<rule>): the upstream images the project
+# mirrors into GHCR (Phase 1 step 6.1, decision 2A; spec 5.11, decision 2B, for
+# Playwright), copied by digest by .github/workflows/mirror-images.yml from the list in
+# .github/mirror-images.txt, are admitted only with that workflow's keyless cosign
+# signature and its signed SPDX SBOM attestation (Syft), issued to the workflow at
+# refs/heads/main, with the certificate's githubWorkflowRepository pinned to
+# russetleaf-gitops (decision 3A). There is no provenance attestation: the workflow builds
+# nothing, and its signature says only that it copied that digest from the listed
+# source (a compensating mechanism, not proof that the image is authentic).
+#
+# One glob pair per mirrored repository, so that a new ghcr.io/russetleaf image is not
+# admitted under the mirror's identity by its name alone. Playwright's copy runs in
+# wordpress-staging (the staging gate's Job staging-front-end, step 5.6); Cilium's and
+# Argo CD's copies run in kube-system and argocd, which this policy never sees, so
+# tools/verify_upstream_images.py checks the same identity on them in CI. A new entry on
+# the mirror list adds its pair here and to tests/images/.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: images-mirrored
+  annotations:
+    policies.kyverno.io/title: Mirrored image signature and SBOM
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      The upstream images mirrored into ghcr.io/russetleaf carry a signature and an SPDX
+      SBOM from the mirror-images workflow in russetleaf-gitops.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "ghcr.io/russetleaf/certgen:*"
+    - glob: "ghcr.io/russetleaf/certgen@*"
+    - glob: "ghcr.io/russetleaf/hubble-ui:*"
+    - glob: "ghcr.io/russetleaf/hubble-ui@*"
+    - glob: "ghcr.io/russetleaf/hubble-ui-backend:*"
+    - glob: "ghcr.io/russetleaf/hubble-ui-backend@*"
+    - glob: "ghcr.io/russetleaf/playwright:*"
+    - glob: "ghcr.io/russetleaf/playwright@*"
+    - glob: "ghcr.io/russetleaf/redis:*"
+    - glob: "ghcr.io/russetleaf/redis@*"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: false
+    required: true
+  attestors:
+    - name: mirror
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/russetleaf/russetleaf-gitops/.github/workflows/mirror-images.yml@refs/heads/main
+          additionalExtensions:
+            githubWorkflowRepository: russetleaf/russetleaf-gitops
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([]) + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image, verifyImageSignatures(image, [attestors.mirror])).all(count, count > 0)
+      message: A mirrored image must be signed by mirror-images.yml in russetleaf-gitops on main.
+    - expression: >-
+        variables.allImages.map(image,
+        verifyAttestationSignatures(image, attestations.sbom, [attestors.mirror])).all(count, count > 0)
+      message: A mirrored image must carry an SPDX SBOM attestation signed by mirror-images.yml.

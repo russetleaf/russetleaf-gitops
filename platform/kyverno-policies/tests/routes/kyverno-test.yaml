@@ -1,0 +1,34 @@
+# kyverno test for the route uniqueness policies, with the cluster's existing routes given
+# as clusterResources for resource.List (CI's kyverno-test job; README.md).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: routes
+clusterResources:
+  - cluster-resources.yaml
+policies:
+  - ../../base/project/httproute-unique-host-path.yaml
+  - ../../base/project/unique-ingress-paths.yaml
+resources:
+  - resources.yaml
+results:
+  - isValidatingPolicy: true
+    policy: httproute-unique-host-path
+    kind: HTTPRoute
+    resources: [other-host]
+    result: pass
+  - isValidatingPolicy: true
+    policy: httproute-unique-host-path
+    kind: HTTPRoute
+    resources: [shadowing]
+    result: fail
+  - isValidatingPolicy: true
+    policy: unique-ingress-paths
+    kind: Ingress
+    resources: [other-path]
+    result: pass
+  - isValidatingPolicy: true
+    policy: unique-ingress-paths
+    kind: Ingress
+    resources: [reused-host-path]
+    result: fail

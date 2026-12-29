@@ -1,0 +1,74 @@
+# kyverno test for the project's workload policies (CI's kyverno-test job; README.md).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: workloads
+policies:
+  - ../../base/project/require-labels.yaml
+  - ../../base/project/require-probes.yaml
+  - ../../base/project/restrict-image-registries.yaml
+  - ../../base/project/pod-host-users.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - isValidatingPolicy: true
+    policy: require-labels
+    kind: Pod
+    resources: [good-pod, lookalike-registry-pod]
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-labels
+    kind: Pod
+    resources: [bad-pod]
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-labels
+    kind: Deployment
+    resources: [good-deployment]
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-labels
+    kind: Deployment
+    resources: [bad-deployment]
+    result: fail
+  - isValidatingPolicy: true
+    policy: require-probes
+    kind: Deployment
+    resources: [good-deployment]
+    result: pass
+  - isValidatingPolicy: true
+    policy: require-probes
+    kind: Deployment
+    resources: [bad-deployment]
+    result: fail
+  - isValidatingPolicy: true
+    policy: restrict-image-registries
+    kind: Pod
+    resources: [good-pod]
+    result: pass
+  - isValidatingPolicy: true
+    policy: restrict-image-registries
+    kind: Pod
+    resources: [bad-pod, lookalike-registry-pod]
+    result: fail
+  - isValidatingPolicy: true
+    policy: restrict-image-registries
+    kind: Deployment
+    resources: [good-deployment]
+    result: pass
+  - isValidatingPolicy: true
+    policy: restrict-image-registries
+    kind: Deployment
+    resources: [bad-deployment]
+    result: fail
+  - isValidatingPolicy: true
+    policy: pod-host-users
+    kind: Pod
+    resources: [good-pod]
+    result: pass
+  - isValidatingPolicy: true
+    policy: pod-host-users
+    kind: Pod
+    resources: [bad-pod]
+    result: fail

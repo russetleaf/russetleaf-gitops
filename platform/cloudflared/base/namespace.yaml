@@ -3,5 +3,6 @@ kind: Namespace
 metadata:
   name: cloudflared
   labels:
+    env: prod
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36

@@ -1,0 +1,79 @@
+# The project's own (naming standard: <subject>-<rule>): cert-manager's images are
+# admitted only with cert-manager's key-based signature (Phase 1 plan, step 6.1, "Signed
+# upstream images"; spec 6.1, upstream publishers). cert-manager's signature verification
+# page gives the key (https://cert-manager.io/public-keys/cert-manager-pubkey-2021-09-20.pem,
+# copied below) and the command `cosign verify --signature-digest-algorithm sha512
+# --insecure-ignore-tlog --key $KEY` for the controller, webhook, CA injector, ACME solver
+# and start-up check images; the signatures are not in the transparency log, so the log is
+# skipped here as there. quay.io/jetstack/cert-manager-controller:v1.21.3 verified this
+# way with cosign on 2026-12-28. trust-manager is not covered by the page and its image
+# does not verify with this key (2026-12-28), so it belongs on the mirror of decision 2A
+# (.github/mirror-images.txt) instead; it is not on that list yet.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: images-cert-manager
+  annotations:
+    policies.kyverno.io/title: cert-manager image signature
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      cert-manager's images carry the signature of cert-manager's release key.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: quay.io/jetstack/cert-manager-*
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: false
+    required: true
+  attestors:
+    - name: release
+      cosign:
+        key:
+          hashAlgorithm: sha512
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAsZZKaaIRjOpzbiWYIDKO
+            yry9XGBqAfve1iOGmt5VO1jpjNoEseT6zewozHfWTM7osxayy2WjN8G+QV39MlT3
+            Vxo91/31g+Zcq8KcvxG+iB8GRaD9pNgLmghorv+eYDiPYMO/+fhsLImyG5WEoPct
+            MeCBD7umZ/A2t96U9DQxVDqQbTHlsNludno1p1wsgRnfUM3QHexNljDvJg5FcDMo
+            dCpVLpRNvbw0lbJVfybJ4siJ5o/MmXzy0QCJpw+yMIqvqMc8qgKJ1yooJtuTVF4t
+            4/luP+EG/oVIiSWCFeRMqYdbJ3R+CJi+4LN7vFNYQM1Q/NwOB52RteaR7wnqmcBz
+            qSYK32MM8xdPCQ5tioWwnPTRbPZuzsZsRmJsKBO9JUrBYdDntZX1xY5g4QNSufxi
+            QgJgJSU7E4VGMvagEzB1JzvOr6A/qNFCO1Z6JsA3jw3cJLV1rSHfxqfSXBACTLDf
+            6bOPWRILRKydTJA6uLKNKmo1/nFm3jvd5tHKOjy4VAQLJ/Vx9wBsAAiLa+06veun
+            Oz3AJ9sNh3wLp21RL11u9TuOKRBipE/TYsBYp8jpIyWPXDSV+JcD/TZqoT8y0Z6S
+            0damfUmspuK9DTQFL2crpeaqJSG9RA+OuPZLxGD1IMURTsPJB7kXhPtmceeirBnw
+            sVcRHHDitVt8oO/x4Wus1c0CAwEAAQ==
+            -----END PUBLIC KEY-----
+        ctlog:
+          insecureIgnoreTlog: true
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([]) + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image, verifyImageSignatures(image, [attestors.release])).all(count, count > 0)
+      message: cert-manager's images must be signed with cert-manager's release key.

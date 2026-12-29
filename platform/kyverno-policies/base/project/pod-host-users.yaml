@@ -1,0 +1,36 @@
+# The project's own (naming standard: <subject>-<rule>): Pods in application namespaces
+# (russetleaf.dev/application: "true") run in a user namespace, hostUsers: false, so
+# root in a container maps to an unprivileged user on the node (Phase 1 plan, step 6.1).
+# It moves to enforce only if step 5.2's decision 4A proved user namespaces on the nodes
+# with WordPress's volumes (ID-mapped mounts); until then it stays in audit, and the pods
+# that cannot use them (MariaDB, Valkey and the rotation job in wordpress) are found in
+# the audit week's reports.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: pod-host-users
+  annotations:
+    policies.kyverno.io/title: Pods in user namespaces
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Pods in application namespaces set hostUsers to false.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        russetleaf.dev/application: "true"
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  validations:
+    - expression: object.spec.?hostUsers.orValue(true) == false
+      message: Pods in application namespaces must set spec.hostUsers to false.

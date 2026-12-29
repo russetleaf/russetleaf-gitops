@@ -1,0 +1,16 @@
+# The Pod Security restricted controls apply where Pod Security admission enforces
+# restricted (the namespaces' own label, spec 6.1: application namespaces, and the
+# platform namespaces that already meet it), so Kyverno and Pod Security admission refuse
+# the same pods there. Two restricted controls, require-run-as-nonroot and
+# restrict-seccomp-strict, are left out of this patch and apply everywhere, as the plan's
+# "Require Run As Non-Root" and "Restrict Seccomp (Strict)" ask; the workloads that need
+# root have exceptions (base/exceptions/).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restricted-namespaces
+spec:
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        pod-security.kubernetes.io/enforce: restricted

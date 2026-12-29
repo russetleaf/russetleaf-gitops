@@ -1,0 +1,14 @@
+# wordpress-pod with no token, since its ServiceAccount is not on the allow-list.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wordpress-pod
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+spec:
+  serviceAccountName: wordpress
+  automountServiceAccountToken: false
+  containers:
+    - name: app
+      image: ghcr.io/russetleaf/russetleaf-wordpress:v1.0.0

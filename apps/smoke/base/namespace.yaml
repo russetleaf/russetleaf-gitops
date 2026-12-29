@@ -3,6 +3,9 @@ kind: Namespace
 metadata:
   name: smoke-test
   labels:
+    env: prod
+    russetleaf.dev/application: "true"
     pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
     # Its route may attach to the public Gateway (step 4.3).
     russetleaf.dev/gateway: "true"

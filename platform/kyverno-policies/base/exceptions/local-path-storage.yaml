@@ -1,0 +1,63 @@
+# Exceptions for the local-path provisioner's helper pods (step 4.1), which create and
+# delete volume directories on the node (naming standard: <workload>-<policy group>). The
+# provisioner starts them in local-path-storage as bare Pods named helper-pod-<action>-<pvc>
+# from the template in platform/storage/base/config.yaml, which the project cannot
+# label, bound or make read-only beyond what the template allows.
+#
+# Host access: the host path /var/mnt/local-path-provisioner, the volumes' directory on
+# each node's encrypted user volume (step 2.2).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: local-path-helper-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+  allowedValues:
+    - /var/mnt/local-path-provisioner
+  matchConditions:
+    - name: helper-pod-in-local-path-storage
+      expression: >-
+        object.kind == 'Pod' && object.metadata.namespace == 'local-path-storage' &&
+        object.metadata.?name.orValue('').startsWith('helper-pod-')
+---
+# The rest of what the template cannot meet: it runs busybox as root, with no seccomp
+# profile, labels, resources or read-only root file system. The compensating control
+# holds every container to the busybox image pinned in config.yaml (by digest), with no
+# privilege and no added capabilities. busybox is unsigned and belongs on the mirror of
+# decision 2A, but is not yet on its list (.github/mirror-images.txt): copying a GPL
+# binary into a public package is redistribution, whose source-offer duty is checked
+# first, as decision 2A records. Once it is mirrored, this check names the copy.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: local-path-helper-pod-defaults
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: require-run-as-nonroot
+      kind: ValidatingPolicy
+    - name: restrict-seccomp-strict
+      kind: ValidatingPolicy
+    - name: require-labels
+      kind: ValidatingPolicy
+    - name: require-requests-limits
+      kind: ValidatingPolicy
+    - name: require-ro-rootfs
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: helper-pod-in-local-path-storage
+      expression: >-
+        object.kind == 'Pod' && object.metadata.namespace == 'local-path-storage' &&
+        object.metadata.?name.orValue('').startsWith('helper-pod-')
+  validations:
+    - expression: >-
+        object.spec.containers.all(container,
+          container.image.startsWith('docker.io/library/busybox:') && container.image.contains('@sha256:') &&
+          !container.?securityContext.?privileged.orValue(false) &&
+          container.?securityContext.?capabilities.?add.orValue([]).size() == 0)
+      message: >-
+        The local-path helper pods may run only the pinned busybox image, unprivileged and
+        with no added capabilities.

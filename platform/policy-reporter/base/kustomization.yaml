@@ -1,0 +1,5 @@
+# Policy Reporter's own objects on rl-onprem (step 6.1): the ExternalSecret of its Slack webhook.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret.yaml

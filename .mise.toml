@@ -23,3 +23,8 @@ kubeconform = "0.8.0"
 "aqua:aquasecurity/trivy" = "0.77.0"
 "aqua:sigstore/cosign" = "3.1.7"
 "aqua:anchore/syft" = "1.58.0"
+# Kyverno's policies (step 6.1): the Kyverno CLI for the policy tests, at the engine's
+# version (renovate.json's kyverno group), and Kubescape for the RBAC check; cosign
+# (above) also verifies the images Kyverno never checks (tools/verify_upstream_images.py)
+"aqua:kyverno/kyverno" = "1.20.0"
+"aqua:kubescape/kubescape" = "4.0.23"

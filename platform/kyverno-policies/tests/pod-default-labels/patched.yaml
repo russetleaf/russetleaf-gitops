@@ -1,0 +1,13 @@
+# wordpress-pod with env copied from its namespace.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: wordpress-pod
+  namespace: wordpress
+  labels:
+    app.kubernetes.io/name: wordpress
+    env: prod
+spec:
+  containers:
+    - name: app
+      image: ghcr.io/russetleaf/russetleaf-wordpress:v1.0.0

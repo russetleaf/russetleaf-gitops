@@ -1,0 +1,54 @@
+# kyverno test for role-no-impersonate and the RBAC exceptions (CI's kyverno-test job;
+# README.md).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: rbac
+policies:
+  - ../../base/project/role-no-impersonate.yaml
+  - ../../library/other-vpol/restrict-wildcard-resources/restrict-wildcard-resources.yaml
+resources:
+  - resources.yaml
+exceptions:
+  - ../../base/exceptions/rbac.yaml
+results:
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: Role
+    resources: [reader]
+    result: pass
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: Role
+    resources: [impersonator]
+    result: fail
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: [group-impersonator]
+    result: fail
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: ["system:aggregate-to-edit"]
+    result: skip
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: ["system:impersonate-anyone"]
+    result: fail
+  - isValidatingPolicy: true
+    policy: role-no-impersonate
+    kind: ClusterRole
+    resources: ["system:aggregate-to-admin"]
+    result: fail
+  - isValidatingPolicy: true
+    policy: restrict-wildcard-resources
+    kind: ClusterRole
+    resources: [mariadb-operator-view]
+    result: skip
+  - isValidatingPolicy: true
+    policy: restrict-wildcard-resources
+    kind: ClusterRole
+    resources: [mariadb-operator-edit]
+    result: fail

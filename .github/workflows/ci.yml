@@ -27,7 +27,8 @@ jobs:
   manifests:
     # What Argo CD would apply on rl-onprem (step 3.1): every Application rendered by
     # tools/render_manifests.py, schema-checked by kubeconform (Kubernetes 1.36's schemas,
-    # and the CRDs catalog at a fixed commit for Argo CD's and Cilium's kinds), and
+    # Kyverno's from its chart, and the CRDs catalog at a fixed commit for Argo CD's,
+    # Cilium's and the other charts' kinds), and
     # scanned by Checkov. The charts' existing findings are in .checkov-manifests.baseline,
     # so a change that adds a finding fails; a chart upgrade that changes them updates
     # the baseline in the same pull request, after reading the new findings.
@@ -46,16 +47,93 @@ jobs:
         # promtool check rules and promtool test rules on every PrometheusRule and its
         # unit tests (step 4.4); a broken rule or a failed test fails the build.
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/test_alert_rules.py
-      - name: Test the render tool
+      - name: Test the tools
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Take Kyverno's schemas from its chart
+        # The CRDs catalog below has Kyverno 1.19's schemas, which refuse fields v1.20 added
+        # (a PolicyException's validations), so the policies.kyverno.io kinds are checked
+        # against the CRDs the kyverno chart renders (tools/crd_schemas.py, step 6.1).
+        run: >-
+          uv run --no-project --with 'pyyaml==6.0.5' python3 tools/crd_schemas.py
+          --rendered rendered --out crd-schemas --group policies.kyverno.io
       - name: Validate the schemas
         run: >-
           kubeconform -strict -summary -skip CustomResourceDefinition
           -kubernetes-version 1.36.8
           -schema-location default
+          -schema-location 'crd-schemas/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           rendered
       - name: Scan the manifests
         run: checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
+  kyverno-test:
+    # The Kyverno policies' tests (step 6.1): kyverno test on every kyverno-test.yaml under
+    # platform/kyverno-policies, the library's suites copied with its policies and the
+    # project's own in tests/, with the kyverno CLI at the engine's version (.mise.toml).
+    # The image policies' tests reach ghcr.io, quay.io and Sigstore's public services, so
+    # this runs on GitHub-hosted runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: aqua:kyverno/kyverno
+      - name: Test the policies
+        run: kyverno test platform/kyverno-policies --remove-color
+  rbac-check:
+    # Kubescape's RBAC controls C-0035 (administrative roles) and C-0065 (no
+    # impersonation) on the rendered manifests (step 6.1, ADR 1034): a finding not in
+    # docs/security/rbac-accepted.yaml, with its reason, fails the pull request.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv helm kustomize aqua:kubescape/kubescape
+      - name: Render the manifests
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Run Kubescape's RBAC controls
+        run: kubescape scan control C-0035,C-0065 rendered --format json --output kubescape.json
+      - name: Compare with the accepted findings
+        run: >-
+          uv run --no-project --with 'pyyaml==6.0.5' python3 tools/rbac_check.py
+          --results kubescape.json --accepted docs/security/rbac-accepted.yaml
+  verify-upstream-images:
+    # The images Kyverno never checks at admission (kube-system, kyverno and argocd:
+    # Cilium, Kyverno and Policy Reporter, Argo CD), verified with cosign against each
+    # publisher's identity on every pull request (step 6.1;
+    # tools/verify_upstream_images.py), and every rendered image checked against the two
+    # allowed-registry lists, restrict-image-registries and backstop-allowed-registries
+    # (tools/check_image_registries.py).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv helm kustomize aqua:sigstore/cosign
+      - name: Render the manifests
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Verify the publishers' signatures
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/verify_upstream_images.py --rendered rendered
+      - name: Check the images against the allowed-registry lists
+        # Runs even when the signature step fails, so a cosign or network failure there
+        # does not hide this check's result.
+        if: ${{ !cancelled() }}
+        run: python3 tools/check_image_registries.py --rendered rendered

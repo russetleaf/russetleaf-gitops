@@ -1,0 +1,35 @@
+# The backstop (spec 6.1, decision 4A; see backstop-allowed-registries.yaml): no
+# RoleBinding or ClusterRoleBinding grants cluster-admin, except Kubernetes' own
+# cluster-admin binding (to the group system:masters), which the API server creates and
+# reconciles. platform-admin has its own ClusterRole with cluster-admin's rules (step
+# 4.7), so nothing in Git binds cluster-admin itself. Starts in Audit and moves to Deny
+# with the other backstop policies, last (spec 6.1, "Rollout to enforce").
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: backstop-cluster-admin-bindings
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["rolebindings", "clusterrolebindings"]
+  validations:
+    - expression: >-
+        object.roleRef.name != 'cluster-admin' ||
+        (object.kind == 'ClusterRoleBinding' && object.metadata.name == 'cluster-admin')
+      messageExpression: >-
+        'backstop-cluster-admin-bindings: ' + object.kind + ' ' + object.metadata.name +
+        ' may not bind cluster-admin.'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: backstop-cluster-admin-bindings
+spec:
+  policyName: backstop-cluster-admin-bindings
+  validationActions:
+    - Audit

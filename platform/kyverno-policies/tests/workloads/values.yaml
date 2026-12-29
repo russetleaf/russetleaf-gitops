@@ -1,0 +1,13 @@
+# The namespace labels the policies' namespace selectors read (pod-host-users matches
+# application namespaces only).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Values
+metadata:
+  name: values
+namespaceSelector:
+  - name: wordpress
+    labels:
+      kubernetes.io/metadata.name: wordpress
+      env: prod
+      pod-security.kubernetes.io/enforce: restricted
+      russetleaf.dev/application: "true"

@@ -1,0 +1,76 @@
+# Kyverno (Phase 1 step 6.1; russetleaf-docs spec 6.1, ADR 1035): the admission engine,
+# from Kyverno's OCI chart in ghcr.io/kyverno/charts, pinned by version (3.10.0, Kyverno
+# v1.20.0) as every chart in this repository is (Cilium, cert-manager and the rest); the
+# chart's manifest digest on 2026-12-28 was
+# sha256:290ff54d4b7d015ce2ffe5be84b60e2db5a59d8c5dcea772a8f6e32475c2eba2. Its images are
+# pinned by digest in its values in platform/kyverno/. The policies are the kyverno-policies
+# Application, a wave later, so the engine's webhooks and CRDs exist before any policy.
+#
+# Wave -4, with Argo CD and before every component it governs: the policies fail closed,
+# so on a fresh bootstrap Kyverno must answer before anything else creates pods outside
+# the excluded namespaces (kube-system, kyverno, argocd).
+#
+# Argo CD's settings from Kyverno's platform notes: server-side apply, never
+# Replace=true, and the aggregated ClusterRoles' rules ignored, since the API server
+# fills them in from the roles they aggregate.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: ghcr.io/kyverno/charts
+      chart: kyverno
+      targetRevision: 3.10.0
+      helm:
+        releaseName: kyverno
+        valueFiles:
+          - $values/platform/kyverno/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  ignoreDifferences:
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: kyverno:admission-controller
+      jsonPointers:
+        - /rules
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: kyverno:background-controller
+      jsonPointers:
+        - /rules
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: kyverno:cleanup-controller
+      jsonPointers:
+        - /rules
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+      name: kyverno:reports-controller
+      jsonPointers:
+        - /rules
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        env: prod
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        # Policy Reporter's Slack webhook comes from the store external-secrets-aws.
+        russetleaf.dev/external-secrets: "true"
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true

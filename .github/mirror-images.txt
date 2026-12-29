@@ -1,0 +1,41 @@
+# The images .github/workflows/mirror-images.yml copies into GHCR, signs and attests
+# (Phase 1 step 6.1, decision 2A: the publishers that sign are verified in place, and only
+# the images whose publishers do not sign are mirrored; spec 5.11, decision 2B, for
+# Playwright). One image per line: the source, by tag and digest, then the copy's
+# repository, which takes the source's tag. The copy keeps the source's digest (a
+# registry-to-registry copy, never a pull and rebuild), so a reference moved from the
+# source to the copy runs the same bytes.
+#
+# PAUSED: every entry is commented out with the prefix "# pending: " until the operator
+# answers the source-offer and licence question decision 2A left open (whether the
+# project redistributes GPL binaries, and Redis's AGPL ones, in public GHCR packages; spec
+# 6.1, pending decisions). With no active entry, the workflow checks the list and publishes
+# nothing. Once the operator answers, remove the prefix from the entries to publish; the
+# prefix is read only by tools/tests/test_mirror_images.py, which keeps each entry paired
+# with images-mirrored.yaml and the workflow's MIRRORED allow-list while it is paused.
+#
+# Renovate keeps the sources current, the paused entries too (renovate.json,
+# "mirror-images" rules); the workflow runs on every change to this file on main, and the
+# copies are published only from main.
+#
+# Cilium's chart (bootstrap/onprem/cilium.yaml, 1.20.5), which pins these by digest in its
+# values; the images run in kube-system, where Kyverno never looks, and are verified in CI
+# by tools/verify_upstream_images.py once the chart's values point at the copies.
+# pending: quay.io/cilium/certgen:v0.4.14@sha256:2f89929b7474b739d5225d69f44bd70d9e28067ff6dc7fdbe0f6407828fb8395 ghcr.io/russetleaf/certgen
+# pending: quay.io/cilium/hubble-ui:v0.13.6@sha256:049a80a03585c043d0c3121bdc518c72b0fd42bae07e4bcce0fdb8f1e88041d0 ghcr.io/russetleaf/hubble-ui
+# pending: quay.io/cilium/hubble-ui-backend:v0.13.6@sha256:83b3fc763f3d49948c306bf49b08277383e195904b9ca5c0c0022b2112628787 ghcr.io/russetleaf/hubble-ui-backend
+#
+# Argo CD's chart (bootstrap/onprem/argocd.yaml, 10.20.12), which names the tag only; the
+# digest is the image index's, read from the registry on 2026-12-28. Runs in argocd, where
+# Kyverno never looks, so it too is verified in CI once the chart's values point at it.
+# pending: ecr-public.aws.com/docker/library/redis:8.6.4-alpine@sha256:2cc044fc5a07c9b701f8f1255a309ae9ad7856e694ac03513bf3648c01e40763 ghcr.io/russetleaf/redis
+#
+# Playwright's browser image for russetleaf-wordpress's front-end checks: job image in its
+# pull-request.yml and the staging gate's Job staging-front-end (spec 5.11, Approach 8).
+# The image index's digest, read from the registry on 2026-12-28. A Playwright update is
+# two pull requests in order: this entry's, then russetleaf-wordpress's Playwright group
+# once the new tag is in GHCR.
+# pending: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 ghcr.io/russetleaf/playwright
+#
+# ZAP's image for the staging gate's Job staging-zap (zaproxy/zap-stable, Docker Hub) is
+# not listed: whether it is mirrored here waits on step 5.6's decision 13.

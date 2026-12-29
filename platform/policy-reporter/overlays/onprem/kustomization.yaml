@@ -1,0 +1,6 @@
+# Policy Reporter on rl-onprem (step 6.1): the base, unchanged; the chart's values are
+# values.yaml beside this file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base

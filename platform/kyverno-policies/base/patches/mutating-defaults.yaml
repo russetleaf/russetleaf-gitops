@@ -1,0 +1,21 @@
+# Every MutatingPolicy: fail closed, with a 5-second webhook timeout, and never the
+# namespaces Kyverno never sees (kube-system, kyverno, argocd), as in
+# validating-defaults.yaml. A mutation has no audit mode: it applies from its first sync
+# (README). The one GeneratingPolicy sets the same exclusion in its own file.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: mutating-defaults
+spec:
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 5
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd

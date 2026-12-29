@@ -1,0 +1,23 @@
+# kyverno test for pod-service-account-token (CI's kyverno-test job; README.md): a Pod
+# whose ServiceAccount is not on the allow-list loses its token; one on the list keeps it.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: pod-service-account-token
+policies:
+  - ../../base/project/pod-service-account-token.yaml
+resources:
+  - resources.yaml
+results:
+  - isMutatingPolicy: true
+    policy: pod-service-account-token
+    kind: Pod
+    resources: [wordpress-pod]
+    patchedResources: patched-wordpress-pod.yaml
+    result: pass
+  - isMutatingPolicy: true
+    policy: pod-service-account-token
+    kind: Pod
+    resources: [rotation-pod]
+    patchedResources: patched-rotation-pod.yaml
+    result: pass

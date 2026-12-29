@@ -1,0 +1,30 @@
+# The policies taken from Kyverno's policy library (github.com/kyverno/policies, branch
+# release-1.20, the one matching Kyverno v1.20, at commit
+# 3a7e5e95cb2e19c91e928dbc232a5c182903fe53 of 2026-11-08), copied unchanged with their
+# kyverno test suites (.kyverno-test*/) and the library's LICENSE (Apache License 2.0);
+# the library's Chainsaw tests and Artifact Hub files are left out, but for the four
+# fixtures restrict-binding-clusteradmin's kyverno test reads. This file is the
+# project's: it lists the copies, and platform/kyverno-policies/base/ patches them
+# (audit mode, fail closed, timeouts and the namespaces each applies to), so the copies
+# stay identical to the library and an update is a copy and a diff
+# (platform/kyverno-policies/README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  # Pod Security, one policy per control (spec 6.1): baseline everywhere, restricted in
+  # the namespaces labeled for it.
+  - pod-security-vpol/baseline
+  - pod-security-vpol/restricted
+  - best-practices-vpol/disallow-latest-tag/disallow-latest-tag.yaml
+  - best-practices-vpol/require-pod-requests-limits/require-pod-requests-limits.yaml
+  - best-practices-vpol/require-ro-rootfs/require-ro-rootfs.yaml
+  - best-practices-vpol/restrict-node-port/restrict-node-port.yaml
+  - other-vpol/deny-secret-service-account-token-type/deny-secret-service-account-token-type.yaml
+  - other-vpol/disallow-secrets-from-env-vars/disallow-secrets-from-env-vars.yaml
+  - other-vpol/restrict-binding-clusteradmin/restrict-binding-clusteradmin.yaml
+  - other-vpol/restrict-clusterrole-nodesproxy/restrict-clusterrole-nodesproxy.yaml
+  - other-vpol/restrict-escalation-verbs-roles/restrict-escalation-verbs-roles.yaml
+  - other-vpol/restrict-loadbalancer/restrict-loadbalancer.yaml
+  - other-vpol/restrict-sa-automount-sa-token/restrict-sa-automount-sa-token.yaml
+  - other-vpol/restrict-wildcard-resources/restrict-wildcard-resources.yaml
+  - other-vpol/restrict-wildcard-verbs/restrict-wildcard-verbs.yaml

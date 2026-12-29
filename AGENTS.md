@@ -39,6 +39,8 @@ Every Markdown file follows the **[documentation style guide](https://docs.russe
 
 Everything in the repo is licensed under the GNU General Public License v3.0 (`LICENSE`). Every script, library, test and tool carries the line `# This program is licensed under the terms of the GNU General Public License v3.0.` in its header. The exception is the RussetLeaf **name and logo** ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)): reserved, kept only in `brand/` folders, and never copied or inlined anywhere else.
 
+Third-party files keep their own licence ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)). The files under `platform/kyverno-policies/library/` (copied unchanged from Kyverno's policy library) and the four policies adapted from it in `platform/kyverno-policies/base/project/` (`require-labels`, `require-probes`, `restrict-image-registries`, `unique-ingress-paths`) are under the Apache License 2.0: the library's `LICENSE` file stays with them, and each adapted file keeps its notice of origin and of what was changed, as the licence's section 4 asks. A new file adapted from the library is added to this line (decision log, 2026-12-28).
+
 ## Checks before finishing
 
 Run these, and fix anything they report:

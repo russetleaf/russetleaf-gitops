@@ -1,0 +1,48 @@
+# Test namespaces for namespace-required-labels and namespace-quota.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wordpress
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/application: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: logging-host
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: v1.36
+---
+# privileged outside the allowed list
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: privileged-elsewhere
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: v1.36
+---
+# an application namespace at baseline
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: application-at-baseline
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/application: "true"
+---
+# no enforce-version and no env
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: unpinned
+  labels:
+    pod-security.kubernetes.io/enforce: restricted

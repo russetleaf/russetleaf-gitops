@@ -1,0 +1,84 @@
+# The backstop (spec 6.1, decision 4A): hand-written ValidatingAdmissionPolicies that the
+# API server evaluates itself, with no webhook, so their rules hold when Kyverno is down,
+# being upgraded or removed; they are not owned by Kyverno, so deleting Kyverno or a
+# Kyverno policy leaves them in place (naming standard: backstop-<rule>).
+#
+# Allowed registries: every Pod's containers, init containers and ephemeral containers
+# come from the project's registry or a listed upstream repository. The binding has no
+# namespace exclusion, so the list also holds the images of the namespaces Kyverno never
+# sees: registry.k8s.io (the control plane's mirror pods and CoreDNS), quay.io/cilium/,
+# ghcr.io/kyverno/ (Kyverno and Policy Reporter), and Argo CD's quay.io/argoproj/,
+# ghcr.io/dexidp/ and ecr-public.aws.com/docker/library/redis (read from its rendered
+# chart). The rest is restrict-image-registries' list (base/project/), kept in step with
+# it by hand and checked by CI's verify-upstream-images job (tools/check_image_registries.py:
+# every rendered image inside this list, and that list inside this one). One missing
+# registry would refuse control-plane pods with no Kyverno to bypass, so the binding starts in Audit (decision 4A) and moves to Deny last, once the
+# audit annotations show no unexplained image.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: backstop-allowed-registries
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  variables:
+    - name: allowed
+      expression: >-
+        [
+          'ghcr.io/russetleaf/',
+          'docker.io/amazon/aws-cli',
+          'docker.io/cloudflare/cloudflared',
+          'docker.io/grafana/',
+          'docker.io/library/busybox',
+          'docker.io/library/mariadb',
+          'docker.io/nginxinc/nginx-unprivileged',
+          'docker.io/rancher/local-path-provisioner',
+          'docker.io/valkey/valkey',
+          'ecr-public.aws.com/docker/library/redis',
+          'ghcr.io/dexidp/',
+          'ghcr.io/external-secrets/',
+          'ghcr.io/jkroepke/kube-webhook-certgen',
+          'ghcr.io/kyverno/',
+          'ghcr.io/mariadb-operator/',
+          'ghcr.io/oliver006/redis_exporter',
+          'quay.io/argoproj/',
+          'quay.io/cilium/',
+          'quay.io/jetstack/',
+          'quay.io/kiwigrid/k8s-sidecar',
+          'quay.io/prometheus/',
+          'quay.io/prometheus-operator/',
+          'registry.k8s.io/'
+        ]
+    - name: images
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([]) +
+        object.spec.?ephemeralContainers.orValue([])).map(container, container.image)
+    - name: refused
+      expression: >-
+        variables.images.filter(image, !variables.allowed.exists(prefix,
+          prefix.endsWith('/') ? image.startsWith(prefix) :
+          image.startsWith(prefix + ':') || image.startsWith(prefix + '@')))
+  validations:
+    - expression: size(variables.refused) == 0
+      messageExpression: >-
+        'backstop-allowed-registries: images must come from an allowed registry; refused: ' +
+        variables.refused.join(', ')
+      reason: Forbidden
+  auditAnnotations:
+    - key: refused-images
+      valueExpression: >-
+        size(variables.refused) == 0 ? null : variables.refused.join(', ')
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: backstop-allowed-registries
+spec:
+  policyName: backstop-allowed-registries
+  validationActions:
+    - Audit

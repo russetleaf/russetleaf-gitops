@@ -1,0 +1,20 @@
+# kyverno test for pod-default-labels (CI's kyverno-test job; README.md). The namespace is a
+# cluster resource, for the policy's namespaceObject: the CLI fills namespaceObject from
+# clusterResources (checked with kyverno 1.20.0; the patched Pod lacks env without it).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: pod-default-labels
+clusterResources:
+  - cluster-resources.yaml
+policies:
+  - ../../base/project/pod-default-labels.yaml
+resources:
+  - resources.yaml
+results:
+  - isMutatingPolicy: true
+    policy: pod-default-labels
+    kind: Pod
+    resources: [wordpress-pod]
+    patchedResources: patched.yaml
+    result: pass

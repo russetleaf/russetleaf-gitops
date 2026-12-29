@@ -1,0 +1,54 @@
+# kyverno test for the image policies, against real published images (CI's kyverno-test
+# job; README.md). These tests reach ghcr.io, quay.io and Sigstore's public services. The
+# rotation image is the project's only published image today; it holds its signature, SBOM
+# and provenance as Sigstore bundles in OCI referrers (cosign v3 and GitHub's attestation
+# action), so its result shows whether Kyverno v1.20 reads that format (spec 6.1). The
+# WordPress policy's failing case runs its attestors against the rotation image
+# (test-wordpress-policy-on-rotation.yaml); its passing case waits for step 5.1's first
+# published image. The mirror policy's failing case does the same
+# (test-mirrored-policy-on-rotation.yaml); its passing case waits for the first run of
+# mirror-images.yml on main.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: images
+policies:
+  - ../../base/project/images-rl-secret-rotation.yaml
+  - ../../base/project/images-external-secrets.yaml
+  - ../../base/project/images-cert-manager.yaml
+  - test-wrong-identity.yaml
+  - test-wordpress-policy-on-rotation.yaml
+  - test-mirrored-policy-on-rotation.yaml
+resources:
+  - resources.yaml
+results:
+  - isImageValidatingPolicy: true
+    policy: images-rl-secret-rotation
+    kind: Pod
+    resources: [rotation]
+    result: pass
+  - isImageValidatingPolicy: true
+    policy: test-wrong-identity
+    kind: Pod
+    resources: [rotation]
+    result: fail
+  - isImageValidatingPolicy: true
+    policy: images-external-secrets
+    kind: Pod
+    resources: [external-secrets]
+    result: pass
+  - isImageValidatingPolicy: true
+    policy: images-cert-manager
+    kind: Pod
+    resources: [cert-manager]
+    result: pass
+  - isImageValidatingPolicy: true
+    policy: test-wordpress-policy-on-rotation
+    kind: Pod
+    resources: [rotation]
+    result: fail
+  - isImageValidatingPolicy: true
+    policy: test-mirrored-policy-on-rotation
+    kind: Pod
+    resources: [rotation]
+    result: fail

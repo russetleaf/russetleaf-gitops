@@ -1,0 +1,70 @@
+# The project's own (naming standard: <subject>-<rule>): every namespace carries its Pod
+# Security admission level and version, and the env label pod-default-labels copies to
+# its pods (Phase 1 plan, step 6.1, "a Kyverno rule requiring the labels"):
+# - pod-security.kubernetes.io/enforce: restricted or baseline; privileged only for the
+#   named namespaces that need the host (kube-system is never seen by Kyverno): Alloy's
+#   logging-host (step 4.6), node-exporter's monitoring-host (step 4.4), the storage
+#   provisioner's local-path-storage (step 4.1), Falco's falco (step 7.1) and kube-bench's
+#   kube-bench (step 7.2); application namespaces (russetleaf.dev/application: "true")
+#   are restricted;
+# - pod-security.kubernetes.io/enforce-version: the cluster's Kubernetes minor (v1.36),
+#   bumped here and in the namespaces together during an upgrade;
+# - env: prod or staging (naming standard's environment codes, ci and test for throwaway
+#   clusters).
+# Namespaces created outside Git without these labels (default, kube-node-lease,
+# kube-public, and Cilium's cilium-secrets) have the exception kubernetes-namespaces
+# (base/exceptions/).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: namespace-required-labels
+  annotations:
+    policies.kyverno.io/title: Namespace required labels
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Namespace
+    policies.kyverno.io/description: >-
+      Namespaces carry their Pod Security admission level and version and the env label.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["namespaces"]
+  variables:
+    - name: labels
+      expression: object.metadata.?labels.orValue({})
+    - name: level
+      expression: variables.labels[?'pod-security.kubernetes.io/enforce'].orValue('')
+    - name: privilegedAllowed
+      expression: >-
+        ['falco', 'kube-bench', 'local-path-storage', 'logging-host', 'monitoring-host']
+    - name: kubernetesMinor
+      expression: "'v1.36'"
+  validations:
+    - expression: >-
+        variables.level in ['restricted', 'baseline'] ||
+        (variables.level == 'privileged' && object.metadata.name in variables.privilegedAllowed)
+      messageExpression: >-
+        'Namespace ' + object.metadata.name +
+        ' must set pod-security.kubernetes.io/enforce to restricted or baseline' +
+        ' (privileged only in ' + variables.privilegedAllowed.join(', ') + ').'
+    - expression: >-
+        variables.labels[?'russetleaf.dev/application'].orValue('') != 'true' ||
+        variables.level == 'restricted'
+      message: Application namespaces enforce the restricted Pod Security level.
+    - expression: >-
+        variables.labels[?'pod-security.kubernetes.io/enforce-version'].orValue('') ==
+        variables.kubernetesMinor
+      messageExpression: >-
+        'Namespace ' + object.metadata.name +
+        ' must pin pod-security.kubernetes.io/enforce-version to ' + variables.kubernetesMinor + '.'
+    - expression: >-
+        variables.labels.?env.orValue('') in ['prod', 'staging', 'ci', 'test']
+      message: Namespaces carry the env label (prod, staging, ci or test).

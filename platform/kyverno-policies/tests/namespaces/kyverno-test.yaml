@@ -1,0 +1,27 @@
+# kyverno test for the namespace policies (CI's kyverno-test job; README.md).
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: namespaces
+policies:
+  - ../../base/project/namespace-required-labels.yaml
+  - ../../base/project/namespace-quota.yaml
+resources:
+  - resources.yaml
+results:
+  - isValidatingPolicy: true
+    policy: namespace-required-labels
+    kind: Namespace
+    resources: [wordpress, logging-host]
+    result: pass
+  - isValidatingPolicy: true
+    policy: namespace-required-labels
+    kind: Namespace
+    resources: [privileged-elsewhere, application-at-baseline, unpinned]
+    result: fail
+  - isGeneratingPolicy: true
+    policy: namespace-quota
+    kind: Namespace
+    resources: [wordpress]
+    generatedResource: generated-resources.yaml
+    result: pass

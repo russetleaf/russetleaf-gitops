@@ -1,0 +1,125 @@
+# Exceptions for the logging-host namespace (step 4.6; improvement I1-35), which runs at
+# the privileged Pod Security level because Alloy and the audit archive read the nodes'
+# files. Each names its workload by namespace and labels, the Pod Security controls it is
+# exempt from, and, through allowedValues, exactly what it may use (naming standard:
+# <workload>-<policy group>). Every exception lives in kyverno, the only namespace the
+# chart allows them in, created from Git through reviewed pull requests (by hand, only
+# platform-admin can create one).
+#
+# Alloy (the DaemonSet of the logging-host Application, release logging-host): its host
+# paths /var/log (the chart's varlog mount, read-only) and /var/lib/alloy (its write-ahead
+# storage), the host port 5170 (Talos's logs, spec 4.6 decision 7), and the
+# DAC_READ_SEARCH capability, to read log files owned by other users. Step 6.3 adds
+# /var/run/cilium/hubble for Hubble's flow logs.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: alloy-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+    - name: disallow-host-ports
+      kind: ValidatingPolicy
+    - name: disallow-capabilities
+      kind: ValidatingPolicy
+  allowedValues:
+    - /var/log
+    - /var/lib/alloy
+    - "5170"
+    - DAC_READ_SEARCH
+  matchConditions:
+    - name: alloy-in-logging-host
+      expression: >-
+        object.metadata.namespace == 'logging-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') == 'alloy'
+---
+# Alloy runs as root (runAsUser 0), since it reads log files across the node; the
+# compensating controls hold it to no privilege escalation and dropped capabilities,
+# with DAC_READ_SEARCH the only one added back.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: alloy-run-as-root
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: require-run-as-nonroot
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: alloy-in-logging-host
+      expression: >-
+        object.metadata.namespace == 'logging-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') == 'alloy'
+  validations:
+    - expression: >-
+        (object.kind == 'Pod' ? object.spec : object.spec.template.spec).containers.all(container,
+          container.?securityContext.?allowPrivilegeEscalation.orValue(true) == false &&
+          container.?securityContext.?capabilities.?drop.orValue([]).exists(capability, capability == 'ALL') &&
+          container.?securityContext.?capabilities.?add.orValue([]).all(capability, capability == 'DAC_READ_SEARCH'))
+      message: >-
+        Alloy may run as root only without privilege escalation, with every capability
+        dropped but DAC_READ_SEARCH.
+---
+# The audit archive's three CronJobs (logging-k8s-audit-archive-cp01 to -cp03, spec 4.6),
+# their Jobs and Pods: the host paths /var/log/audit/kube (the API server's audit log,
+# read-only) and /var/lib/k8s-audit-archive (the archive's state), and DAC_READ_SEARCH,
+# to read the root-owned audit log.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: logging-k8s-audit-archive-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+    - name: disallow-capabilities
+      kind: ValidatingPolicy
+  allowedValues:
+    - /var/log/audit/kube
+    - /var/lib/k8s-audit-archive
+    - DAC_READ_SEARCH
+  matchConditions:
+    - name: audit-archive-in-logging-host
+      expression: >-
+        object.metadata.namespace == 'logging-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'logging-k8s-audit-archive'
+---
+# The audit archive runs as root (runAsUser 0) to read the root-owned audit log, with the
+# same compensating controls as Alloy.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: logging-k8s-audit-archive-run-as-root
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: require-run-as-nonroot
+      kind: ValidatingPolicy
+  matchConditions:
+    - name: audit-archive-in-logging-host
+      expression: >-
+        object.metadata.namespace == 'logging-host' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'logging-k8s-audit-archive'
+  validations:
+    - expression: >-
+        (object.kind == 'Pod' ? object.spec :
+         object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+         object.spec.template.spec).containers.all(container,
+          container.?securityContext.?allowPrivilegeEscalation.orValue(true) == false &&
+          container.?securityContext.?readOnlyRootFilesystem.orValue(false) == true &&
+          container.?securityContext.?capabilities.?drop.orValue([]).exists(capability, capability == 'ALL') &&
+          container.?securityContext.?capabilities.?add.orValue([]).all(capability, capability == 'DAC_READ_SEARCH'))
+      message: >-
+        The audit archive may run as root only read-only, without privilege escalation, and
+        with every capability dropped but DAC_READ_SEARCH.

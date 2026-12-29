@@ -3,6 +3,7 @@ kind: Namespace
 metadata:
   name: ingress
   labels:
+    env: prod
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     # Routes from this namespace may attach to the public Gateway.

@@ -1,0 +1,57 @@
+# The kyverno-policies Application's objects (Phase 1 step 6.1; russetleaf-docs spec 6.1):
+# the library's policies (../library), the project's own (project/), the exceptions
+# (exceptions/, all in the kyverno namespace) and the ValidatingAdmissionPolicy backstop
+# (backstop/). README.md describes the layout, the tests and the move to enforce.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../library
+  # Supply chain (ImageValidatingPolicy): the project's images, the upstream
+  # publishers that sign theirs, and the copies mirror-images.yml signs (decision 2A).
+  - project/images-cert-manager.yaml
+  - project/images-external-secrets.yaml
+  - project/images-mirrored.yaml
+  - project/images-rl-secret-rotation.yaml
+  - project/images-russetleaf-wordpress.yaml
+  # Workloads, services, namespaces, secrets and RBAC.
+  - project/externalsecret-key-prefix.yaml
+  - project/httproute-unique-host-path.yaml
+  - project/namespace-quota.yaml
+  - project/namespace-required-labels.yaml
+  - project/pod-default-labels.yaml
+  - project/pod-host-users.yaml
+  - project/pod-service-account-token.yaml
+  - project/require-labels.yaml
+  - project/require-probes.yaml
+  - project/restrict-image-registries.yaml
+  - project/role-no-impersonate.yaml
+  - project/unique-ingress-paths.yaml
+  # The exceptions, one or two per workload.
+  - exceptions/ingress.yaml
+  - exceptions/local-path-storage.yaml
+  - exceptions/logging-host.yaml
+  - exceptions/monitoring-host.yaml
+  - exceptions/namespaces.yaml
+  - exceptions/rbac.yaml
+  # The backstop (decision 4A).
+  - backstop/backstop-allowed-registries.yaml
+  - backstop/backstop-cluster-admin-bindings.yaml
+  - backstop/backstop-token-secrets.yaml
+patches:
+  # Audit mode, fail closed, 5-second timeouts and the excluded namespaces, for every
+  # ValidatingPolicy. A policy moves to enforce in its own pull request, with a patch
+  # after these that sets its validationActions to [Deny] (README.md).
+  - path: patches/validating-defaults.yaml
+    target:
+      group: policies.kyverno.io
+      kind: ValidatingPolicy
+  - path: patches/mutating-defaults.yaml
+    target:
+      group: policies.kyverno.io
+      kind: MutatingPolicy
+  # The restricted controls that apply only where Pod Security enforces restricted.
+  - path: patches/restricted-namespaces.yaml
+    target:
+      group: policies.kyverno.io
+      kind: ValidatingPolicy
+      name: ^(disallow-capabilities-strict|disallow-privilege-escalation|disallow-proc-mount-strict|require-run-as-non-root-user|restrict-volume-types)$

@@ -1,0 +1,37 @@
+# The project's own (naming standard: <subject>-<rule>): no Role or ClusterRole grants
+# impersonate, on any resource (ADR 1034; Phase 1 plan, step 6.1, "a Role granting
+# impersonate" refused). The library's restrict-escalation-verbs-roles only looks at
+# rules on roles and clusterroles, while impersonation is granted on users, groups,
+# serviceaccounts and userextras. Step 4.7 reaches platform-admin by group membership,
+# not impersonation (its decision 3B), so nothing in the cluster needs it; Kubernetes' own
+# aggregated admin and edit roles grant impersonate on serviceaccounts and are allowed by
+# the exception kubernetes-rbac (base/exceptions/).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: role-no-impersonate
+  annotations:
+    policies.kyverno.io/title: No impersonate grants
+    policies.kyverno.io/category: Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Role, ClusterRole
+    policies.kyverno.io/description: >-
+      Roles and ClusterRoles do not grant the impersonate verb.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["roles", "clusterroles"]
+  validations:
+    - expression: >-
+        'verb:impersonate' in exceptions.allowedValues ||
+        !object.?rules.orValue([]).exists(rule,
+          rule.?verbs.orValue([]).exists(verb, verb == 'impersonate'))
+      message: The impersonate verb is not allowed in a Role or ClusterRole.

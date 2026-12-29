@@ -1,0 +1,59 @@
+# Policy Reporter's values on rl-onprem (Phase 1 step 6.1; russetleaf-docs spec 6.1):
+# Kyverno's reporting add-on, in the kyverno namespace beside the reports it reads. It
+# posts each new policy violation to #rl-security through a Slack incoming webhook, and
+# sends the same to Loki's security tenant for history; a target with no status filter
+# leaves out passes and skips (Policy Reporter 3.11.2, DefaultStatusFilter). Kyverno's
+# Open Reports integration stays off (openreports.enabled, Kyverno's chart default).
+#
+# The webhook's address is the Secret policy-reporter-slack (key webhook), which External
+# Secrets copies from rl/onprem/kyverno/policy-reporter-slack-webhook in Secrets Manager
+# (platform/policy-reporter/base/externalsecret.yaml); Policy Reporter reads it through
+# the Slack target's secretRef. skipExistingOnStartup keeps a restart from posting every
+# existing violation again. The image is pinned by tag and digest; Renovate updates it
+# with the chart's version.
+image:
+  tag: 3.11.2@sha256:2b33409d34be3195f16d9ed2c89f8b58001aeec986b254ba6bb45323d6d1e884
+
+# UID 65532 rather than the chart's 1234, as every other pod (Checkov's high-UID check).
+podSecurityContext:
+  fsGroup: 65532
+securityContext:
+  runAsUser: 65532
+  runAsGroup: 65532
+  runAsNonRoot: true
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+target:
+  slack:
+    secretRef: policy-reporter-slack
+    skipExistingOnStartup: true
+  loki:
+    host: http://logging-loki.logging.svc:3100
+    skipExistingOnStartup: true
+    # Loki's tenants come from the X-Scope-OrgID header (spec 4.6); policy results are
+    # security records.
+    headers:
+      X-Scope-OrgID: security
+    customFields:
+      cluster: rl-onprem
+
+# Prometheus scrapes Policy Reporter's metrics (step 4.4's Prometheus selects every
+# ServiceMonitor).
+metrics:
+  enabled: true
+monitoring:
+  enabled: true

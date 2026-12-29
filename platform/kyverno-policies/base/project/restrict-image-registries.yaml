@@ -1,0 +1,96 @@
+# Adapted from the policy library's restrict-image-registries (best-practices-vpol, Apache
+# License 2.0; library/LICENSE), keeping its name (naming standard, admission policies),
+# with the project's list in place of the library's example registries: the project's own
+# images (ghcr.io/russetleaf/), and each upstream repository the platform's charts and
+# manifests use, by organization or repository rather than by whole registry, so a
+# different project's image under the same registry is refused. Init and ephemeral
+# containers are checked too (Phase 1 plan, step 6.1).
+#
+# The list is the image references of every Application's rendered manifests outside the
+# namespaces Kyverno never sees (step 6.1), plus Loki, Alloy and the audit archive's AWS
+# CLI image from step 4.6. A chart upgrade that brings an image from a registry not on the
+# list fails CI's verify-upstream-images job (tools/check_image_registries.py, on the
+# rendered manifests); the policy's own pass and fail cases are in tests/workloads/.
+# backstop-allowed-registries (base/backstop/) holds a wider copy that also covers the
+# excluded namespaces; the same tool checks that this list stays inside it.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    policies.kyverno.io/title: Restrict Image Registries
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Images come only from the project's registry and the listed upstream repositories.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["pods/ephemeralcontainers"]
+  variables:
+    - name: podSpec
+      expression: >-
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        (has(object.spec.template) ? object.spec.template.spec : object.spec)
+    - name: allContainers
+      expression: >-
+        variables.podSpec.containers + variables.podSpec.?initContainers.orValue([]) +
+        variables.podSpec.?ephemeralContainers.orValue([])
+    - name: allowed
+      expression: >-
+        [
+          'ghcr.io/russetleaf/',
+          'docker.io/amazon/aws-cli',
+          'docker.io/cloudflare/cloudflared',
+          'docker.io/grafana/',
+          'docker.io/library/busybox',
+          'docker.io/library/mariadb',
+          'docker.io/nginxinc/nginx-unprivileged',
+          'docker.io/rancher/local-path-provisioner',
+          'docker.io/valkey/valkey',
+          'ghcr.io/external-secrets/',
+          'ghcr.io/jkroepke/kube-webhook-certgen',
+          'ghcr.io/mariadb-operator/',
+          'ghcr.io/oliver006/redis_exporter',
+          'quay.io/jetstack/',
+          'quay.io/kiwigrid/k8s-sidecar',
+          'quay.io/prometheus/',
+          'quay.io/prometheus-operator/',
+          'registry.k8s.io/kube-state-metrics/'
+        ]
+  validations:
+    - expression: >-
+        variables.allContainers.all(container,
+        container.image in exceptions.allowedImages ||
+        variables.allowed.exists(prefix,
+          prefix.endsWith('/') ? container.image.startsWith(prefix) :
+          container.image.startsWith(prefix + ':') || container.image.startsWith(prefix + '@')))
+      messageExpression: >-
+        'Images must come from ghcr.io/russetleaf/ or a listed upstream repository; not allowed: ' +
+        variables.allContainers.filter(container,
+          !(container.image in exceptions.allowedImages) &&
+          !variables.allowed.exists(prefix,
+            prefix.endsWith('/') ? container.image.startsWith(prefix) :
+            container.image.startsWith(prefix + ':') || container.image.startsWith(prefix + '@'))
+        ).map(container, container.image).join(', ')

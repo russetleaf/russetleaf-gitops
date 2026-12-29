@@ -1,0 +1,74 @@
+# Test only, never applied: images-mirrored (base/project/) copied unchanged except for its
+# name and its image globs, which point at the secret rotation image. That image is real
+# and correctly signed, but by another workflow (secret-rotation-image.yml in
+# russetleaf-gitops), so the mirror policy's attestor must refuse it: this is the mirror
+# policy's failing case. Its passing case needs a published copy, which the first run of
+# mirror-images.yml on main provides; until then the spec lists it as left for the step.
+# If images-mirrored.yaml changes, this copy is made again from it.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: test-mirrored-policy-on-rotation
+  annotations:
+    policies.kyverno.io/title: Mirrored image signature and SBOM
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      The upstream images mirrored into ghcr.io/russetleaf carry a signature and an SPDX
+      SBOM from the mirror-images workflow in russetleaf-gitops.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "ghcr.io/russetleaf/rl-secret-rotation:*"
+    - glob: "ghcr.io/russetleaf/rl-secret-rotation@*"
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: false
+    required: true
+  attestors:
+    - name: mirror
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subject: https://github.com/russetleaf/russetleaf-gitops/.github/workflows/mirror-images.yml@refs/heads/main
+          additionalExtensions:
+            githubWorkflowRepository: russetleaf/russetleaf-gitops
+        ctlog:
+          url: https://rekor.sigstore.dev
+  attestations:
+    - name: sbom
+      intoto:
+        type: https://spdx.dev/Document
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([]) + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image, verifyImageSignatures(image, [attestors.mirror])).all(count, count > 0)
+      message: A mirrored image must be signed by mirror-images.yml in russetleaf-gitops on main.
+    - expression: >-
+        variables.allImages.map(image,
+        verifyAttestationSignatures(image, attestations.sbom, [attestors.mirror])).all(count, count > 0)
+      message: A mirrored image must carry an SPDX SBOM attestation signed by mirror-images.yml.
