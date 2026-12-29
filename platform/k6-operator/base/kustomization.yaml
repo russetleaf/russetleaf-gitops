@@ -1,0 +1,11 @@
+# platform/k6-operator's own objects beside the chart (step 5.9): the network policies
+# of the controller and of the pods it starts for each TestRun. The Application's
+# destination namespace, k6-operator, applies to them.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: k6-operator
+    includeSelectors: false
+resources:
+  - networkpolicy.yaml

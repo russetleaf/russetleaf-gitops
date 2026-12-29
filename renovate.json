@@ -40,6 +40,17 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The k6 images of the TestRuns in perf/ (step 5.9), which no Renovate manager reads: each image: line with its tag and digest.",
+      "managerFilePatterns": [
+        "/^perf/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "image: (?<depName>[^:\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -127,6 +138,24 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "The k6 Operator's chart, its controller and starter images, k6's own image (the TestRuns' initializer and runner, perf/) and the k6 that CI's k6 inspect runs (.mise.toml) in one pull request, so the scripts are checked with the version that runs them (step 5.9).",
+      "matchPackageNames": [
+        "k6-operator",
+        "ghcr.io/grafana/k6-operator",
+        "docker.io/grafana/k6",
+        "aqua:grafana/k6",
+        "grafana/k6"
+      ],
+      "groupName": "k6"
+    },
+    {
+      "description": "The k6 Operator's image tags carry the component before the version (controller-v1.8.0, starter-v1.8.0).",
+      "matchPackageNames": [
+        "ghcr.io/grafana/k6-operator"
+      ],
+      "versioning": "regex:^(?<compatibility>controller|starter)-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     }
   ]
 }

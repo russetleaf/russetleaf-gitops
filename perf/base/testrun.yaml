@@ -1,0 +1,132 @@
+# A k6 load test run by the k6 Operator in k6-operator (step 5.9, ADR 1024). The test
+# folders patch metadata.name and the environment of the initializer and the runner,
+# which must match: the initializer reads the options (the profile) when it runs
+# k6 archive and k6 inspect, the runner when it runs the test.
+#
+# - The three images by tag and digest: the operator's defaults are :latest tags, which
+#   step 6.1's disallow-latest-tag refuses. Renovate moves them (renovate.json).
+# - Security contexts that meet the restricted Pod Security profile of k6-operator: the
+#   operator sets none. Read-only root file systems, with an emptyDir at /tmp, where
+#   the initializer writes the archive and its log.
+# - One runner (parallelism 1) by default: one pod's thresholds and summary then
+#   describe the whole run (k6 evaluates thresholds per instance).
+# - cleanup unset, so the runner's log, with the RL_K6_SUMMARY line, stays until the
+#   TestRun is deleted (kubectl -n k6-operator delete testrun <name>).
+# - Results remote-written to Prometheus, with the p(95), median and maximum of each
+#   trend, under the run's testid tag.
+# - The runner has a CPU limit, so a test cannot starve the system under test on the
+#   same node (ADR 1026), and prefers nodes without WordPress pods.
+apiVersion: k6.io/v1alpha1
+kind: TestRun
+metadata:
+  name: k6-test
+  namespace: k6-operator
+  labels:
+    app.kubernetes.io/name: k6
+    app.kubernetes.io/part-of: k6-operator
+spec:
+  parallelism: 1
+  script:
+    configMap:
+      name: k6-scripts
+      file: mix.js
+  arguments: --out experimental-prometheus-rw
+  initializer:
+    image: docker.io/grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6-initializer
+    env:
+      - name: PROFILE
+        value: smoke
+      - name: SITE_HOST
+        value: staging.russetleaf.dev
+      - name: TESTID
+        value: manual
+      - name: ADMIN_SIGN_IN
+        value: "false"
+    securityContext: &podSecurityContext
+      runAsNonRoot: true
+      runAsUser: 12345
+      runAsGroup: 12345
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext: &containerSecurityContext
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+      readOnlyRootFilesystem: true
+      runAsNonRoot: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        cpu: 500m
+        memory: 256Mi
+    volumes: &tmpVolume
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+    volumeMounts: &tmpMount
+      - name: tmp
+        mountPath: /tmp
+  starter:
+    image: ghcr.io/grafana/k6-operator:starter-v1.8.0@sha256:9282f99c246ff850b40c1c25976aeae3e10101dac5b5037e6bd0e7f5843d9104
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6-starter
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+      seccompProfile:
+        type: RuntimeDefault
+    containerSecurityContext: *containerSecurityContext
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+  runner:
+    image: docker.io/grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    metadata:
+      labels:
+        app.kubernetes.io/name: k6-runner
+    env:
+      - name: PROFILE
+        value: smoke
+      - name: SITE_HOST
+        value: staging.russetleaf.dev
+      - name: TESTID
+        value: manual
+      - name: ADMIN_SIGN_IN
+        value: "false"
+      - name: K6_PROMETHEUS_RW_SERVER_URL
+        value: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090/api/v1/write
+      - name: K6_PROMETHEUS_RW_TREND_STATS
+        value: p(95),med,max
+    securityContext: *podSecurityContext
+    containerSecurityContext: *containerSecurityContext
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 512Mi
+    volumes: *tmpVolume
+    volumeMounts: *tmpMount
+    affinity:
+      podAntiAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              topologyKey: kubernetes.io/hostname
+              namespaceSelector: {}
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: wordpress

@@ -1,0 +1,169 @@
+# The k6 Operator's network policies (step 5.9; ADR 1033), one per kind of pod in
+# k6-operator. The pods the operator starts for a TestRun carry its labels app: k6 and
+# k6_cr: <TestRun>, runners also runner: "true", and the labels each TestRun in perf/
+# adds (app.kubernetes.io/name k6-initializer, k6-starter or k6-runner).
+#
+# The runners load the site inside the cluster, through the gateway's Envoy, and write
+# their results to Prometheus; nothing in k6-operator reaches the internet. Cilium
+# gives traffic that arrives at Envoy for Gateway API "the special ingress identity"
+# (https://docs.cilium.io/en/stable/network/servicemesh/ingress/), so the runners'
+# egress to the gateway is the ingress entity; whether a pod's request to the
+# gateway's Service matches it is checked on the cluster with hubble observe (spec 5.9).
+#
+# Two rules elsewhere must admit these flows once step 6.3's policies are enforced:
+# Prometheus's policy in monitoring admits k6-operator's runners on 9090, and the
+# public gateway's policy (network-policies-gateway) admits them as a source beside
+# cloudflared.
+#
+# Rollout stage (spec 6.3, decision 1A): enableDefaultDeny is off in both directions,
+# so nothing is dropped until step 6.3's later pull request removes those lines.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: k6-runner
+  namespace: k6-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app: k6
+      runner: "true"
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    # The starter's start call and the controller's status calls, on k6's REST API.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: k6-starter
+        - matchLabels:
+            app.kubernetes.io/name: k6-operator
+            control-plane: controller-manager
+      toPorts:
+        - ports:
+            - port: "6565"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # The site, through the public gateway's listener on port 80.
+    - toEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    # k6's remote write to Prometheus.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: monitoring-kube-prometheus-prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+---
+# The initializer runs k6 archive and k6 inspect on the mounted script and needs no
+# network: no egress rule.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: k6-initializer
+  namespace: k6-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: k6-initializer
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress: []
+  egress: []
+---
+# The starter calls each runner's Service on 6565 to start the test.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: k6-starter
+  namespace: k6-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: k6-starter
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress: []
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app: k6
+            runner: "true"
+      toPorts:
+        - ports:
+            - port: "6565"
+              protocol: TCP
+---
+# The controller: the API server, for the TestRuns and the Jobs, Pods and Services it
+# creates, and the runners' REST API on 6565, which it polls for the test's state. Its
+# metrics on 8443 are not scraped (overlays/onprem/values.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: k6-operator
+  namespace: k6-operator
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: k6-operator
+      control-plane: controller-manager
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress: []
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app: k6
+            runner: "true"
+      toPorts:
+        - ports:
+            - port: "6565"
+              protocol: TCP

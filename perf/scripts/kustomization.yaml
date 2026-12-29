@@ -1,0 +1,23 @@
+# The k6 scripts as one ConfigMap, k6-scripts, in k6-operator (step 5.9). The k6
+# Operator mounts a TestRun's ConfigMap at /test, every key a file, so the scripts'
+# imports of ./lib-common.js and the journeys resolve there. No name suffix, so the
+# TestRuns' spec.script.configMap.name stays k6-scripts. A ConfigMap holds at most
+# 1048576 bytes; these scripts are far below it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: k6-scripts
+    namespace: k6-operator
+    files:
+      - lib-common.js
+      - home.js
+      - posts.js
+      - search.js
+      - rest-api.js
+      - admin-sign-in.js
+      - mix.js
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/name: k6-scripts
+    app.kubernetes.io/part-of: k6-operator

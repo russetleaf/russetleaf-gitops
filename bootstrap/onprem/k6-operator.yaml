@@ -1,0 +1,50 @@
+# The k6 Operator (step 5.9, ADR 1024): the controller that runs k6 load tests inside the
+# cluster from TestRun objects, with its values here, and platform/k6-operator's own
+# objects (the network policy). Its namespace k6-operator enforces the restricted Pod
+# Security profile; the controller watches only that namespace, where every TestRun in
+# perf/ is created.
+#
+# Manual sync, until step 5.9 is built on the cluster: the controller needs its four
+# images on step 6.1's registry allow-list, the network policy needs step 6.3's
+# policies in monitoring (an ingress rule admitting k6-operator to Prometheus) and on
+# the gateway's ingress identity (k6-operator as a source), and the regression gate
+# that uses it waits on the operator's decision 1 (spec 5.9). The TestRuns in perf/ are
+# never synced: each test is applied by hand.
+#
+# Wave 5, after every other Application: the root Application waits for each wave's
+# Applications to be healthy, and an Application synced by hand is not until its first
+# sync, so nothing may come after it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: k6-operator
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: k6-operator
+      targetRevision: 4.8.0
+      helm:
+        releaseName: k6-operator
+        valueFiles:
+          - $values/platform/k6-operator/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/k6-operator/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: k6-operator
+  syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
