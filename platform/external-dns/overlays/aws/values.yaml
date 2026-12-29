@@ -5,10 +5,11 @@
 # the apex, which CloudFront serves, and the zone's other records alone (a limit in its own
 # configuration only: narrowing the IAM role's write access to the same names is a decision
 # pending the operator for step 1.7, russetleaf-docs pull request #507); and TXT ownership
-# records with the owner ID rl-use1, so it changes only the records it created. AWS access comes from EKS Pod Identity (the
-# association for external-dns/external-dns is in russetleaf-infra/envs/aws, Phase 3
-# step 1.7), which needs no service account annotation. The chart has no digest value, so
-# the image's tag carries the digest; Renovate updates it with the chart's version.
+# records with the owner ID rl-use1, so it changes only the records it created. AWS access
+# comes from EKS Pod Identity (the association for external-dns/external-dns is in
+# russetleaf-infra/envs/aws, Phase 3 step 1.7), which needs no service account annotation.
+# The chart has no digest value, so the image's tag carries the digest; Renovate updates it
+# with the chart's version.
 image:
   repository: registry.k8s.io/external-dns/external-dns
   tag: v0.24.0@sha256:a80a146d2540fa138565e404f0625157271071a06093021f27ae19d8316d10f9
