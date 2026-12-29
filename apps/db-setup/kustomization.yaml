@@ -1,0 +1,35 @@
+# The db-setup PreSync Job of the Application wordpress on rl-use1 (Phase 3 step 3.1):
+# the Job, its service account, its network policy, its statements and the RDS CA
+# bundle, all Argo CD PreSync hooks, deleted and created again before each sync.
+#
+# rds-ca/us-east-1-bundle.pem is AWS's certificate bundle for the Region, downloaded on
+# 2026-12-29 from https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem
+# (AWS, "Using SSL/TLS to encrypt a connection to a DB instance or cluster"): the
+# root CAs rds-ca-rsa2048-g1 (valid to 2061), rds-ca-rsa4096-g1 and rds-ca-ecc384-g1
+# (both to 2121); sha256 b1711d12bae51838581281e23b6cb97b1074016873b4dafc80ed14002462dd77.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress
+labels:
+  - pairs:
+      app.kubernetes.io/name: db-setup
+      app.kubernetes.io/part-of: wordpress
+      env: prod
+    includeSelectors: false
+resources:
+  - serviceaccount.yaml
+  - networkpolicy.yaml
+  - job.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+configMapGenerator:
+  - name: db-setup-sql
+    files:
+      - setup.sql
+  - name: db-setup-rds-ca
+    files:
+      - rds-ca/us-east-1-bundle.pem
