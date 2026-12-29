@@ -1,0 +1,117 @@
+# kube-prometheus-stack on rl-use1 (Phase 3 step 2.4), on top of the on-premises values
+# (platform/monitoring/overlays/onprem/values.yaml), which the Application lists first:
+# only what AWS needs is changed here. Helm merges maps and replaces lists, so the
+# Alertmanager routes and receivers, which are lists, are written out in full; the
+# inhibition rules and everything else come unchanged from the on-premises file.
+#
+# The on-premises placement (the node role=main and local-path volumes) is in
+# placement-values.yaml there, which this Application does not list: Prometheus and
+# Alertmanager run wherever they fit, on volumes of the cluster's default StorageClass,
+# gp3 (step 2.2), which die with the stack at demo-down.
+prometheus:
+  prometheusSpec:
+    # The receiver is for the on-premises control-plane agents, which EKS does not have.
+    enableRemoteWriteReceiver: false
+    externalLabels:
+      site: aws
+      cluster: rl-use1
+
+alertmanager:
+  # The plan's routes for this site: #rl-aws-alerts for warnings, #rl-critical (and
+  # #rl-aws-alerts) for critical alerts, the shared #rl-security, #rl-mlops and #rl-costs
+  # routes, the notices to #rl-deploys, and the Watchdog to this site's own heartbeat
+  # check. There is no staging on AWS, so no staging route.
+  config:
+    route:
+      receiver: aws-alerts
+      routes:
+        - receiver: heartbeat
+          matchers: ['alertname = "Watchdog"']
+          group_wait: 0s
+          group_interval: 1m
+          repeat_interval: 1m
+        - receiver: "null"
+          matchers: ['alertname = "InfoInhibitor"']
+        - receiver: security
+          matchers: ['team = "security"']
+        - receiver: mlops
+          matchers: ['team = "mlops"']
+        - receiver: costs
+          matchers: ['team = "cost"']
+        - receiver: deploys
+          matchers: ['team = "deploys"']
+          repeat_interval: 24h
+        - receiver: critical
+          matchers: ['severity = "critical"']
+          repeat_interval: 1h
+        - receiver: aws-alerts
+          matchers: ['severity = "warning"']
+    receivers:
+      - name: "null"
+      - name: heartbeat
+        webhook_configs:
+          - url_file: /etc/alertmanager/secrets/monitoring-heartbeat-url/url
+            send_resolved: false
+      - name: critical
+        slack_configs:
+          - &slack
+            api_url: https://slack.com/api/chat.postMessage
+            channel: "#rl-critical"
+            http_config:
+              authorization:
+                credentials_file: /etc/alertmanager/secrets/monitoring-slack-token/token
+            send_resolved: true
+            title: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} ({{ .CommonLabels.site }})'
+            text: |-
+              {{ range .Alerts }}*{{ .Labels.severity }}*: {{ .Annotations.summary }}
+              {{ .Annotations.description }}
+              Runbook: {{ .Annotations.runbook_url }}
+              {{ end }}
+          - <<: *slack
+            channel: "#rl-aws-alerts"
+      - name: aws-alerts
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-aws-alerts"
+      - name: security
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-security"
+      - name: mlops
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-mlops"
+      - name: costs
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-costs"
+      - name: deploys
+        slack_configs:
+          - <<: *slack
+            channel: "#rl-deploys"
+            send_resolved: false
+
+grafana:
+  # Reached by kubectl port-forward only (no Cloudflare Access on this site), so its
+  # links point at the forwarded address.
+  grafana.ini:
+    server:
+      root_url: http://localhost:3000
+  # PENDING the operator, decision 6 of the step 0.2 spec (how CloudWatch metrics reach
+  # Grafana and the Rollouts analysis): under its recommendation A, a CloudWatch data
+  # source here, signed in through the Pod Identity role rl-aws-grafana-cloudwatch
+  # (cloudwatch:GetMetricData and cloudwatch:ListMetrics only), for the ALB, RDS, RDS
+  # Proxy and ElastiCache, in place of the on-premises MariaDB and Valkey exporters.
+  # Nothing is built for it until the answer.
+
+# EKS runs etcd, the controller manager and the scheduler outside the cluster's reach:
+# their rules and dashboards are removed too, so no alert fires for targets that cannot
+# exist. kube-proxy runs on EKS (Cilium chains with the VPC CNI and does not replace it),
+# but serves its metrics on the node's loopback address only, so it stays off, as on
+# premises.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false

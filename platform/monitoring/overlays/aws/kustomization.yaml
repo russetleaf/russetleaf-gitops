@@ -1,0 +1,66 @@
+# platform/monitoring's own objects on rl-use1 (Phase 3 step 2.4): the base, less what
+# does not exist on EKS, plus the Secrets that on EKS come from Secrets Manager.
+#
+# - The control-plane agent is removed: EKS runs etcd, the controller manager and the
+#   scheduler itself, out of the cluster's reach, so there is nothing on the nodes for it
+#   to scrape (the chart's own jobs for them are off in values.yaml).
+# - The probe site points at WordPress's in-cluster Service with aws.russetleaf.dev's
+#   Host header (the http_russetleaf_aws module in blackbox-values.yaml), labeled
+#   site=aws; the Service's name is step 3.1's.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+  - externalsecrets.yaml
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: DaemonSet
+      metadata:
+        name: monitoring-control-plane-agent
+        namespace: monitoring-host
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: monitoring-control-plane-agent
+        namespace: monitoring-host
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: monitoring-control-plane-agent
+        namespace: monitoring-host
+  - patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRole
+      metadata:
+        name: monitoring-control-plane-agent
+  - patch: |-
+      $patch: delete
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: monitoring-control-plane-agent
+  - target:
+      group: monitoring.coreos.com
+      kind: Probe
+      name: site
+    patch: |-
+      - op: replace
+        path: /metadata/labels/site
+        value: aws
+      - op: replace
+        path: /spec/module
+        value: http_russetleaf_aws
+      - op: replace
+        path: /spec/targets/staticConfig/static
+        value:
+          - http://wordpress.wordpress.svc.cluster.local/
+      - op: replace
+        path: /spec/targets/staticConfig/labels/site
+        value: aws

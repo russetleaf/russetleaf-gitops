@@ -18,7 +18,7 @@ ExternalDNS reaches Route 53 through EKS Pod Identity: the association for the s
 ## What waits for other steps
 
 - **Step 2.1:** the root Application and the AppProjects of `bootstrap/aws/`, and the final sync waves. Until then no cluster syncs `bootstrap/aws/`, and CI renders and checks the Application only. The AWS `platform` AppProject must list the chart's repository, `https://kubernetes-sigs.github.io/external-dns/`, and the namespace `external-dns`.
-- **Step 2.4:** the ServiceMonitor (off until the Prometheus Operator's CRDs exist on `rl-use1`), the CiliumNetworkPolicy for the namespace, and the user-namespace setting shared with the on-premises pods.
+- **Step 2.4:** the CiliumNetworkPolicy for the namespace and the user-namespace setting shared with the on-premises pods, which wait for their `base/` folders (Phase 1 step 6.3 and step 6.1); the ServiceMonitor is on since monitoring runs on EKS ([the shared platform on AWS](../../docs/aws-shared-platform.md)).
 
 ## Checks
 

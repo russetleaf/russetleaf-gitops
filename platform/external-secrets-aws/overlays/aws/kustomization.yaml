@@ -1,0 +1,6 @@
+# The ClusterSecretStore for AWS Secrets Manager on rl-use1 (Phase 3 step 2.4), signed in
+# through EKS Pod Identity.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-secret-store.yaml
