@@ -303,7 +303,10 @@ alloy:
       // (the pinned WordPress instrumentation, 0.3.1, puts each query's full text on its
       // wpdb.query spans), url.query from every span, and the query string cut from
       // url.full (0.3.1 records the full request URI there, and curl's client spans the
-      // full URL), so no query string reaches Tempo.
+      // full URL), so no query string reaches Tempo. PENDING the operator (spec 7.4,
+      // decision 3): deleting db.query.text from the Redis spans too departs from the
+      // spec, which keeps their command and key; option A adds
+      // `where attributes["db.system.name"] != "redis"` to the first statement.
       otelcol.processor.transform "spans" {
         error_mode = "ignore"
 
