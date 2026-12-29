@@ -192,6 +192,8 @@ Expected: `no leaks found`; then exactly `rl/onprem/wordpress/db-backup-access-k
 
 Measures how long the replica takes to become primary when the node running the primary stops, against the plan's "about a minute", and checks that the old primary comes back as a read-only replica. WordPress is not deployed yet, so a client in the test pod writes once a second instead.
 
+The acceptance criterion names two ways the node stops, and each is a run of this test: `talosctl shutdown --force`, which lets the kubelet's graceful node shutdown run, so the node's `Ready` condition goes from `True` to `False` and only later to `Unknown`; and a hard power-off by the node's power button, which takes it straight from `True` to `Unknown` (the operator's decision on DNS, 2026-12-27, in the step 4.5 spec). **PENDING the operator:** step 4.5's decision 2, whether the run after the CoreDNS changeover repeats the `--force` stop as well as the power-off.
+
 **Check first,** changing nothing, in the first terminal. The block finds the primary, its node and the node's InternalIP, which `talosctl` addresses, and checks that the client pod runs on another node, since stopping its node would stop the client too:
 
 ```bash
@@ -220,16 +222,16 @@ unset primary replica replica_node
 
 Expected: `pod "mariadb-client-test" deleted`, `pod/mariadb-client-test created`, then `condition met`.
 
-**Start the client loop** in a second terminal, writing a row every second through the primary Service and printing failures:
+**Start the client loop** in a second terminal, writing a row every second through the primary Service and printing each failure with its error, so that a failed DNS lookup shows apart from MariaDB's own failover:
 
 ```bash
 kubectl -n wordpress exec mariadb-client-test -- sh -c \
   'export MYSQL_PWD="$(cat /etc/russetleaf/root/password)"; o="-h mariadb-primary.wordpress.svc.cluster.local -u root --ssl --ssl-ca=/etc/russetleaf/internal-ca/ca.crt --connect-timeout=2"
    mariadb $o -e "CREATE TABLE IF NOT EXISTS wordpress.rl_failover_check (t TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP(3))"
-   while :; do mariadb $o -e "INSERT INTO wordpress.rl_failover_check () VALUES ()" 2>/dev/null && printf . || printf "\n%s write failed\n" "$(date -u +%T)"; sleep 1; done'
+   while :; do if e="$(mariadb $o -e "INSERT INTO wordpress.rl_failover_check () VALUES ()" 2>&1)"; then printf .; else printf "\n%s write failed: %s\n" "$(date -u +%T)" "${e}"; fi; sleep 1; done'
 ```
 
-Expected: a line of dots, one a second.
+Expected: a line of dots, one a second. During the failover, a failure may name a lost or refused connection, but never `ERROR 2005` (`Unknown server host`), which is a DNS lookup that failed: CoreDNS keeps answering from the two live nodes (the acceptance criterion; the first run's failures were all `ERROR 2005`).
 
 **Stop the primary's node,** in the first terminal. The block finds the primary, its node and the node's address again itself, and stops the node with `--force`, which "force[s] a node to shutdown without a cordon/drain" (Talos v1.14 `talosctl` reference), as in a real failure (operator's decision, 2026-12-26):
 
@@ -247,6 +249,34 @@ echo "stopped node: ${primary_node}"
 
 Expected: the node, its address and the primary; the start time; the shutdown accepted; a second time when the other member became primary, and `PRIMARY` naming it; then the stopped node's name, for the next step. The wait ends only on a non-empty primary other than the stopped one: while the Kubernetes API's address moves to another node, `kubectl` can fail for a few seconds, and an empty answer must not count as a failover. The difference between the two times is the failover time; record it in the spec's outcome. In the second terminal, the failed writes stop once the new primary serves.
 
+**Or power the node off,** for the hard power-off run, instead of the block above. First find the primary's node, changing nothing:
+
+```bash
+primary="$(kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}')"
+primary_node="$(kubectl -n wordpress get pod "${primary}" -o jsonpath='{.spec.nodeName}')"
+echo "power off ${primary_node}, which runs ${primary}"
+```
+
+Expected: one line naming the node and the primary. Hold that node's power button until the machine turns off (about 5 seconds), then at once run the wait:
+
+```bash
+date -u +%T
+until p="$(kubectl --request-timeout=5s -n wordpress get mariadb mariadb -o jsonpath='{.status.currentPrimary}' 2>/dev/null)" && [ -n "${p}" ] && [ "${p}" != "${primary}" ]; do sleep 1; done; date -u +%T
+kubectl -n wordpress get mariadb mariadb
+echo "stopped node: ${primary_node}"
+```
+
+Expected: as for the `--force` run; the start time is when the wait began, a few seconds after the power went off, so the failover time recorded in the spec's outcome says so.
+
+**Check CoreDNS** about 90 seconds after the stop, in either run, changing nothing (the node controller marks a node that stops answering `Unknown` after 50 seconds, and CoreDNS tolerates that for 30):
+
+```bash
+kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+kubectl -n kube-system get endpointslices -l kubernetes.io/service-name=kube-dns
+```
+
+Expected: two `coredns-…` pods `Running` and `1/1` on the two live nodes; the third on the stopped node `Terminating`, or replaced by one `Pending`, since no node without a CoreDNS pod is left; the EndpointSlice lists only the two live pods' addresses.
+
 **Bring the node back** by its power button. Once it has started, check that it is not left cordoned: `--force` skips Talos's cordon and drain, but in the failover test of 2026-12-27 the node was still cordoned at the shutdown, and made schedulable again at boot. Enter the stopped node's name, from the last step, at the prompt of `read`, in a block of its own:
 
 ```bash
@@ -260,7 +290,7 @@ kubectl get node "${node}"
 kubectl -n wordpress get mariadb mariadb -o jsonpath='{.status.replication}' | jq
 ```
 
-Expected, once the node is `Ready` and the member `Running`: the node's `STATUS` `Ready`, without `SchedulingDisabled`; the old primary listed under `replicas` with `slaveIORunning` and `slaveSQLRunning` `true`, `lastIOErrno` `0`, and `roles` naming it `Replica`. If it shows `lastIOErrno` `1236` instead, the old primary held a transaction the new primary never received (with `log_slave_updates` on, every transaction the new primary applied is in its binary log), and the operator rebuilds it from a physical backup: `kubectl -n wordpress get mariadb mariadb` shows `STATUS` `Recovering replicas`, then `Running`, and the `MariaDB`'s conditions gain `ReplicaRecovered`; record in the spec's outcome which of the two happened. If the status shows `Ready,SchedulingDisabled`, make it schedulable again with `kubectl uncordon`:
+Expected, once the node is `Ready` and the member `Running`: the node's `STATUS` `Ready`, without `SchedulingDisabled`; the old primary listed under `replicas` with `slaveIORunning` and `slaveSQLRunning` `true`, `lastIOErrno` `0`, and `roles` naming it `Replica`, without a rebuild (the `MariaDB`'s conditions gain no `ReplicaRecovered`), which is what the acceptance criterion requires. If it shows `lastIOErrno` `1236` instead, the old primary held a transaction the new primary never received (with `log_slave_updates` on, every transaction the new primary applied is in its binary log), and the operator rebuilds it from a physical backup: `kubectl -n wordpress get mariadb mariadb` shows `STATUS` `Recovering replicas`, then `Running`, and the `MariaDB`'s conditions gain `ReplicaRecovered`. The replica is then whole again, but the run does not meet the criterion, which stays open; record in the spec's outcome which of the two happened. If the status shows `Ready,SchedulingDisabled`, make it schedulable again with `kubectl uncordon`:
 
 ```bash
 kubectl uncordon "${node}"

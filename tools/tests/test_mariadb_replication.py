@@ -38,6 +38,10 @@ class ReplicaRecovery(unittest.TestCase):
     def test_gtid_stays_current_pos(self):
         self.assertEqual(self.replication['replica']['gtid'], 'CurrentPos')
 
+    def test_replicas_log_the_updates_they_apply(self):
+        my_cnf = load('mariadb.yaml', 'MariaDB')['spec']['myCnf']
+        self.assertIn('log_slave_updates=1', my_cnf.splitlines())
+
     def test_init_rpl_role_is_not_set(self):
         my_cnf = load('mariadb.yaml', 'MariaDB')['spec']['myCnf']
         self.assertNotIn('init_rpl_role', my_cnf)
