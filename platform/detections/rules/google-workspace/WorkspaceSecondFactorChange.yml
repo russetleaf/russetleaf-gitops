@@ -1,0 +1,32 @@
+title: WorkspaceSecondFactorChange
+id: 4c44f321-c998-43aa-be2e-b43dcb595600
+status: experimental
+description: A russetleaf.dev account's second factor changed (2-Step Verification turned off, a passkey or security key removed or registered by an administrator, or the account left Advanced Protection); an attacker who holds the password weakens the sign-in this way.
+summary: "{{ $labels.event_name }} for an account, by {{ $labels.actor_email }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceSecondFactorChange.md
+tags:
+  - attack.credential-access
+  - attack.persistence
+  - attack.t1556.006
+logsource:
+  product: google_workspace
+  service: activity
+detection:
+  selection:
+    event_name:
+      - 2sv_disable
+      - passkey_removed
+      - titanium_unenroll
+      - SECURITY_KEY_REGISTERED_FOR_USER
+      - REVOKE_SECURITY_KEY
+      - PASSKEY_REVOKED
+  condition: selection
+fields:
+  - actor_email
+  - event_name
+falsepositives:
+  - A lost or replaced YubiKey, removed and registered again by the operator
+level: high

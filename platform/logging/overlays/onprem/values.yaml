@@ -42,6 +42,10 @@ loki:
   limits_config:
     retention_period: 168h
     reject_old_samples_max_age: 168h
+    # Above Loki's default of 721h (30 days and an hour): the detection
+    # WorkspaceNewCountry compares the last hour with the 90 days before it (step 7.16),
+    # and Loki refuses a longer query.
+    max_query_length: 2161h
     # Above Loki's defaults (4 MB/s with 6 MB bursts per tenant, 3 MB/s per stream): on
     # its first start Alloy sends every existing container log and the current audit log
     # (up to 100 MB in one stream) at once, and pushes refused for their rate are dropped

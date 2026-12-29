@@ -1,0 +1,24 @@
+title: WorkspaceSuspiciousSignIn
+id: 2b0ee591-1924-492e-b016-3d6d05e8ad08
+status: experimental
+description: Google flagged a sign-in to a russetleaf.dev account as suspicious (the login event suspicious_login); the account's password may be known to someone else.
+summary: "Google flagged a suspicious sign-in for {{ $labels.actor_email }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceSuspiciousSignIn.md
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+logsource:
+  product: google_workspace
+  service: login
+detection:
+  selection:
+    event_name: suspicious_login
+  condition: selection
+fields:
+  - actor_email
+falsepositives:
+  - A sign-in by the operator from a new device or network that Google has not seen
+level: high

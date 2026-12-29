@@ -1,0 +1,4 @@
+# A user created and a group member added: administration, but no change of roles,
+# privileges or domain settings.
+{"actor_email":"operator-admin@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"admin","event_name":"CREATE_USER","event_type":"USER_SETTINGS","ip_address":"192.0.2.10","parameters":{"USER_EMAIL":"russetleaf-dmarc-reports@russetleaf.dev"},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"9"}
+{"actor_email":"operator-admin@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"admin","event_name":"ADD_GROUP_MEMBER","event_type":"GROUP_SETTINGS","ip_address":"192.0.2.10","parameters":{"GROUP_EMAIL":"dmarc-reports@russetleaf.dev"},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"10"}

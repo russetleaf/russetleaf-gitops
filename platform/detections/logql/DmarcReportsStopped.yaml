@@ -1,0 +1,22 @@
+# Hand-written (step 7.16): Sigma has no rule for the absence of events, so this stays
+# LogQL (ADR 1058). tools/build_detections.py drops `tags`, which tools/attack_map.py
+# reads.
+#
+# Receivers send aggregate reports at least daily for a domain that sends mail, so three
+# days without a report record means parsedmarc, its token, the reports mailbox, the
+# dmarc-reports group or the DMARC record is broken, and DmarcSpoofedSender and
+# DmarcNewSource cannot see anything meanwhile. It fires from parsedmarc's first start
+# until the first report arrives.
+alert: DmarcReportsStopped
+expr: |
+  absent_over_time({job="parsedmarc", report_type="aggregate"}[3d])
+tags:
+  - attack.defense-evasion
+  - attack.t1562
+labels:
+  severity: warning
+  team: security
+annotations:
+  summary: No DMARC aggregate report has reached Loki for three days
+  description: parsedmarc, its Gmail token, the reports mailbox, the dmarc-reports group or the DMARC record is broken, so the DMARC alerts cannot see spoofed mail.
+  runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcReportsStopped.md

@@ -1,0 +1,30 @@
+title: DmarcSpoofedSender
+id: 4c88cce5-6e38-4e13-95dc-60fcaae3ff26
+status: experimental
+description: A receiver reported mail claiming to be from russetleaf.dev that failed DMARC, sent from a host outside Google's and Amazon SES's mail servers (by its reverse DNS); someone may be sending as the domain.
+summary: "Mail failing DMARC for russetleaf.dev from {{ $labels.source_ip_address }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcSpoofedSender.md
+tags:
+  - attack.initial-access
+  - attack.t1566
+logsource:
+  product: parsedmarc
+  service: aggregate
+detection:
+  selection:
+    header_from: russetleaf.dev
+    dmarc_aligned: 'false'
+  filter_known_senders:
+    source_base_domain:
+      - google.com
+      - amazonses.com
+  condition: selection and not 1 of filter_*
+fields:
+  - source_ip_address
+falsepositives:
+  - A new service sending as russetleaf.dev that is not yet in SPF or signing with DKIM
+  - A forwarder or mailing list that breaks the DKIM signature of genuine mail
+level: high
