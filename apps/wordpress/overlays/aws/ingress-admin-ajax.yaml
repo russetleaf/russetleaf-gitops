@@ -22,6 +22,9 @@
 #   case-sensitive"
 #   (https://docs.aws.amazon.com/elasticloadbalancing/latest/application/rule-condition-types.html),
 #   so /wp-admin/admin-ajax.php?action=... matches and no other /wp-admin path does.
+# - Host aws.russetleaf.dev, as on the other two (PENDING step 1.2 spec decision 11;
+#   option B reverts it to origin.aws.russetleaf.dev, and with no sign-in in front of
+#   /wp-admin this Ingress is no longer needed).
 # - The same X-Origin-Verify condition as the other two rules (PENDING value, as there),
 #   and the same backend protocol and health check (decision 3's recommendation A,
 #   PENDING).
