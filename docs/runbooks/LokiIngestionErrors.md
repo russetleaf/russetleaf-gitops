@@ -84,7 +84,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
     Expected: `annotated` three times, `restarted` three times, the three rollouts complete, then `0`.
 
-    The organization **Security**'s data source **Loki** holds the `security` password typed in by hand, not from Secrets Manager, so after a rotation enter the new one there too. The click path follows Grafana's documentation: "Click **Connections** in the left-side menu. Click **Data sources**. Select the data source" ([Data source management](https://grafana.com/docs/grafana/latest/administration/data-source-management/)); "**Basic authentication** … Enter the user name and password for your Loki server", and "Click **Save & test** at the bottom of the settings. … When the test succeeds, Grafana displays a success message confirming the data source is working" ([Configure the Loki data source](https://grafana.com/docs/grafana/latest/datasources/loki/configure/)). Grafana's documentation does not describe how a saved password is replaced; Grafana's source (`SecretInput` in `@grafana/ui`) shows a saved password as a disabled field reading `configured`, with a **Reset** button beside it that empties the field.
+    The organization **Security**'s data source **Loki** holds the `security` password typed in by hand, not from Secrets Manager, so after a rotation enter the new one there too. The click path follows Grafana's documentation. Its permissions steps in [Data source management](https://grafana.com/docs/grafana/latest/administration/data-source-management/) open a data source this way: "1. Click **Connections** in the left-side menu. 2. Click **Data sources**. 3. Select the data source to which you want to assign permissions. 4. On the Permissions tab, click **Add a permission**." (only steps 1 to 3 apply here), and the same page says "By default, only users with the `Admin` role can edit data sources." [Configure the Loki data source](https://grafana.com/docs/grafana/latest/datasources/loki/configure/): "**Basic authentication** … Enter the user name and password for your Loki server", and "Click **Save & test** at the bottom of the settings. … When the test succeeds, Grafana displays a success message confirming the data source is working". Grafana's documentation does not describe how a saved password is replaced; Grafana's source ([`SecretInput.tsx`](https://github.com/grafana/grafana/blob/v13.4.0/packages/grafana-ui/src/components/SecretInput/SecretInput.tsx) in `@grafana/ui`, v13.4.0) shows a saved password as a disabled field reading `configured`, with a **Reset** button beside it that empties the field.
 
     1. **Put the `security` password on the clipboard,** in the operator's own terminal. The profile `rl-onprem-admin` is russetleaf-onprem with the `admin` permission set, which may read the Secrets Manager entry `rl/onprem/logging/loki-gateway-credentials`. First check the AWS sign-in:
 
@@ -109,25 +109,37 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
         Expected: `Password on the clipboard`; the value is never shown.
 
-    2. **Open the data source:** in Grafana (`https://monitoring.russetleaf.dev`), signed in as a server administrator (through Cloudflare Access, with its Google login method or the one-time PIN, then the admin account until step 4.7, user `admin` and the password from the Bitwarden item `rl-onprem - Grafana admin login`; from step 4.7 on, a member of the platform-admin group through Google sign-in), switch to the organization **Security** if it is not the current one (the user icon in the top right corner > **Switch organization** > **Switch to** next to **Security**); then **Connections** (left-side menu) > **Data sources** > **Loki**.
+    2. **Sign in, check the role, and open the data source.** Open `https://monitoring.russetleaf.dev`. The prompts come in this order:
+        1. **Cloudflare Access** (its sign-in page at `russetleaf.cloudflareaccess.com`) offers two login methods; use either:
+            - **Google:** select the option that names Google (Cloudflare's documentation does not give its label). Google asks for the Workspace account, `<name>@russetleaf.dev`, its user name and password in the Bitwarden item `Google Workspace russetleaf - operator login` (if Google is not already signed in with it), then a touch of a YubiKey, the account's enforced security key.
+            - **One-time PIN:** enter the Workspace address, `<name>@russetleaf.dev` (the username of the Bitwarden item `Google Workspace russetleaf - operator login`), and select **Send login code**; the page says "A code has been emailed to you"; read the code from that mailbox, paste it, and select **Sign in** ([Cloudflare: One-time PIN login](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)).
+        2. **Grafana**, until step 4.7: the user name `admin` and its password, from the Bitwarden item `rl-onprem - Grafana admin login`. From step 4.7 on, Grafana's own sign-in goes through Dex with Google sign-in, as a member of the platform-admin group; the label of that sign-in button and the Dex prompts are not documented yet (step 4.7 documents them).
 
-        Expected: the data source's **Settings** tab, with **Connection** > **URL** `http://logging-loki-gateway.logging.svc`, and under **Authentication** the method **Basic authentication**, **User** `security` and **Password** showing `configured`.
+        Then check, read-only, that the user is `Admin` in **Security**: the user icon in the top right corner > **Profile**, and scroll to the **Organizations** section (Grafana's [user preferences](https://grafana.com/docs/grafana/latest/administration/user-management/user-preferences/): "Click the user icon in the top right corner of the page and select Profile", "Scroll down to the Organizations section", which lists each organization's **Name** and **Role**).
+
+        Expected: a row **Security** with the role `Admin`. If there is no row **Security**, stop: the organization is missing; follow [`grafana-security-org-missing.md`](grafana-security-org-missing.md). If the role is not `Admin`, stop: the user cannot edit the data source; sign in as the user that created the organization, whom Grafana makes its administrator ("Grafana creates the organization, adds you as the organization administrator", [Organization management](https://grafana.com/docs/grafana/latest/administration/organization-management/)).
+
+        Switch to the organization **Security** if it is not the current one (the user icon in the top right corner > **Switch organization** > **Switch to** next to **Security**); then **Connections** (left-side menu) > **Data sources** > **Loki**.
+
+        Expected: the data source's **Settings** tab, with **Connection** > **URL** `http://logging-loki-gateway.logging.svc`, and under **Authentication** the method **Basic authentication**, **User** `security` and **Password** showing `configured`. If **Data sources** lists no **Loki** in **Security**, stop: follow [`grafana-security-org-missing.md`](grafana-security-org-missing.md), which creates it.
 
     3. **Replace the password:** under **Authentication**, select **Reset** beside **Password**; paste the clipboard into the empty **Password** field; leave **User** `security` and every other setting as they are; select **Save & test** at the bottom of the settings.
 
-        Expected: a green success message confirming the data source is working (its exact text is checked on the screen), and **Password** showing `configured` again. A `401` or authentication error means the pasted value is not the current one: repeat steps 1 and 3.
+        Expected: a green success message confirming the data source is working (its exact text is checked on the screen), and **Password** showing `configured` again. A `401` or authentication error means the pasted value is not the current one: repeat steps 1 and 3. The old password cannot be shown refused, as a changed credential usually is: a rotation with `tofu apply -replace` on `random_password.loki_gateway` (in `russetleaf-infra/envs/onprem`) leaves no copy of the old value, in Secrets Manager or in the state, to try.
 
-    4. **Clear the clipboard:**
+    4. **Clear the clipboard and check it is empty:**
 
         ```bash
         wl-copy --clear
+        [ -z "$(wl-paste -n 2>/dev/null)" ] && echo "Clipboard empty" || echo "Clipboard NOT empty"
         ```
 
-        Expected: no output.
+        Expected: `Clipboard empty`.
 
-    5. **Check it:** **Explore**, organization **Security**, data source **Loki**, query `{job="kube-audit"}` over the last 15 minutes.
+    5. **Check it:** **Explore** (left-side menu); check that the current organization is **Security** (switch as in step 2 if not); in the data source picker at the upper left, **Loki**; in the query editor, the **Code** tab; the query `{job="kube-audit"}`; in the time picker, **Last 15 minutes**; then **Run query** at the upper right. The labels follow Grafana's documentation ([Get started with Explore](https://grafana.com/docs/grafana/latest/visualizations/explore/get-started-with-explore/): "Click on **Explore** in the left side menu", "Select a data source from the drop-down in the upper left", "Click **Run query** in the upper right to run your query"; [Loki query editor](https://grafana.com/docs/grafana/latest/datasources/loki/query-editor/): "select the corresponding **Builder** and **Code** tabs"); where the screen differs, follow the screen and fix this runbook.
 
-        Expected: audit events from after the rotation.
+        Expected: audit events timestamped after the rotation, and no error from the data source.
+
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation
