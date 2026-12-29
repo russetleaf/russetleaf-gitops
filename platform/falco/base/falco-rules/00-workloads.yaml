@@ -1,0 +1,43 @@
+# The RussetLeaf workloads the custom rules watch (step 7.1; ADR 1015). Loaded after
+# Falco's own rules (falco_rules.yaml), whose macros these use (spawned_process,
+# container, shell_procs), and before this folder's other files, which Falco reads
+# in name order. Every list and macro here starts rl_, so none overrides an upstream
+# one.
+#
+# Kubernetes metadata comes from the container runtime's annotations (the chart's
+# default; step 7.1 decision 3 is pending): the pod's name, namespace and labels, and
+# the container's name, which is all these macros read.
+
+# The WordPress Deployment's pods (the russetleaf-wordpress chart's Deployment
+# wordpress, component web). The chart's other pods, the CronJob wordpress-cron and
+# the Job wordpress-install, carry the components cron and install and are not
+# watched by these rules: they run wp-cli, and the install Job runs a bash script.
+- macro: rl_wordpress_web_pod
+  condition: >
+    (container
+     and k8s.ns.name = wordpress
+     and k8s.pod.label[app.kubernetes.io/name] = wordpress
+     and k8s.pod.label[app.kubernetes.io/component] = web)
+
+# The WordPress container itself.
+- macro: rl_wordpress_container
+  condition: (rl_wordpress_web_pod and container.name = wordpress)
+
+# The apache_exporter sidecar.
+- macro: rl_wordpress_exporter_container
+  condition: (rl_wordpress_web_pod and container.name = apache-exporter)
+
+# The process names of the container's start: the image keeps the base image's
+# ENTRYPOINT docker-entrypoint.sh ("#!/usr/bin/env bash", so env and then bash run it)
+# and CMD apache2-foreground ("#!/bin/bash"), which ends with "exec apache2
+# -DFOREGROUND". A script's process name is its file name cut to 15 characters
+# (docker-entrypoi, apache2-foregro), so both forms are listed.
+- list: rl_wordpress_entrypoint_names
+  items: [bash, env, docker-entrypoi, docker-entrypoint.sh, apache2-foregro, apache2-foreground]
+
+# The container's first process running one of the two scripts.
+- macro: rl_wordpress_entrypoint
+  condition: >
+    (proc.vpid = 1
+     and proc.name in (rl_wordpress_entrypoint_names)
+     and (proc.cmdline contains docker-entrypoint.sh or proc.cmdline contains apache2-foreground))

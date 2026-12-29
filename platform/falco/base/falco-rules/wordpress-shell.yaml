@@ -1,0 +1,21 @@
+# A shell in a WordPress pod (step 7.1): any shell started in a container of the
+# WordPress Deployment's pods, other than the container's first process running the
+# entrypoint scripts (proc.vpid = 1). Falco's own "Terminal shell in container" rule
+# matches an interactive kubectl exec too, at priority NOTICE, below Falcosidekick's
+# minimum for Alertmanager; this rule alerts on every shell in these pods, with or
+# without a terminal.
+- rule: RussetLeaf shell in a WordPress pod
+  desc: >
+    A shell started in a container of a WordPress pod (the WordPress container or its
+    apache_exporter sidecar) other than the WordPress container's start.
+  condition: >
+    spawned_process
+    and rl_wordpress_web_pod
+    and shell_procs
+    and not (container.name = wordpress and rl_wordpress_entrypoint)
+  output: >
+    Shell in a WordPress pod | process=%proc.name proc_exepath=%proc.exepath command=%proc.cmdline
+    parent=%proc.pname pvpid=%proc.pvpid terminal=%proc.tty user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: ERROR
+  tags: [russetleaf, container, shell, mitre_execution, T1059.004]

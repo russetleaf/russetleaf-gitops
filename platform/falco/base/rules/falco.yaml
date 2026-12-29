@@ -1,0 +1,58 @@
+# Falco's own health (step 7.1): runtime detection stopped on a node, events lost
+# before Falco read them, or events Falcosidekick could not deliver. Every alert is
+# labeled team=security for #rl-security; FalcoNotRunning is also critical, which the
+# security route's continue sends on to #rl-critical (platform/monitoring). Unit tests
+# in tests/falco.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: falco
+spec:
+  groups:
+    - name: falco
+      rules:
+        # Fewer ready Falco pods than nodes, from kube-state-metrics; a DaemonSet that
+        # no longer reports, or one whose pods no node schedules, counts as none ready.
+        - alert: FalcoNotRunning
+          expr: |
+            count(kube_node_info)
+            -
+            (sum(kube_daemonset_status_number_ready{namespace="falco", daemonset="falco"}) or vector(0))
+            > 0
+          for: 10m
+          labels:
+            severity: critical
+            team: security
+          annotations:
+            summary: Falco is not running on every node
+            description: '{{ $value }} node(s) have had no ready Falco pod for 10 minutes; nothing detects shells, writes or unlisted processes there.'
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcoNotRunning.md
+        # Falcosidekick counts each event it sends per output; status "error" is a
+        # failed send (falcosidekick 2.35.1, outputs/constants.go).
+        - alert: FalcosidekickOutputErrors
+          expr: |
+            sum by (destination) (
+              increase(falcosecurity_falcosidekick_outputs_total{namespace="falco", status="error"}[10m])
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+            team: security
+          annotations:
+            summary: Falcosidekick cannot deliver events to {{ $labels.destination }}
+            description: Falcosidekick has failed to send Falco events to {{ $labels.destination }} for 5 minutes; security alerts or their copies in Loki are being lost.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcosidekickOutputErrors.md
+        # Kernel events dropped before Falco read them from the probe's ring buffer.
+        - alert: FalcoEventsDropped
+          expr: |
+            sum by (pod) (
+              increase(falcosecurity_scap_n_drops_total{namespace="falco"}[10m])
+            ) > 0
+          for: 5m
+          labels:
+            severity: warning
+            team: security
+          annotations:
+            summary: Falco in {{ $labels.pod }} is dropping kernel events
+            description: Falco in {{ $labels.pod }} has dropped kernel events for 5 minutes; rules may miss what happened on that node meanwhile.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcoEventsDropped.md
