@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # ready_for_review as well as the defaults, so the manifests job's placeholder check
+    # runs when a draft is marked ready, without a new push.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -50,6 +53,13 @@ jobs:
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Forbid placeholder digests
+        # The render skips a source pinned at the placeholder digest (sha256: and 64
+        # zeros) until the chart's first release; this step fails on any pull request
+        # that is not a draft and on every push to main, so a placeholder is never
+        # merged untested (step 5.2 spec, decision 9).
+        if: github.event_name == 'push' || github.event.pull_request.draft == false
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --forbid-placeholders
       - name: Validate the schemas
         run: >-
           kubeconform -strict -summary -skip CustomResourceDefinition
