@@ -89,6 +89,8 @@ kubectl -n wordpress create job --from=cronjob/wordpress-6h wordpress-6h-manual-
 
 **Expected:** `job.batch/wordpress-6h-manual-<time> created`; then `kubectl -n wordpress get job wordpress-6h-manual-<time>` shows `COMPLETIONS` `1/1` once the dump is uploaded.
 
+From step 4.7 on, that command needs a member of `russetleaf-platform-admin@russetleaf.dev`: the `operator` role may not create Jobs, since a Job's pod can take any ServiceAccount's rights and mount any Secret in its namespace (step 4.7, `platform/rbac/base/clusterroles.yaml`).
+
 ## Related
 
 [`MariaDBDown.md`](MariaDBDown.md).
