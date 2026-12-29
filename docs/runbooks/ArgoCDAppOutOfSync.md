@@ -42,7 +42,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 - **A failed or pending sync** (risk depends on the change, reversible, command): `argocd app sync <name> --core`; for `cilium`, follow the hand-off for that change (sync, then restart its operator and agents).
 - **A bad change** (risk low, reversible, Git): revert the pull request.
-- **An emergency change outside Git:** open the pull request that records or reverts it (the 24-hour rule in [`incident-response.md`](incident-response.md)).
+- **An emergency change outside Git:** open the pull request that records or reverts it, then turn auto-sync back on (the 24-hour rule, steps 4 and 5 of [`emergency-change.md`](emergency-change.md)).
 
 ## Escalation
 

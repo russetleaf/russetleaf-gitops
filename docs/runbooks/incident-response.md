@@ -45,7 +45,7 @@ Each alert's runbook lists its own.
 
 Work in this order, and say in the thread when each stage ends:
 
-1. **Stabilize:** stop the harm from growing (take the affected component out of service, revert the change that caused it, block the attack). Changes go through Git and Argo CD; only in a SEV1 when GitHub or Argo CD is down, or too slow to contain an attack, through the emergency-change runbook (`emergency-change.md`, step 7.14), with every command posted in the thread and a pull request within 24 hours.
+1. **Stabilize:** stop the harm from growing (take the affected component out of service, revert the change that caused it, block the attack). Changes go through Git and Argo CD; only in a SEV1 when GitHub or Argo CD is down, or too slow to contain an attack, through the emergency-change runbook ([`emergency-change.md`](emergency-change.md), step 7.14), with every command posted in the thread and a pull request within 24 hours.
 2. **Preserve evidence** (security incidents): before deleting, restarting or rebuilding anything, keep what the forensics runbook (`compromised-container.md`, step 7.13) asks for; logs and metrics older than their retention are lost.
 3. **Recover:** restore the service, then check it the way the alert would (the alert resolves, the site loads from outside).
 4. **Hand off:** a leaked credential to the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/); personal data exposed to the breach runbook (`personal-data-breach.md`), whose 72-hour clock starts when the exposure is found; SEV1 and SEV2 to a postmortem.
