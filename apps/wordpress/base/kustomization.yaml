@@ -1,6 +1,6 @@
 # WordPress's own objects beside its chart in the Application wordpress (step 5.2): the
-# Secrets the chart mounts (sync wave -1) and the alerts (their promtool tests are in
-# rules/tests/). The chart (russetleaf-wordpress, pinned by digest in
+# Secrets the chart mounts (sync wave -1), the alerts (their promtool tests are in
+# rules/tests/) and the backup before every rollout, a PreSync hook (step 5.7). The chart (russetleaf-wordpress, pinned by digest in
 # bootstrap/onprem/wordpress.yaml) makes everything else.
 #
 # A change to the labels below changes wordpress-salts' labels too, which makes External
@@ -15,5 +15,6 @@ labels:
       env: prod
     includeSelectors: false
 resources:
+  - backup-presync.yaml
   - externalsecrets.yaml
   - rules/wordpress.yaml

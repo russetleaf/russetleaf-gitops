@@ -114,6 +114,49 @@ configs:
         end
       end
       return hs
+    # MariaDB Operator's Backup (step 5.7, decision 1A), replacing Argo CD's bundled check,
+    # which reports healthy while no condition is False and so passes a failed one-off
+    # backup (Complete, True, reason JobFailed). The operator sets one condition, Complete
+    # (pkg/condition/complete.go): from a Job for a one-off Backup (JobRunning,
+    # JobSuspended, JobFailed, JobComplete) and from a CronJob for a scheduled one
+    # (CronJobScheduled, CronJobRunning, CronJobFailed, CronJobSuccess); and, for either,
+    # Failed (SetCompleteFailed, Complete False, reason Failed) when the operator cannot
+    # reconcile the Backup at all, which is degraded too. A one-off Backup
+    # is healthy only on JobComplete, so the PreSync hook wordpress-presync
+    # (apps/wordpress/base/backup-presync.yaml) holds the sync until the dump is written,
+    # and a failed one stops it; a scheduled one (wordpress-6h) is degraded only when its
+    # last run failed. Custom checks are per kind, so this one judges both.
+    resource.customizations.health.k8s.mariadb.com_Backup: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = "Waiting for the backup's Complete condition"
+      if obj.status == nil or obj.status.conditions == nil then
+        return hs
+      end
+      local scheduled = obj.spec ~= nil and obj.spec.schedule ~= nil
+      for _, condition in ipairs(obj.status.conditions) do
+        if condition.type == "Complete" then
+          hs.message = (condition.reason or "") .. ": " .. (condition.message or "")
+          if condition.reason == "Failed" then
+            hs.status = "Degraded"
+          elseif scheduled then
+            if condition.reason == "CronJobFailed" then
+              hs.status = "Degraded"
+            elseif condition.reason == "CronJobScheduled" or condition.reason == "CronJobRunning" or condition.reason == "CronJobSuccess" then
+              hs.status = "Healthy"
+            end
+          else
+            if condition.reason == "JobComplete" and condition.status == "True" then
+              hs.status = "Healthy"
+            elseif condition.reason == "JobFailed" then
+              hs.status = "Degraded"
+            elseif condition.reason == "JobSuspended" then
+              hs.status = "Suspended"
+            end
+          end
+        end
+      end
+      return hs
 
 # Metrics Services for Prometheus (step 4.4), without ServiceMonitors, which live in
 # platform/monitoring: these values also render a fresh bootstrap, where the
