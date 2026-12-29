@@ -33,11 +33,11 @@ Commands run from the workstation with the WireGuard tunnel up and the operator'
     ```bash
     nmcli connection up rl-onprem-vpn
     for ip in 10.10.0.11 10.10.0.12 10.10.0.13; do
-      echo "== ${ip}"; talosctl -n "${ip}" -e "${ip}" version --short 2>&1 | tail -n 2
+      echo "== ${ip}"; talosctl -n "${ip}" -e "${ip}" version 2>&1 | grep -E 'Tag:|error'
     done
     ```
 
-    Look for: which nodes print a `Server:` version. A node that prints an error is down or unreachable. Note the survivor's address; the commands below use it as `survivor`.
+    Look for: under each address, a node that answers prints two `Tag:` lines, the client's and then the server's; a node that prints only the client's `Tag:` line and an error is down or unreachable. Note the survivor's address; the commands below use it as `survivor`.
 
 2. **The etcd service and members on each node that answers** (here the survivor is `10.10.0.13`; use the address found in step 1):
 
@@ -82,8 +82,11 @@ Follow the fixes in order. Fixes 2 to 4 are **commands**, recorded in the incide
 umask 077
 mkdir -p ~/.local/state/russetleaf/etcd/recovery
 cd ~/.local/state/russetleaf/etcd/recovery
-talosctl -n "${survivor}" -e "${survivor}" etcd snapshot "rl-onprem-etcd-$(date -u +%Y%m%dT%H%M%SZ).snapshot"
+fresh="rl-onprem-etcd-$(date -u +%Y%m%dT%H%M%SZ).snapshot"
+talosctl -n "${survivor}" -e "${survivor}" etcd snapshot "${fresh}"
 ```
+
+Expected, when it succeeds: `etcd snapshot saved to "rl-onprem-etcd-<YYYYMMDDTHHMMSSZ>.snapshot"` with its size. That file, named in `${fresh}`, is the copy to recover from: it is consistent and newer than any other, so skip the direct copy below and set `recover_from="${fresh}"` for Fix 4, which restores it without `--recover-skip-hash-check`.
 
 Sidero Labs: "If the `etcd` cluster is not healthy (for example, if quorum has already been lost), the `talosctl etcd snapshot` command might fail." If it fails, copy the database directly from the survivor's data directory, which "might not be fully consistent (if the `etcd` process is running)":
 
@@ -92,7 +95,7 @@ talosctl -n "${survivor}" -e "${survivor}" cp /var/lib/etcd/member/snap/db .
 ls -l db
 ```
 
-Then choose the file to recover from:
+When the fresh snapshot failed, choose the file to recover from:
 
 - the direct copy `db`, when it is newer than the newest regular snapshot (Checks, step 4), which is the usual case; the restore then needs `--recover-skip-hash-check`;
 - otherwise the newest regular snapshot, copied into this folder, with no extra flag; set its name for Fix 4 (`recover_from=rl-onprem-etcd-<YYYYMMDDTHHMMSSZ>.snapshot`, the file's real name).
@@ -101,13 +104,13 @@ Take the direct copy **before** Fix 3: wiping EPHEMERAL deletes the survivor's e
 
 ### Fix 3: wipe EPHEMERAL on every control-plane node that is up
 
-**Risk:** high: it deletes the node's etcd data, and the node's local volumes on EPHEMERAL. **Reversible:** no; only Fix 2's copy brings the data back. Sidero Labs: "If a control plane node is up but `etcd` isn't, wipe the node's EPHEMERAL partition." Run it on the survivor, and on any other control-plane node that is up but whose etcd cannot join:
+**Risk:** high: it deletes the node's etcd data and everything else on EPHEMERAL. The local-path volumes are on a separate user volume, `local-path-provisioner` (`envs/onprem/talos.tf`), which a wipe by label keeps ("just wipe selected system disk partitions by label but keep other partitions intact", Sidero Labs' reset page). **Reversible:** no; only Fix 2's copy brings the etcd data back. Sidero Labs: "If a control plane node is up but `etcd` isn't, wipe the node's EPHEMERAL partition to remove the `etcd` data directory". Run it on the survivor, and on any other control-plane node that is up but whose etcd cannot join:
 
 ```bash
 talosctl -n "${survivor}" -e "${survivor}" reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL
 ```
 
-The node restarts. Then check that etcd waits to be bootstrapped; Sidero Labs: "Make sure all `etcd` service instances are in `Preparing` state":
+The node restarts. Then check that etcd waits to be bootstrapped; Sidero Labs: "At this point, all control plane nodes should boot up, and `etcd` service should be in the `Preparing` state.":
 
 ```bash
 talosctl -n "${survivor}" -e "${survivor}" service etcd
@@ -142,7 +145,7 @@ Expected: one etcd member, the survivor; the service `Running` and `OK`; `ok` fr
 
 ### Fix 5: rejoin the two lost nodes
 
-**Risk:** medium. **Reversible:** yes, until the nodes join. Follow [`replace-node.md`](replace-node.md)'s fix for a node that is lost for good, once for each node, one at a time: delete its old `Node` object, re-install it (or its replacement) in maintenance mode, and re-apply its configuration from `envs/onprem`. The restored etcd has one member, so no old member needs removing. After both:
+**Risk:** medium. **Reversible:** yes, until the nodes join. For each lost node, one at a time: delete its old `Node` object (`kubectl delete node <node>`), then follow [`replace-node.md`](replace-node.md)'s Fixes 3, 4 and 5 to re-install it (or its replacement) in maintenance mode, re-apply its configuration from `envs/onprem` and check it. Do **not** run replace-node's Fix 2: the restored etcd has one member, the survivor, so there is no old member to remove, and `etcd remove-member` is not needed; nor is the out-of-service taint, since the Node object is deleted. After both:
 
 ```bash
 talosctl -n 10.10.0.11,10.10.0.12,10.10.0.13 -e "${survivor}" etcd status

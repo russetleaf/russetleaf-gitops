@@ -163,7 +163,10 @@ kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
 
 Expected: `node/rl-onprem-cp01 condition met`; three members agreeing on one leader, with no errors; the node's `role` label from the table above; Cilium's agent and a CoreDNS pod running on it, and three CoreDNS pods on three nodes.
 
-Then MariaDB. A member whose local volume was on the old node stays `Pending`, since its claim is bound to a volume that no longer exists. Check which member is the replica, and only then delete that member's claim and pod; the operator sets the replica up again from the primary ([`MariaDBReplicationBroken.md`](MariaDBReplicationBroken.md)):
+Then MariaDB. A member whose local volume was on the old node stays `Pending`, since its claim is bound to a volume that no longer exists. Check which member is the replica, and only then delete that member's claim and pod; the operator sets the replica up again from the primary ([`MariaDBReplicationBroken.md`](MariaDBReplicationBroken.md)).
+
+> [!WARNING]
+> **Not a vendor production procedure.** The two `delete` commands below are adapted from the "Replica recovery" section of mariadb-operator's [replication documentation](https://github.com/mariadb-operator/mariadb-operator/blob/v26.10.2/docs/replication.md), where they simulate an error for a test and are marked "Do not perform the following steps in a production environment." The vendor documents no production procedure for a replica whose node is lost. This step is confirmed, or replaced, at the step 7.11 rehearsal.
 
 ```bash
 kubectl -n wordpress get mariadb mariadb
