@@ -1,0 +1,30 @@
+# The RuntimeClasses (step 6.5; ADR 1009): gvisor, for the runner pods and the
+# WordPress trial. Wave 0: nothing in the earlier waves names it. A pod that names a
+# RuntimeClass that does not exist fails, so the runners' runtimeClassName (step 5.5's
+# values) goes in only after this Application is synced.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: runtime-classes
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/runtime-classes/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    # RuntimeClasses are cluster-wide and ignore it, but the platform project allows
+    # only listed namespaces, and refuses an Application with none.
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
