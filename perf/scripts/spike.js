@@ -8,7 +8,7 @@
 // massive rushes of utilization." Run in staging first, then in production at a quiet
 // time (spec 7.12). The thresholds are recorded, not used to stop the test.
 
-import { discover, mixJourneys, options as runOptions, stagedScenario, summary } from './lib-common.js';
+import { discover, mixJourneys, options as runOptions, stagedScenario, summary, vusPerScenario } from './lib-common.js';
 import { home } from './home.js';
 import { posts } from './posts.js';
 import { search } from './search.js';
@@ -26,7 +26,12 @@ const STAGES = [
   ['5m', 1],
 ];
 
-export const options = runOptions(mixJourneys(), (journey, exec) => stagedScenario(journey, exec, STAGES, 400));
+// 80 VUs in all: about 400 MiB at 5 MB a VU, inside the runner's 512 MiB limit
+// (perf/base), until a run measures the real use per VU (lib-common.js).
+const JOURNEYS = mixJourneys();
+const MAX_VUS = vusPerScenario(80, JOURNEYS);
+
+export const options = runOptions(JOURNEYS, (journey, exec) => stagedScenario(journey, exec, STAGES, MAX_VUS));
 
 export function setup() {
   return discover();

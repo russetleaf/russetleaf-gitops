@@ -142,9 +142,22 @@ export function stagedScenario(journey, exec, stages, maxVUs) {
     startRate: base,
     timeUnit: '1m',
     preAllocatedVUs: Math.max(2, Math.ceil(base / 30)),
-    maxVUs,
+    maxVUs: Math.max(maxVUs, Math.max(2, Math.ceil(base / 30))),
     stages: stages.map(([duration, multiple]) => ({ duration, target: Math.round(base * multiple) })),
   };
+}
+
+// Each scenario's share of a runner's VUs: the total a runner's memory holds, split
+// evenly over the journeys, so the whole run never starts more VUs than the runner's
+// memory limit allows. k6: "Simple tests use ~1-5MB per VU. (1000VUs = 1-5GB)"
+// (https://grafana.com/docs/k6/latest/testing-guides/running-large-tests/). The totals
+// are set at 5 MB a VU, the top of that range, until a run measures this suite's real
+// use per VU (k6's method: run with 100 VUs and multiply the memory used); MAX_VUS
+// overrides the total for that measurement and after it. When the VUs run out, k6 counts
+// dropped_iterations: the generator, not the site, limited the rate.
+export function vusPerScenario(total, journeys) {
+  const budget = Number(__ENV.MAX_VUS || total);
+  return Math.max(1, Math.floor(budget / Object.keys(journeys).length));
 }
 
 // The journeys of the request mix ({ scenario: exported function name }), with the

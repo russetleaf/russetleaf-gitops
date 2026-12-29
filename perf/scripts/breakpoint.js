@@ -12,7 +12,7 @@
 // the load, so until the rehearsal with two runners shows that every runner stops,
 // the test runs with one runner, watched, and is stopped by deleting its TestRun.
 
-import { discover, mixJourneys, options as runOptions, stagedScenario, summary } from './lib-common.js';
+import { discover, mixJourneys, options as runOptions, stagedScenario, summary, vusPerScenario } from './lib-common.js';
 import { home } from './home.js';
 import { posts } from './posts.js';
 import { search } from './search.js';
@@ -24,9 +24,14 @@ export { home, posts, search, restApi, adminSignIn };
 const MULTIPLE = Number(__ENV.BREAKPOINT_MULTIPLE || 100);
 const RAMP = __ENV.RAMP || '1h';
 
+// 150 VUs in all: about 750 MiB at 5 MB a VU, inside the runner's 1 GiB limit
+// (perf/breakpoint), until a run measures the real use per VU (lib-common.js).
+const JOURNEYS = mixJourneys();
+const MAX_VUS = vusPerScenario(150, JOURNEYS);
+
 export const options = runOptions(
-  mixJourneys(),
-  (journey, exec) => stagedScenario(journey, exec, [[RAMP, MULTIPLE]], 2000),
+  JOURNEYS,
+  (journey, exec) => stagedScenario(journey, exec, [[RAMP, MULTIPLE]], MAX_VUS),
   true,
 );
 
