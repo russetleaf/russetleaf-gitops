@@ -414,6 +414,35 @@
             ]
         },
         {
+            "file": "/rendered/kubelet-serving-cert-approver.yaml",
+            "findings": [
+                {
+                    "resource": "ClusterRole.default.certificates:kubelet-serving-cert-approver",
+                    "check_ids": [
+                        "CKV_K8S_156"
+                    ]
+                },
+                {
+                    "resource": "Deployment.kubelet-serving-cert-approver.kubelet-serving-cert-approver",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.kubelet-serving-cert-approver.kubelet-serving-cert-approver.app.kubernetes.io/instance-kubelet-serving-cert-approver.app.kubernetes.io/name-kubelet-serving-cert-approver",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "RoleBinding.default.events:kubelet-serving-cert-approver",
+                    "check_ids": [
+                        "CKV_K8S_21"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/mariadb-operator.yaml",
             "findings": [
                 {
@@ -503,6 +532,27 @@
                     "resource": "ServiceAccount.default.mariadb-operator-webhook",
                     "check_ids": [
                         "CKV_K8S_21"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/metrics-server.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.kube-system.metrics-server",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_29",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.metrics-server.app.kubernetes.io/name-metrics-server.app.kubernetes.io/instance-metrics-server",
+                    "check_ids": [
+                        "CKV2_K8S_6"
                     ]
                 }
             ]

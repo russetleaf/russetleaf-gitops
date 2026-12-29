@@ -1,0 +1,29 @@
+# The kubelet serving-certificate approver, adopted from Talos's inline manifest
+# (improvement I1-107 in russetleaf-docs) and handed over from Talos by the procedure
+# step 3.1 used for Cilium and Argo CD. With Argo CD, after Cilium: on a rebuild it
+# approves the kubelets' serving certificates before metrics-server (wave -3) checks
+# them. Server-side, so Argo CD's field manager takes the fields Talos applied.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kubelet-serving-cert-approver
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/kubelet-serving-cert-approver/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kubelet-serving-cert-approver
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

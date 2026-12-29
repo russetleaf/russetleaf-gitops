@@ -40,6 +40,18 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The kubelet serving-certificate approver's release in the address of its manifest (platform/kubelet-serving-cert-approver, improvement I1-107); the image in the same kustomization.yaml moves with it (packageRules).",
+      "managerFilePatterns": [
+        "/^platform/kubelet-serving-cert-approver/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/alex1989hu/kubelet-serving-cert-approver/(?<currentValue>v[0-9.]+)/"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "alex1989hu/kubelet-serving-cert-approver"
     }
   ],
   "packageRules": [
@@ -58,6 +70,22 @@
         "quay.io/jetstack/trust-manager"
       ],
       "groupName": "trust-manager"
+    },
+    {
+      "description": "The kubelet serving-certificate approver's manifest and its image in one pull request, so the image pinned by digest moves with the release whose manifest runs it (improvement I1-107).",
+      "matchPackageNames": [
+        "alex1989hu/kubelet-serving-cert-approver",
+        "ghcr.io/alex1989hu/kubelet-serving-cert-approver"
+      ],
+      "groupName": "kubelet-serving-cert-approver"
+    },
+    {
+      "description": "metrics-server's chart and its image in one pull request, so the image pinned by digest moves with the chart (improvement I1-107).",
+      "matchPackageNames": [
+        "metrics-server",
+        "registry.k8s.io/metrics-server/metrics-server"
+      ],
+      "groupName": "metrics-server"
     },
     {
       "description": "External Secrets' chart and its image in one pull request (step 4.2).",
