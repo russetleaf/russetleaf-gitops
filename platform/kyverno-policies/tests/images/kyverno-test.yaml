@@ -5,7 +5,9 @@
 # action), so its result shows whether Kyverno v1.20 reads that format (spec 6.1). The
 # WordPress policy's failing case runs its attestors against the rotation image
 # (test-wordpress-policy-on-rotation.yaml); its passing case waits for step 5.1's first
-# published image.
+# published image. The mirror policy's failing case does the same
+# (test-mirrored-policy-on-rotation.yaml); its passing case waits for the first run of
+# mirror-images.yml on main.
 apiVersion: cli.kyverno.io/v1alpha1
 kind: Test
 metadata:
@@ -16,6 +18,7 @@ policies:
   - ../../base/project/images-cert-manager.yaml
   - test-wrong-identity.yaml
   - test-wordpress-policy-on-rotation.yaml
+  - test-mirrored-policy-on-rotation.yaml
 resources:
   - resources.yaml
 results:
@@ -41,6 +44,11 @@ results:
     result: pass
   - isImageValidatingPolicy: true
     policy: test-wordpress-policy-on-rotation
+    kind: Pod
+    resources: [rotation]
+    result: fail
+  - isImageValidatingPolicy: true
+    policy: test-mirrored-policy-on-rotation
     kind: Pod
     resources: [rotation]
     result: fail

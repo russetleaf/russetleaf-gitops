@@ -12,6 +12,7 @@ The project's documentation, plans and architecture decisions are published at [
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
 - `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings); `tools/crd_schemas.py` gives kubeconform Kyverno's schemas from its chart.
 - `tools/verify_upstream_images.py` and `tools/rbac_check.py`: CI's checks of the images Kyverno never sees at admission, and of Kubescape's RBAC findings against `docs/security/rbac-accepted.yaml` (step 6.1); `platform/kyverno-policies/README.md` describes the policies' own tests.
+- `.github/mirror-images.txt`: the upstream images whose publishers do not sign them, which `.github/workflows/mirror-images.yml` copies by digest into `ghcr.io/russetleaf`, signs and attests from `main`, for the image policy `images-mirrored` to admit (step 6.1, decision 2A).
 
 To check a change locally, render it and run the same checks as CI:
 

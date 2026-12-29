@@ -25,6 +25,17 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The mirror list's sources, by tag and digest (.github/mirror-images.txt, copied into GHCR by mirror-images.yml; step 6.1, decision 2A).",
+      "managerFilePatterns": [
+        "/^\\.github/mirror-images\\.txt$/"
+      ],
+      "matchStrings": [
+        "(?<depName>[a-z0-9.-]+(?:/[a-z0-9._-]+)+):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[a-f0-9]{64}) ghcr\\.io/russetleaf/"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
@@ -130,6 +141,52 @@
         "ghcr.io/kyverno/policy-reporter"
       ],
       "groupName": "policy-reporter"
+    },
+    {
+      "description": "The mirror list (step 6.1, decision 2A): merging an update publishes a new copy to GHCR from mirror-images.yml, a production change, so it never merges by itself.",
+      "matchFileNames": [
+        ".github/mirror-images.txt"
+      ],
+      "automerge": false,
+      "prBodyNotes": [
+        "Merging this publishes a new signed copy to `ghcr.io/russetleaf` through `mirror-images.yml`: review it as a production change. References to the copy move in a later pull request, once the workflow has run on `main`."
+      ]
+    },
+    {
+      "description": "Cilium's chart and the mirror list's entries for the images it pins (certgen, Hubble UI) in one pull request, so the copies stay at the digests the chart's values name (step 6.1).",
+      "matchPackageNames": [
+        "cilium",
+        "quay.io/cilium/certgen",
+        "quay.io/cilium/hubble-ui",
+        "quay.io/cilium/hubble-ui-backend"
+      ],
+      "groupName": "cilium",
+      "prBodyNotes": [
+        "Set the mirror list's Cilium entries (`.github/mirror-images.txt`) to the tags and digests the chart's `values.yaml` pins at this version, which may differ from the newest tags."
+      ]
+    },
+    {
+      "description": "Argo CD's chart and the mirror list's entry for its Redis image in one pull request, so the copy stays at the tag the chart's values name (step 6.1).",
+      "matchPackageNames": [
+        "argo-cd",
+        "ecr-public.aws.com/docker/library/redis"
+      ],
+      "groupName": "argo-cd",
+      "prBodyNotes": [
+        "Set the mirror list's Redis entry (`.github/mirror-images.txt`) to the tag the chart's `values.yaml` names at this version, with that tag's image index digest."
+      ]
+    },
+    {
+      "description": "Playwright's browser image on the mirror list (spec 5.11, decision 2B): tag and digest in its own pull request, merged before russetleaf-wordpress's Playwright group moves the library and the references to the copy.",
+      "matchFileNames": [
+        ".github/mirror-images.txt"
+      ],
+      "matchPackageNames": [
+        "mcr.microsoft.com/playwright"
+      ],
+      "prBodyNotes": [
+        "Once `mirror-images.yml` has published this tag on `main`, russetleaf-wordpress's Playwright group (`@playwright/test`, `@axe-core/playwright` and the `ghcr.io/russetleaf/playwright` references) moves to it, with new screenshot baselines (spec 5.11, decision 1A)."
+      ]
     }
   ]
 }

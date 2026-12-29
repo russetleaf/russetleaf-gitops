@@ -1,6 +1,7 @@
 # This program is licensed under the terms of the GNU General Public License v3.0.
 """Tests for tools/verify_upstream_images.py: the images it finds and the commands it
 builds, without running cosign."""
+import re
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,19 @@ class Command(unittest.TestCase):
 
     def test_unknown_repository_has_no_command(self):
         self.assertIsNone(vu.command('docker.io/library/nginx:1'))
+
+    def test_mirrored_copy_pins_the_mirror_workflow_on_main(self):
+        cmd, env = vu.command('ghcr.io/russetleaf/hubble-ui:v0.13.6@sha256:aa')
+        self.assertEqual(cmd[cmd.index('--certificate-github-workflow-repository') + 1],
+                         'russetleaf/russetleaf-gitops')
+        identity = cmd[cmd.index('--certificate-identity-regexp') + 1]
+        self.assertTrue(identity.endswith(r'mirror-images\.yml@refs/heads/main$'))
+        self.assertEqual(env, {})
+
+    def test_every_unsigned_image_has_a_copy_in_the_mirror_list(self):
+        listed = Path(__file__).resolve().parents[2].joinpath('.github', 'mirror-images.txt').read_text()
+        for upstream, (_, copy) in vu.UNSIGNED.items():
+            self.assertRegex(listed, rf'(?m)^{re.escape(upstream)}:\S+@sha256:[0-9a-f]{{64}} {re.escape(copy)}$')
 
 
 class Main(unittest.TestCase):

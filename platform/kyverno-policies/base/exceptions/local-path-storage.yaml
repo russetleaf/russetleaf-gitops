@@ -25,8 +25,11 @@ spec:
 ---
 # The rest of what the template cannot meet: it runs busybox as root, with no seccomp
 # profile, labels, resources or read-only root file system. The compensating control
-# holds every container to the busybox image pinned in config.yaml (by digest, mirrored
-# under decision 2A once the mirror exists), with no privilege and no added capabilities.
+# holds every container to the busybox image pinned in config.yaml (by digest), with no
+# privilege and no added capabilities. busybox is unsigned and belongs on the mirror of
+# decision 2A, but is not yet on its list (.github/mirror-images.txt): copying a GPL
+# binary into a public package is redistribution, whose source-offer duty is checked
+# first, as decision 2A records. Once it is mirrored, this check names the copy.
 apiVersion: policies.kyverno.io/v1
 kind: PolicyException
 metadata:

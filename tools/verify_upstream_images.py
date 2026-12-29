@@ -13,8 +13,10 @@ image needs its publisher's identity added here first.
 
 The identities were read from the published images' signatures with cosign on
 2026-12-28. Images whose publishers do not sign them are listed in UNSIGNED, with the
-reason; they are reported but do not fail the job until the mirror of decision 2A copies
-and signs them (spec 6.1, mirroring).
+reason and the copy that .github/workflows/mirror-images.yml makes of each (decision 2A,
+.github/mirror-images.txt); they are reported but do not fail the job until the charts'
+values point at the copies, which are then verified against the mirror workflow's
+identity on main, as any other entry in IDENTITIES.
 
 Usage: tools/verify_upstream_images.py --rendered DIR [--dry-run]
 """
@@ -79,14 +81,25 @@ IDENTITIES = {
         'kyverno/policy-reporter', None),
 }
 
+# The copies .github/workflows/mirror-images.yml makes and signs, by digest, on main only
+# (decision 2A; platform/kyverno-policies/base/project/images-mirrored.yaml checks the same
+# identity at admission elsewhere).
+MIRROR_IDENTITY = (
+    r'^https://github\.com/russetleaf/russetleaf-gitops/\.github/workflows/mirror-images\.yml@refs/heads/main$',
+    'russetleaf/russetleaf-gitops', None)
+
 # Image repositories whose publishers do not sign them (cosign found no signature,
-# 2026-12-28), reported until the mirror of decision 2A signs its copies.
+# 2026-12-28) -> (reason, the copy mirror-images.yml makes). Reported, without failing,
+# until the charts' values point at the copies.
 UNSIGNED = {
-    'quay.io/cilium/certgen': 'no signature published (Hubble certificate Job)',
-    'quay.io/cilium/hubble-ui': 'no signature published',
-    'quay.io/cilium/hubble-ui-backend': 'no signature published',
-    'ecr-public.aws.com/docker/library/redis': 'Docker Official Image, not signed with cosign',
+    'quay.io/cilium/certgen': ('no signature published (Hubble certificate Job)', 'ghcr.io/russetleaf/certgen'),
+    'quay.io/cilium/hubble-ui': ('no signature published', 'ghcr.io/russetleaf/hubble-ui'),
+    'quay.io/cilium/hubble-ui-backend': ('no signature published', 'ghcr.io/russetleaf/hubble-ui-backend'),
+    'ecr-public.aws.com/docker/library/redis': ('Docker Official Image, not signed with cosign',
+                                                'ghcr.io/russetleaf/redis'),
 }
+
+IDENTITIES.update({copy: MIRROR_IDENTITY for _, copy in UNSIGNED.values()})
 
 
 def repository(image):
@@ -128,7 +141,9 @@ def main(argv=None):
     failed = []
     for image in images(args.rendered, APPLICATIONS):
         if repository(image) in UNSIGNED:
-            print(f'UNSIGNED {image}: {UNSIGNED[repository(image)]} (mirror pending, decision 2A)')
+            reason, copy = UNSIGNED[repository(image)]
+            print(f'UNSIGNED {image}: {reason} (mirrored as {copy} by mirror-images.yml, decision 2A; '
+                  'the chart\'s values move to the copy once it is published)')
             continue
         built = command(image)
         if built is None:
