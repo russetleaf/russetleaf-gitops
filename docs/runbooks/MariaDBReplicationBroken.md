@@ -73,7 +73,7 @@ kubectl config current-context
 
 - **The recovery fails** (risk medium): read the recovery's backup Job and the replica's restore init container: `kubectl -n wordpress get pods | grep -E 'pb-recovery|pb-init'` then `kubectl -n wordpress logs <pod>`. An `AccessDenied` points to the key `rl/onprem/wordpress/db-physical-backup-access-key` (the `ExternalSecret` `mariadb-physical-backup-s3` must be `SecretSynced`) or its IAM policy. Do not delete the replica's claim by hand: the operator's documentation deletes a replica's PVC only in a demonstration marked "Do not perform the following steps in a production environment", and a replica set up empty cannot start from the promoted primary's binary log, which lacks the history before its promotion. Then escalate (below).
 
-    **Expected:** the pods' logs name the failing step; `kubectl -n wordpress get externalsecret mariadb-physical-backup-s3` shows `STATUS` `SecretSynced` and `READY` `True` once the key is fixed, and the next recovery attempt follows the first fix's Expected.
+    **Expected:** the pods' logs name the failing step; `kubectl -n wordpress get externalsecret mariadb-physical-backup-s3` shows `STATUS` `SecretSynced` and `READY` `True` once the key is fixed, and the next recovery attempt meets the Expected of the first fix.
 
 - **A certificate problem** (risk low): follow [`CertificateNotReady.md`](CertificateNotReady.md); the operator restarts the members when their certificates change.
 
