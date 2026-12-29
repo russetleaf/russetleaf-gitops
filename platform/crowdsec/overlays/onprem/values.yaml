@@ -90,6 +90,9 @@ config:
   # (design, "External uptime checks"), from its published list
   # https://uptime.betterstack.com/ips.txt, read on 2026-12-29; the list changes, so it
   # is compared with that page at the quarterly review (platform/crowdsec/README.md).
+  # PENDING the operator: the workstation's egress address, which the step 7.9 spec
+  # lists here, is left out, since this public repository would publish the main
+  # network's address (README, "Not yet built").
   parsers:
     s02-enrich:
       rl-allowlist.yaml: |
