@@ -1,0 +1,14 @@
+# Argo Rollouts' own objects beside its chart (step 6.2): the namespace and the
+# ExternalSecret for the notifications' Slack token.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argo-rollouts
+labels:
+  - pairs:
+      app.kubernetes.io/name: argo-rollouts
+      app.kubernetes.io/part-of: argo-rollouts
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - externalsecret.yaml

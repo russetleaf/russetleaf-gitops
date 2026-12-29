@@ -74,6 +74,14 @@
       "groupName": "external-secrets"
     },
     {
+      "description": "Argo Rollouts' chart and its controller image in one pull request, so the values' image tag moves with the chart's version (step 6.2). The Gateway API plugin's image is updated on its own: read the plugin's provider-status page for the Cilium version first.",
+      "matchPackageNames": [
+        "argo-rollouts",
+        "quay.io/argoproj/argo-rollouts"
+      ],
+      "groupName": "argo-rollouts"
+    },
+    {
       "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names, so a major update of any member stays in the same pull request (separateMajorMinor otherwise splits majors out, even inside a group).",
       "separateMajorMinor": false,
       "matchPackageNames": [

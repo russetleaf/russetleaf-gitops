@@ -1,0 +1,305 @@
+# Argo Rollouts' values on rl-onprem (Phase 1 step 6.2; spec
+# docs/specs/phase-1/6.2-argo-rollouts.md in russetleaf-docs). The controller runs canary
+# releases of WordPress (the Rollout is in the russetleaf-wordpress chart), shifting
+# traffic through the HTTPRoute with the Gateway API plugin, and announces each step,
+# pause, abort and analysis failure in #rl-deploys.
+#
+# Images are pinned by tag and digest (the multi-architecture index digests, read from
+# quay.io and ghcr.io on 2026-12-29); Renovate updates the controller's with the chart's
+# version (renovate.json, group argo-rollouts). Every pod runs as UID 65532 (Checkov's
+# high-UID check), under the restricted Pod Security profile.
+installCRDs: true
+keepCRDs: true
+
+# Two controller replicas, the chart's default, for availability during a node loss
+# (leader election keeps one active). The plugin comes from an init container, so the
+# replicas do not need to download it.
+controller:
+  replicas: 2
+  image:
+    registry: quay.io
+    repository: argoproj/argo-rollouts
+    tag: v1.11.0@sha256:33929dffd2f74bb328e16b0575c821a5afcee0c032465145b6ffd2ba491212fb
+  # Measured use is not known yet; the controller watches one Rollout. Read again with
+  # the first canary (Grafana's pod dashboards) and lowered or raised.
+  resources:
+    requests:
+      cpu: 25m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  pdb:
+    enabled: true
+    minAvailable: 1
+  # The chart sets none (Checkov's CKV_K8S_9); the same /healthz as its liveness probe.
+  readinessProbe:
+    httpGet:
+      path: /healthz
+      port: healthz
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # The Gateway API plugin from its image, not a download at start-up: Argo Rollouts
+  # warns that "The rollouts controller will not start if it can not download or find
+  # the plugin executable", and an image pinned by digest follows the supply-chain rules.
+  # The init container copies the executable into the emptyDir plugins, as the plugin's
+  # installation guide shows (without its shell: cp is called directly); the controller
+  # copies it from there into its own plugin-bin emptyDir at start-up.
+  initContainers:
+    - name: copy-gwapi-plugin
+      image: ghcr.io/argoproj-labs/rollouts-plugin-trafficrouter-gatewayapi:v0.18.0@sha256:4646e8c9ef578bfa587c3f8f1fe91fa40a6d480caea226e032a2ab6218dc5541
+      imagePullPolicy: IfNotPresent
+      command:
+        - cp
+        - /bin/rollouts-plugin-trafficrouter-gatewayapi
+        - /plugins/
+      volumeMounts:
+        - name: gwapi-plugin
+          mountPath: /plugins
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          memory: 64Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+  trafficRouterPlugins:
+    - name: argoproj-labs/gatewayAPI
+      location: file:///plugins/rollouts-plugin-trafficrouter-gatewayapi
+  volumes:
+    - name: gwapi-plugin
+      emptyDir:
+        sizeLimit: 128Mi
+  volumeMounts:
+    - name: gwapi-plugin
+      mountPath: /plugins
+  # Prometheus scrapes the controller (rollout and analysis-run metrics).
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+# The chart's own Gateway API rules are off (they grant get, list, watch and update on
+# every route kind, but not patch); the narrower rules the plugin's installation guide
+# lists are below: get, list, update and patch on httproutes only (WordPress uses no
+# gRPC, TCP or TLS route), and get on services, which "using explicit route names only
+# requires" for discovery. The other providers' rules stay as the chart sets them
+# (spec 6.2's approach changes only the Gateway API's).
+providerRBAC:
+  enabled: true
+  providers:
+    gatewayAPI: false
+  additionalRules:
+    - apiGroups:
+        - ""
+      resources:
+        - services
+      verbs:
+        - get
+    - apiGroups:
+        - gateway.networking.k8s.io
+      resources:
+        - httproutes
+      verbs:
+        - get
+        - list
+        - update
+        - patch
+
+# No dashboard: it has no sign-in of its own; Argo CD and Slack show the Rollout's state.
+dashboard:
+  enabled: false
+
+# Notifications to #rl-deploys through the russetleaf-bot Slack app. The token is the
+# Secret argo-rollouts-notification-secret (key slack-token), written by the
+# ExternalSecret in platform/argo-rollouts/base, so the chart does not create it. The
+# chart's triggers and templates default to empty, so the five the Rollout subscribes to
+# (chart/values.yaml rollout.notifications in russetleaf-wordpress) and their templates
+# are copied below, unchanged, from Argo Rollouts v1.11.0's catalog
+# (manifests/notifications-install.yaml). Their image fields read the Rollout's own pod
+# template, which a Rollout with workloadRef does not have, so the messages list no
+# image while step 6.2's decision 1 is option A.
+notifications:
+  configmap:
+    create: true
+  secret:
+    create: false
+  notifiers:
+    service.slack: |
+      token: $slack-token
+  templates:
+    template.analysis-run-failed: |
+      message: Rollout {{.rollout.metadata.name}}'s analysis run failed.
+      email:
+        subject: Rollout {{.rollout.metadata.name}}'s analysis run failed.
+      slack:
+        attachments: |
+            [{
+              "title": "{{ .rollout.metadata.name}}",
+              "color": "#E01E5A",
+              "fields": [
+              {
+                "title": "Strategy",
+                "value": "{{if .rollout.spec.strategy.blueGreen}}BlueGreen{{end}}{{if .rollout.spec.strategy.canary}}Canary{{end}}",
+                "short": true
+              }
+              {{range $index, $c := .rollout.spec.template.spec.containers}}
+                {{if not $index}},{{end}}
+                {{if $index}},{{end}}
+                {
+                  "title": "{{$c.name}}",
+                  "value": "{{$c.image}}",
+                  "short": true
+                }
+              {{end}}
+              ]
+            }]
+    template.rollout-aborted: |
+      message: Rollout {{.rollout.metadata.name}} has been aborted.
+      email:
+        subject: Rollout {{.rollout.metadata.name}} has been aborted.
+      slack:
+        attachments: |
+            [{
+              "title": "{{ .rollout.metadata.name}}",
+              "color": "#E01E5A",
+              "fields": [
+              {
+                "title": "Strategy",
+                "value": "{{if .rollout.spec.strategy.blueGreen}}BlueGreen{{end}}{{if .rollout.spec.strategy.canary}}Canary{{end}}",
+                "short": true
+              }
+              {{range $index, $c := .rollout.spec.template.spec.containers}}
+                {{if not $index}},{{end}}
+                {{if $index}},{{end}}
+                {
+                  "title": "{{$c.name}}",
+                  "value": "{{$c.image}}",
+                  "short": true
+                }
+              {{end}}
+              ]
+            }]
+    template.rollout-completed: |
+      message: Rollout {{.rollout.metadata.name}} has been completed.
+      email:
+        subject: Rollout {{.rollout.metadata.name}} has been completed.
+      slack:
+        attachments: |
+            [{
+              "title": "{{ .rollout.metadata.name}}",
+              "color": "#18be52",
+              "fields": [
+              {
+                "title": "Strategy",
+                "value": "{{if .rollout.spec.strategy.blueGreen}}BlueGreen{{end}}{{if .rollout.spec.strategy.canary}}Canary{{end}}",
+                "short": true
+              }
+              {{range $index, $c := .rollout.spec.template.spec.containers}}
+                {{if not $index}},{{end}}
+                {{if $index}},{{end}}
+                {
+                  "title": "{{$c.name}}",
+                  "value": "{{$c.image}}",
+                  "short": true
+                }
+              {{end}}
+              ]
+            }]
+    template.rollout-paused: |
+      message: Rollout {{.rollout.metadata.name}} has been paused.
+      email:
+        subject: Rollout {{.rollout.metadata.name}} has been paused.
+      slack:
+        attachments: |
+            [{
+              "title": "{{ .rollout.metadata.name}}",
+              "color": "#18be52",
+              "fields": [
+              {
+                "title": "Strategy",
+                "value": "{{if .rollout.spec.strategy.blueGreen}}BlueGreen{{end}}{{if .rollout.spec.strategy.canary}}Canary{{end}}",
+                "short": true
+              }
+              {{range $index, $c := .rollout.spec.template.spec.containers}}
+                {{if not $index}},{{end}}
+                {{if $index}},{{end}}
+                {
+                  "title": "{{$c.name}}",
+                  "value": "{{$c.image}}",
+                  "short": true
+                }
+              {{end}}
+              ]
+            }]
+    template.rollout-step-completed: |
+      message: Rollout {{.rollout.metadata.name}} step number {{ add .rollout.status.currentStepIndex 1}}/{{len .rollout.spec.strategy.canary.steps}} has been completed.
+      email:
+        subject: Rollout {{.rollout.metadata.name}} step number {{ add .rollout.status.currentStepIndex 1}}/{{len .rollout.spec.strategy.canary.steps}} has been completed.
+      slack:
+        attachments: |
+            [{
+              "title": "{{ .rollout.metadata.name}}",
+              "color": "#18be52",
+              "fields": [
+              {
+                "title": "Strategy",
+                "value": "{{if .rollout.spec.strategy.blueGreen}}BlueGreen{{end}}{{if .rollout.spec.strategy.canary}}Canary{{end}}",
+                "short": true
+              },
+              {
+                "title": "Step completed",
+                "value": "{{add .rollout.status.currentStepIndex 1}}/{{len .rollout.spec.strategy.canary.steps}}",
+                "short": true
+              }
+              {{range $index, $c := .rollout.spec.template.spec.containers}}
+                {{if not $index}},{{end}}
+                {{if $index}},{{end}}
+                {
+                  "title": "{{$c.name}}",
+                  "value": "{{$c.image}}",
+                  "short": true
+                }
+              {{end}}
+              ]
+            }]
+  triggers:
+    trigger.on-analysis-run-failed: |
+      - send: [analysis-run-failed]
+    trigger.on-rollout-aborted: |
+      - send: [rollout-aborted]
+    trigger.on-rollout-completed: |
+      - send: [rollout-completed]
+    trigger.on-rollout-paused: |
+      - send: [rollout-paused]
+    trigger.on-rollout-step-completed: |
+      - send: [rollout-step-completed]

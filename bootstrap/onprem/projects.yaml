@@ -76,6 +76,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Argo Rollouts' controller (step 6.2).
+    - server: https://kubernetes.default.svc
+      namespace: argo-rollouts
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

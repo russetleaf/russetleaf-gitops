@@ -1,0 +1,40 @@
+# Argo Rollouts (step 6.2): the controller with the Gateway API plugin, from Argo's
+# argo-rollouts chart with its values here, and platform/argo-rollouts's own objects
+# (the namespace, the ExternalSecret for the Slack token). Wave 2: its ExternalSecret
+# uses the ClusterSecretStore external-secrets-aws (wave 1); the CRDs it installs
+# (Rollout, AnalysisTemplate) exist before WordPress's Application (wave 5), whose chart
+# renders them. The ServiceMonitor kind comes from prometheus-operator-crds (wave -6).
+# The Rollout itself, its Services and its AnalysisTemplate are in the
+# russetleaf-wordpress chart.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-rollouts
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-rollouts
+      targetRevision: 2.44.2
+      helm:
+        releaseName: argo-rollouts
+        valueFiles:
+          - $values/platform/argo-rollouts/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/argo-rollouts/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
