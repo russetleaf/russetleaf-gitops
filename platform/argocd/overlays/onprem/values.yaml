@@ -5,8 +5,8 @@
 # Notifications (step 3.1): sync succeeded, sync failed and app degraded, for every
 # Application, to #rl-deploys through the russetleaf-bot Slack app. The triggers and
 # templates are Argo CD 3.6.6's catalog (notifications_catalog/install.yaml), unchanged.
-# The bot token is in the Secret argocd-notifications-secret (key slack-token), created
-# by hand from Bitwarden until step 4.2 makes it an ExternalSecret, so the chart does not
+# The bot token is in the Secret argocd-notifications-secret (key slack-token), synced by
+# External Secrets from Secrets Manager (platform/argocd-secrets/), so the chart does not
 # create it.
 notifications:
   secret:
