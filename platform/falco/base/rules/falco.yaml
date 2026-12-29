@@ -1,8 +1,8 @@
 # Falco's own health (step 7.1): runtime detection stopped on a node, events lost
 # before Falco read them, or events Falcosidekick could not deliver. Every alert is
 # labeled team=security for #rl-security; FalcoNotRunning is also critical, which the
-# security route's continue sends on to #rl-critical (platform/monitoring). Unit tests
-# in tests/falco.yaml.
+# security route's two child routes send to #rl-security and then to the critical
+# receiver (platform/monitoring). Unit tests in tests/falco.yaml.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

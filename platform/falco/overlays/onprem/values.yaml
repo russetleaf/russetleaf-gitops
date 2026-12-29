@@ -20,8 +20,13 @@ driver:
   kind: modern_ebpf
   modernEbpf:
     # The chart's four capabilities (BPF, SYS_RESOURCE, PERFMON, SYS_PTRACE) instead of
-    # a privileged container. The chart also sets the AppArmor profile unconfined on
-    # the falco container, which the probe's BPF calls need under Talos's AppArmor.
+    # a privileged container. With leastPrivileged, the chart also sets the AppArmor
+    # profile unconfined on the falco container (the annotation
+    # container.apparmor.security.beta.kubernetes.io/falco in templates/pod-template.tpl,
+    # chart 9.2.2). That the modern eBPF probe needs it under Talos is unverified:
+    # Falco's container setup page (https://falco.org/docs/setup/container/) asks for
+    # apparmor:unconfined only in the kernel module's least-privileged mode, and no
+    # Talos page on it was found; step 7.1's first rollout confirms it.
     leastPrivileged: true
 
 # All three nodes, the control plane's included (the chart's default tolerations).
@@ -139,13 +144,14 @@ falcosidekick:
   config:
     # Slack through Alertmanager rather than Falcosidekick's own Slack output, so the
     # one #rl-security receiver carries every security alert: events at warning and
-    # above, labeled team=security for the security route (platform/monitoring).
+    # above, labeled team=security for the security route (platform/monitoring) and
+    # site=dev, which Alertmanager groups, inhibits and titles by.
     # Alertmanager 0.27 removed its v1 API, the chart's default endpoint.
     alertmanager:
       hostport: http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093
       endpoint: /api/v2/alerts
       minimumpriority: warning
-      extralabels: "team:security"
+      extralabels: "team:security,site:dev"
     # Every event into Loki's security tenant, kept 90 days (ADR 1058; step 4.6's
     # Loki, the Service logging-loki in logging).
     loki:
