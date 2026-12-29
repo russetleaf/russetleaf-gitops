@@ -1,0 +1,41 @@
+# OpenCost (step 7.3, ADR 1012): cost allocation by namespace and workload from the
+# cluster's metrics, with on-premises prices from the nodes' electricity (decision 1).
+# The OpenCost chart with its values here. It reads the existing Prometheus and is
+# scraped through the chart's ServiceMonitor, so it syncs after monitoring (wave -1),
+# which installs both. The UI and the API are reached with kubectl port-forward only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: opencost
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://opencost.github.io/opencost-helm-chart
+      chart: opencost
+      targetRevision: 2.5.37
+      helm:
+        releaseName: opencost
+        valueFiles:
+          - $values/platform/opencost/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: opencost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

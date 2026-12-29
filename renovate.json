@@ -127,6 +127,15 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "OpenCost's chart and the two images its values pin by digest, in one pull request (step 7.3).",
+      "matchPackageNames": [
+        "opencost",
+        "ghcr.io/opencost/opencost",
+        "ghcr.io/opencost/opencost-ui"
+      ],
+      "groupName": "opencost"
     }
   ]
 }

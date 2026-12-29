@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # OpenCost (step 7.3).
+    - https://opencost.github.io/opencost-helm-chart
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # OpenCost (step 7.3).
+    - server: https://kubernetes.default.svc
+      namespace: opencost
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
