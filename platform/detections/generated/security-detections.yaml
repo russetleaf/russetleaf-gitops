@@ -32,13 +32,13 @@ groups:
       description: parsedmarc, its Gmail token, the reports mailbox, the dmarc-reports group or the DMARC record is broken, so the DMARC alerts cannot see spoofed mail.
       runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcReportsStopped.md
   - alert: DmarcSpoofedSender
-    expr: sum by (source_ip_address) (count_over_time({job=`parsedmarc`,report_type=`aggregate`} | json header_from="header_from", dmarc_aligned="dmarc_aligned", source_ip_address="source_ip_address", source_base_domain="source_base_domain", source_reverse_dns="source_reverse_dns" | header_from=`russetleaf.dev` and dmarc_aligned=`false` and source_base_domain!=`google.com` and source_base_domain!=`amazonses.com` | line_format "{{.source_ip_address}}" [5m])) > 0
+    expr: sum by (source_ip_address) (count_over_time({job=`parsedmarc`,report_type=`aggregate`} | json header_from="header_from", dmarc_aligned="dmarc_aligned", source_ip_address="source_ip_address", source_asn="source_asn" | header_from=`russetleaf.dev` and dmarc_aligned=`false` and source_asn!=`15169` | line_format "{{.source_ip_address}}" [5m])) > 0
     labels:
       severity: warning
       team: security
     annotations:
       summary: Mail failing DMARC for russetleaf.dev from {{ $labels.source_ip_address }}
-      description: A receiver reported mail claiming to be from russetleaf.dev that failed DMARC, sent from a host outside Google's and Amazon SES's mail servers (by its reverse DNS); someone may be sending as the domain.
+      description: A receiver reported mail claiming to be from russetleaf.dev that failed DMARC, sent from an address outside Google's network (AS15169, looked up from the sending address in parsedmarc's bundled IP database, never from reverse DNS, which the address's owner controls); someone may be sending as the domain. SES is not exempted, since SES signs the domain's mail with aligned DKIM and so passes DMARC, and an SES record that fails is a problem too.
       runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcSpoofedSender.md
   - alert: KubeAdmissionWebhookChanged
     expr: sum by (resource, name, user) (count_over_time({job=`kube-audit`} | json stage="stage", verb="verb", user="user.username", namespace="objectRef.namespace", resource="objectRef.resource", subresource="objectRef.subresource", name="objectRef.name", api_group="objectRef.apiGroup", code="responseStatus.code", uri="requestURI" | (resource=`validatingwebhookconfigurations` or resource=`mutatingwebhookconfigurations`) and (verb=`create` or verb=`update` or verb=`patch` or verb=`delete` or verb=`deletecollection`) and stage!=`RequestReceived` and user!=`system:serviceaccount:argocd:argocd-application-controller` and user!=`system:serviceaccount:cert-manager:cert-manager-cainjector` and user!=`system:serviceaccount:external-secrets:external-secrets-cert-controller` and user!=`system:serviceaccount:monitoring:monitoring-kube-prometheus-admission` | line_format "{{.resource}} {{.name}} {{.user}}" [5m])) > 0

@@ -9,10 +9,18 @@
 #
 # mailsuite writes the refreshed token back to its token_file, so the init container
 # copies the token from the Secret into the emptyDir state, writable by the user only;
-# the root filesystem stays read-only. The probes check that the copied file holds an
-# access token, which mailsuite writes only after a successful refresh: a revoked or
-# expired refresh token leaves parsedmarc waiting on a browser flow that never comes,
-# and the liveness probe restarts it until DmarcReportsStopped fires.
+# the root filesystem stays read-only. The probes check only the start: mailsuite
+# writes the file, with an access token, once, after the refresh at start-up, and later
+# refreshes happen in memory without rewriting it (so its `expiry` goes stale within an
+# hour, and comparing it with the time would fail a healthy pod). A token refused at
+# start leaves parsedmarc waiting on a browser flow that never comes, with no access
+# token in the file, so the pod is never ready and the liveness probe restarts it. A
+# token revoked later, while the pod runs, is not seen by the probes: the Gmail calls
+# fail in parsedmarc's log, and DmarcReportsStopped fires after three days without a
+# record.
+#
+# No CPU limits (ADR 1026): requests only, so the containers are not throttled while the
+# node has idle CPU; memory limits stay.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -62,7 +70,6 @@ spec:
               cpu: 10m
               memory: 16Mi
             limits:
-              cpu: 100m
               memory: 64Mi
           volumeMounts:
             - name: token
@@ -111,7 +118,6 @@ spec:
               cpu: 20m
               memory: 192Mi
             limits:
-              cpu: 500m
               memory: 512Mi
           volumeMounts:
             - name: config

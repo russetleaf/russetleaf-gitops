@@ -73,8 +73,7 @@ transformations:
     attribute: loki_parser
     value: >-
       json header_from="header_from", dmarc_aligned="dmarc_aligned",
-      source_ip_address="source_ip_address", source_base_domain="source_base_domain",
-      source_reverse_dns="source_reverse_dns"
+      source_ip_address="source_ip_address", source_asn="source_asn"
     rule_conditions:
       - type: logsource
         product: parsedmarc

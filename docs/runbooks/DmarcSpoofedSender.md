@@ -7,7 +7,7 @@
 
 ## Summary
 
-A receiver's DMARC aggregate report names mail with `russetleaf.dev` in its From header that failed DMARC, sent from the address in the alert's `source_ip_address` label, whose reverse DNS names neither Google (`google.com`) nor Amazon SES (`amazonses.com`). Either someone is sending mail as the domain, or a service the project uses sends without SPF or DKIM for russetleaf.dev.
+A receiver's DMARC aggregate report names mail with `russetleaf.dev` in its From header that failed DMARC, sent from the address in the alert's `source_ip_address` label, which is outside Google's network (AS15169, from parsedmarc's IP database, not from reverse DNS, which the address's owner can set to anything). Amazon SES is not exempted: SES signs the domain's mail with aligned DKIM, so a failing SES record means its signing is broken. Either someone is sending mail as the domain, or a service the project uses sends without SPF or DKIM for russetleaf.dev.
 
 ## Symptoms
 

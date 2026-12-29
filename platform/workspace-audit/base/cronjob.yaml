@@ -8,6 +8,7 @@
 # A run that fails is not retried: the next one, 15 minutes later, starts from the same
 # point, since the state is saved only after Loki accepts every line, and the Reports API
 # keeps 180 days. A failed Job raises kube-prometheus-stack's KubeJobFailed (step 4.4).
+# No CPU limit (ADR 1026): a CPU request and a memory limit only.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -67,7 +68,6 @@ spec:
                   cpu: 20m
                   memory: 64Mi
                 limits:
-                  cpu: 500m
                   memory: 256Mi
               volumeMounts:
                 - name: script
