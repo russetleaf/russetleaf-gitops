@@ -11,7 +11,7 @@ The project's documentation, plans and architecture decisions are published at [
 - `apps/<component>/`: the applications, laid out the same way.
 - `perf/`: the k6 load-test scripts and their `TestRun`s, applied by hand and never synced by Argo CD ([its README](perf/README.md)).
 - `scripts/<area>/`: bash scripts under the bash script standard, with their tests in `tests/` (`scripts/secret-rotation/`, the rotation job's script, built into its image from `platform/secret-rotation/image/`).
-- `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings).
+- `tools/render_manifests.py`: renders what Argo CD would apply, for CI's `kubeconform` and Checkov checks (`.checkov-manifests.baseline` holds the charts' accepted findings). A source pinned at the placeholder digest (`sha256:` and 64 zeros, until the chart's first release) is skipped, and `--forbid-placeholders` fails while any remains; CI runs that check on every pull request that is not a draft and on every push to `main`.
 
 To check a change locally, render it and run the same checks as CI:
 
