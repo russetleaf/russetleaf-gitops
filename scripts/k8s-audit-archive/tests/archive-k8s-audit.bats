@@ -18,9 +18,12 @@ setup() {
   local util
 
   make_isolated_bin
-  for util in stat tail date mv rm python3 mkdir cp; do
+  for util in stat tail date mv rm mkdir cp; do
     ln -sf "$(command -v "${util}")" "${BIN}/${util}"
   done
+  # Link the interpreter itself, not what PATH finds: on a workstation with mise,
+  # python3 on PATH is a shim, which fails under the isolated PATH and environment
+  ln -sf "$(python3 -c 'import sys; print(sys.executable)')" "${BIN}/python3"
   LOGS="${BATS_TEST_TMPDIR}/logs"
   STATE="${BATS_TEST_TMPDIR}/state"
   WORK="${BATS_TEST_TMPDIR}/work"
@@ -163,7 +166,7 @@ uploaded() {
 @test "a failed read is not uploaded and the next run sends the same bytes" {
   lines "${LOGS}/kube-apiserver.log" 0 5
   # python3 fails only the compression step, so the read fails and the hash works.
-  real_python="$(command -v python3)"
+  real_python="$(readlink "${BIN}/python3")"
   rm "${BIN}/python3"
   stub_script python3 "case \"\$*\" in *GzipFile*) exit 1 ;; *) exec ${real_python} \"\$@\" ;; esac"
   archive
