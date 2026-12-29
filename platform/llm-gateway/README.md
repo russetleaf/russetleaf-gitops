@@ -10,11 +10,11 @@ This folder is a draft built ahead of the step. **No Application syncs it:** the
 
 The step moves `application.yaml` to `bootstrap/onprem/llm-gateway.yaml` and adds the AppProject `platform`'s destination for `llm-gateway` once these are done:
 
-- the operator answers the spec's decisions 1 to 3 and the metrics key's point (below);
+- the operator answers the spec's decisions 1 to 4 (below);
 - under decision 2 A, `platform/cloudnative-pg/` (the operator, brought forward from Phase 1 step 8.3) is built and synced at an earlier wave;
 - step 1.2 creates the scoped Bedrock key at `rl/onprem/llm-gateway/aws-bedrock` (properties `access_key_id` and `secret_access_key`), and the operator writes the master key and the salt key to `rl/onprem/llm-gateway/master-key` and `rl/onprem/llm-gateway/salt-key` from their own terminal, with the lengths the account sign-in guide's table gives them first;
 - the Kyverno policy `restrict-image-registries` (Phase 1 step 6.1) lists `ghcr.io/berriai/litellm` and, under decision 2 A, `ghcr.io/cloudnative-pg/`, which its allowed list does not yet hold;
-- the per-app keys and the metrics key are created through a port-forward once the gateway runs (the commands below, checked by the verifier before they are handed over).
+- the per-app keys, and under decision 4 C the metrics key, are created through a port-forward once the gateway runs (the commands below, checked by the verifier before they are handed over).
 
 Until then, the folder is checked by rendering it directly:
 
@@ -54,7 +54,7 @@ Each is marked `PENDING` in the manifests, with values set to the spec's recomme
 - **Decision 1, how LiteLLM is taken in as a supplier:** option A. The image is LiteLLM's published proxy image only, pinned by digest: `v1.115.1`, released on 2026-12-25, four days before this draft; outside the vulnerable ranges of every LiteLLM GitHub security advisory read on 2026-12-29; its keyless cosign signature verified against `https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main` (issuer `https://token.actions.githubusercontent.com`). Renovate's rule has no auto-merge, a label for the waiting period and the checks in its pull request's body. The Kyverno `verifyImages` rule with LiteLLM's identity is step 5.1's. Options B and C replace the image.
 - **Decision 2, where LiteLLM keeps its keys and spend:** option A, the CloudNativePG cluster `llm-gateway-db`, one instance, TLS required (`hostnossl all all all reject`, and `sslmode=require` in `DATABASE_URL`), no backup. Under option B, `base/database.yaml`, the network policy `llm-gateway-db`, its egress rule, `DB_URI` and `DATABASE_URL` in the Deployment and `database_url` in `base/config.yaml` are removed, and a second Deployment serves staging.
 - **Decision 3, the spending limit on each key:** option A, monthly budgets of $3 (`post-summarizer`), $0.50 (`post-summarizer-staging`) and $1.50 (`llm-evaluation`), each with `budget_duration: 30d`. The budgets are set in the key commands below, not in this folder.
-- **The metrics key (a point the spec does not yet carry):** LiteLLM serves `/metrics` only with a key from v1.85.0, and the spec's network policy admits Prometheus without saying how it authenticates. The draft keeps LiteLLM's default (`require_auth_for_metrics_endpoint: true`) and gives Prometheus its own key, with no model access and a zero budget, at `rl/onprem/llm-gateway/metrics-key`. The other way, `require_auth_for_metrics_endpoint: false` with the network policy as the only limit, turns a control off, so the choice is the operator's; it needs a brief in the spec.
+- **Decision 4, how Prometheus authenticates to LiteLLM's metrics** ([spec, decision 4](https://github.com/russetleaf/russetleaf-docs/blob/main/docs/specs/phase-2/2.2-litellm-gateway.md#decisions), added in [russetleaf-docs pull request #718](https://github.com/russetleaf/russetleaf-docs/pull/718)): LiteLLM serves `/metrics` on the proxy port only with a key from v1.85.0. The spec recommends option A, LiteLLM's dedicated metrics port with no credential, reachable only from Prometheus, and no metrics key. This draft still builds option C, a metrics key of its own (`require_auth_for_metrics_endpoint: true`, Prometheus's key at `rl/onprem/llm-gateway/metrics-key`, with no model access and a zero budget), written before the brief; it is changed to the answer once the operator decides. Under option A, the `ExternalSecret` `llm-gateway-metrics-key` and the `ServiceMonitor`'s `authorization` are removed, and the metrics port is added to the Deployment, the Service and the network policy.
 
 ## The per-app keys
 
@@ -65,7 +65,7 @@ Created by the operator in their own terminal, signed in to `russetleaf-onprem` 
 | `llm-evaluation` | `rl/onprem/actions-runner-controller-runners/llm-gateway-key` | $1.50, `30d` | 10 |
 | `post-summarizer` | `rl/onprem/post-summarizer/llm-gateway-key` | $3, `30d` | 10 |
 | `post-summarizer-staging` | `rl/onprem/post-summarizer-staging/llm-gateway-key` | $0.50, `30d` | 5 |
-| metrics (pending point above) | `rl/onprem/llm-gateway/metrics-key` | $0, `models: ["no-default-models"]` | none |
+| metrics (decision 4 C only; none under the recommended A) | `rl/onprem/llm-gateway/metrics-key` | $0, `models: ["no-default-models"]` | none |
 
 The `tpm_limit` values and the exact commands are written in the step, checked by the verifier, and replaced by step 2.6's results.
 

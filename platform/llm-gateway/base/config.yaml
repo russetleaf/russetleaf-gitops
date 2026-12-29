@@ -10,7 +10,11 @@
 # - turn_off_message_logging: LiteLLM's kill-switch that keeps prompts and responses
 #   out of its logs and its OpenTelemetry spans; request metadata is still logged.
 # - The Prometheus callback serves /metrics; require_auth_for_metrics_endpoint keeps
-#   LiteLLM's default (a key is needed), PENDING the operator (README).
+#   LiteLLM's default (a key is needed), as under every option. How Prometheus
+#   authenticates is PENDING Phase 2 step 2.2 decision 4 (russetleaf-docs pull
+#   request #718; README): this draft builds option C (a metrics key); the
+#   recommended option A adds LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT)
+#   with no key instead.
 # - No OpenTelemetry callback: tracing is turned on in step 5.2.
 # - upperbound_key_generate_params is not set: an upper bound below 30d would refuse
 #   decision 3's monthly keys (spec, Approach, "Upper bounds").
