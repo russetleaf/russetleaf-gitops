@@ -342,7 +342,8 @@ def run_set(cluster, label, docs, spec, apply_policy=True):
             ok, last = False, ''
             for _ in range(ATTEMPTS):
                 code, stderr = cluster.attempt(source['namespace'], case['from'], command)
-                last = stderr.strip() or 'connected'
+                # agnhost's verdict is the first line; kubectl adds its own after it.
+                last = (stderr.strip().splitlines() or ['connected'])[0]
                 if judge(case, code, stderr):
                     ok = True
                     break
