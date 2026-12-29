@@ -19,10 +19,20 @@ Slightly degraded: **SEV3**, often none for users.
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **Memory and evictions:** the Valkey dashboard (`rl-valkey`): memory used, evictions and hit ratio over the last day.
-2. **The pod's limit:** `kubectl -n wordpress top pod -l app.kubernetes.io/name=valkey` against the container's 256 Mi limit.
+2. **The pod's limit:** `kubectl -n wordpress top pod -l app.kubernetes.io/name=valkey --containers` against the `valkey` container's 256 Mi limit.
+
+    **Expected:** one pod, its `valkey` container's `MEMORY(bytes)` below `256Mi`, normally a little above `maxmemory` (192 MB). A value close to `256Mi` means the container itself nears its limit, and the kernel would stop it, not only evict keys.
 
 ## Likely causes
 
@@ -31,8 +41,13 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **Growth** (risk low, Git): raise `maxmemory` in `extraConfig` and the memory limit together in `platform/valkey/overlays/onprem/values.yaml`, keeping `maxmemory` about 75% of the limit.
+- **Growth** (risk low, Git): raise `maxmemory` in `extraConfig` and the memory limit together in `platform/valkey/overlays/onprem/values.yaml`, keeping `maxmemory` about 75% of the limit. Once Argo CD has applied it: `kubectl -n wordpress rollout status deployment/valkey`.
+
+    **Expected:** the rollout status ends `successfully rolled out`; the new pod `Running` with every container ready; Check 2 shows the new limit's headroom, and the alert resolves. The cache starts empty, as after any restart.
+
 - **A plugin's values** (risk low): flush the cache (`wp cache flush` in WordPress) after fixing the plugin.
+
+    **Expected:** `Success: The cache was flushed.`; memory used on the dashboard drops and stays below 90% of `maxmemory`.
 
 ## Escalation
 

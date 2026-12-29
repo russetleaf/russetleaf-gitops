@@ -19,7 +19,24 @@ Visitors cannot reach the site: **SEV1**, through [`incident-response.md`](incid
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
+
+`argocd ... --core` reads the namespace of the kubeconfig's current context, so before the first `argocd` command, note that namespace and set it to `argocd`:
+
+```bash
+kubectl config view --minify -o jsonpath='{..namespace}'; echo
+kubectl config set-context --current --namespace=argocd
+```
+
+**Expected:** the current namespace (an empty line means `default`; note it, since `set-context` changes the kubeconfig itself, not only this terminal), then `Context "admin@rl-onprem" modified.` The end of [Fixes](#fixes) sets it back.
 
 1. **From outside:** does the site answer through Cloudflare?
 
@@ -55,8 +72,24 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **A recent change in Git caused it** (risk low, reversible, Git): revert the pull request; Argo CD applies the revert within minutes.
-- **Pods stuck after a node problem** (risk low, reversible, command): `kubectl -n smoke-test rollout restart deployment/smoke`, then check 2.
+
+    **Expected:** Check 4 shows the Application `Synced` and `Healthy`; Check 1 prints `200`, and the alert resolves.
+
+- **Pods stuck after a node problem** (risk low, reversible, command): `kubectl -n smoke-test rollout restart deployment/smoke`, then `kubectl -n smoke-test rollout status deployment/smoke`, then check 2.
+
+    **Expected:** `deployment.apps/smoke restarted`; then `deployment "smoke" successfully rolled out`; Check 2 shows the pods `Running` and `1/1`, and Check 1 prints `200`.
+
 - **The gateway is not programmed after a Cilium change** (risk medium, reversible, Git and command): follow the Cilium rollback runbook (`rollback-cilium.md` in russetleaf-docs).
+
+    **Expected:** Check 3 shows `PROGRAMMED` `True` and the Service present; Check 1 prints `200`.
+
+**Once done,** set the kubeconfig's namespace back, to the one noted in Checks if it was not `default`:
+
+```bash
+kubectl config set-context --current --namespace=default
+```
+
+**Expected:** `Context "admin@rl-onprem" modified.`
 
 ## Escalation
 
