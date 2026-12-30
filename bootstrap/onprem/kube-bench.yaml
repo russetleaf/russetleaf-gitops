@@ -1,6 +1,9 @@
 # kube-bench (step 7.2; ADR 3001): the CIS 1.10 benchmark on each node, monthly and
 # after every upgrade, by Sidero Labs' method for Talos, in its own privileged namespace
-# (platform/kube-bench/README.md). It needs nothing from another Application, so wave 0.
+# (platform/kube-bench/README.md). It needs nothing from another Application, but it is
+# a manual Application, so it syncs at wave 4, the root's highest wave, where a manual
+# Application holds no later wave (tools/check_manual_app_waves.py), as trivy-operator
+# does.
 #
 # PENDING (step 7.2's decisions 1, 2 and 4 to 8, on russetleaf-docs main since #740,
 # pending; the operator's): manual sync, with no syncPolicy, until they are
@@ -15,7 +18,7 @@ metadata:
   name: kube-bench
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "4"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

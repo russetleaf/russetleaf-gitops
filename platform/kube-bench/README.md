@@ -1,6 +1,6 @@
 # `platform/kube-bench`: the CIS benchmark on each node
 
-kube-bench runs the CIS Kubernetes Benchmark 1.10 on each node of `rl-onprem` once a month and after every upgrade, by Sidero Labs' method for Talos (Phase 1 [step 7.2](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/); [ADR 3001](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3001-kube-bench-eks-only/)). The Application `kube-bench` (wave 0) applies `overlays/onprem`.
+kube-bench runs the CIS Kubernetes Benchmark 1.10 on each node of `rl-onprem` once a month and after every upgrade, by Sidero Labs' method for Talos (Phase 1 [step 7.2](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/); [ADR 3001](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3001-kube-bench-eks-only/)). The Application `kube-bench` (wave 4, the root's highest, since it syncs by hand) applies `overlays/onprem`.
 
 ## What is here
 
