@@ -2,6 +2,11 @@
 # This program is licensed under the terms of the GNU General Public License v3.0.
 """The version-age report (step 7.6): which components reach the end of support soon.
 
+PENDING (the step 7.6 spec's decision 1, the operator's: Git or the cluster): this
+reads the versions declared in Git, option A, while the brief recommends option B, the
+running versions on a self-hosted runner in the cluster; option B would replace this
+reading.
+
 Reads the versions this repository declares (image tags, and charts' versions mapped to
 their applications' versions with `helm show`), looks up each one's end of support in
 the endoflife.date API v1 (`eolFrom`, with `eoasFrom` beside it), and works out Talos's
