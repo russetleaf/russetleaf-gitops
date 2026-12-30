@@ -31,7 +31,7 @@ checkov -d /tmp/llm-gateway --framework kubernetes --compact
 kubeconform finds 13 resources valid. Checkov reports two findings:
 
 - `CKV2_K8S_6` (no Kubernetes `NetworkPolicy`): the pod has the `CiliumNetworkPolicy` `llm-gateway`, which Checkov does not read; the same finding is in `.checkov-manifests.baseline` for the platform's other Cilium-only components.
-- `CKV_K8S_35` (Secrets as environment variables): LiteLLM reads `LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY` and `DATABASE_URL` only from its environment; the Bedrock key, which boto3 can read from a file, is mounted as a file.
+- `CKV_K8S_35` (Secrets as environment variables): LiteLLM reads `LITELLM_MASTER_KEY`, `LITELLM_SALT_KEY` and `DATABASE_URL` only from its environment; the Bedrock key, which boto3 can read from a file, is mounted as a file. **The controls that limit this deviation are PENDING the operator:** the step 2.2 spec gives none, so the entry is not accepted before the operator decides it, with the requirement, its scope and its limiting controls stated as `AGENTS.md`'s rule "Accepted deviations are recorded as controlled" asks.
 
 Both go into the baseline when the Application moves to `bootstrap/onprem/`.
 
