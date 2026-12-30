@@ -218,6 +218,7 @@ GitHub Actions
 GitHub Container Registry
 Google
 Google Drive
+Grafana
 Grafana Alloy
 HashiCorp Vault
 Helm

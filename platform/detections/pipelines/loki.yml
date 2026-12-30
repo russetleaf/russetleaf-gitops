@@ -11,7 +11,9 @@
 #
 # AWS CloudTrail management events (product aws, service cloudtrail): the stream
 # {job="aws-cloudtrail"} in the tenant security, which Alloy in logging-aws writes from
-# Firehose rl-org-security-events (spec 7.15, decision 1: A). Each line is one EventBridge
+# Firehose rl-org-security-events (spec 7.15, decision 1: A; the name is PENDING on the
+# spec's decision 4, the naming rule for Firehose streams and EventBridge event buses,
+# and may change with its answer). Each line is one EventBridge
 # event, so the CloudTrail record is under `detail`; the parser reads the record's fields
 # from there, and the rules use CloudTrail's own field names, as SigmaHQ's AWS rules do.
 # The event's account and Region are structured metadata (Alloy), so the record's own
