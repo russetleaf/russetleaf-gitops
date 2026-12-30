@@ -57,8 +57,8 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: token
-          # renovate: datasource=docker depName=ghcr.io/domainaware/parsedmarc
-          image: ghcr.io/domainaware/parsedmarc:11.3.0@sha256:77578ac05e6bbeaf1ecd62ab5dd06fdd4c9aa32231037dadf184f8d076196cbe
+          # Tag and digest: the images list in kustomization.yaml.
+          image: ghcr.io/domainaware/parsedmarc
           command: ["install", "-m", "0600", "/etc/parsedmarc/token/token.json", "/var/lib/parsedmarc/token.json"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -79,8 +79,7 @@ spec:
               mountPath: /var/lib/parsedmarc
       containers:
         - name: parsedmarc
-          # renovate: datasource=docker depName=ghcr.io/domainaware/parsedmarc
-          image: ghcr.io/domainaware/parsedmarc:11.3.0@sha256:77578ac05e6bbeaf1ecd62ab5dd06fdd4c9aa32231037dadf184f8d076196cbe
+          image: ghcr.io/domainaware/parsedmarc
           args: ["-c", "/etc/parsedmarc/parsedmarc.ini"]
           env:
             - name: HOME

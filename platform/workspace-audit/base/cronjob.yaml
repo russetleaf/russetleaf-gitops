@@ -43,8 +43,8 @@ spec:
               type: RuntimeDefault
           containers:
             - name: audit
-              # renovate: datasource=docker depName=docker.io/library/python
-              image: docker.io/library/python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+              # Tag and digest: the images list in kustomization.yaml.
+              image: docker.io/library/python
               command: ["python3", "/opt/workspace-audit/workspace_audit.py"]
               args:
                 - --token-file

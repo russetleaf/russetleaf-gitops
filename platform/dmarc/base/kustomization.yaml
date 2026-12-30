@@ -14,6 +14,9 @@ resources:
   - deployment.yaml
   - externalsecret.yaml
   - networkpolicy.yaml
+images:
+  - name: ghcr.io/domainaware/parsedmarc
+    newTag: 11.3.0@sha256:77578ac05e6bbeaf1ecd62ab5dd06fdd4c9aa32231037dadf184f8d076196cbe
 configMapGenerator:
   - name: parsedmarc-config
     files:
