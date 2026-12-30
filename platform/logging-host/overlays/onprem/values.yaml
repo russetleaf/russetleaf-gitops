@@ -15,8 +15,8 @@
 # newest entry are rejected", Loki's "Troubleshoot log ingestion", out_of_order /
 # too_far_behind, not retryable), so three nodes sharing one stream would lose the
 # lagging node's lines. KubeAuditLogMissing also needs it to see one silent node.
-# PENDING the operator: the node label is a departure from ADR 1005, decision 11 of
-# the step 4.6 spec (russetleaf-docs #521); until it is answered, merging this branch
+# PENDING the operator: the node label is a departure from ADR 1005, one of the
+# pending decisions in russetleaf-docs draft #521 (step 4.6); until it is answered, merging this branch
 # accepts nothing, and its other option keeps the node in structured metadata. It reads
 # host paths and listens on a host port, so it runs in the privileged namespace
 # logging-host (spec 4.6, decision 1), as root with only DAC_READ_SEARCH: the audit

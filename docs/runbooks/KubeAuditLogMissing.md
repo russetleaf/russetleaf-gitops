@@ -7,7 +7,7 @@
 
 ## Summary
 
-Audit events from fewer than the three control-plane nodes have reached Loki's tenant `security` in the last 15 minutes: one or two nodes are silent, or all three. Each node's audit log is its own stream, with the label `node`, and each API server logs requests every second, so the pipeline is broken for the silent nodes, and every other audit alert misses their requests meanwhile. The label `node` is pending the operator, as a departure from [ADR 1005](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1005-loki-alloy-for-logs/)'s label set: decision 11 of the step 4.6 spec, in [`russetleaf-docs` pull request #521](https://github.com/russetleaf/russetleaf-docs/pull/521); if it is refused, the alert fires only when all three nodes are silent.
+Audit events from fewer than the three control-plane nodes have reached Loki's tenant `security` in the last 15 minutes: one or two nodes are silent, or all three. Each node's audit log is its own stream, with the label `node`, and each API server logs requests every second, so the pipeline is broken for the silent nodes, and every other audit alert misses their requests meanwhile. The label `node` is pending the operator, as a departure from [ADR 1005](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1005-loki-alloy-for-logs/)'s label set: one of the pending decisions in `russetleaf-docs` draft [#521](https://github.com/russetleaf/russetleaf-docs/pull/521) (step 4.6); if it is refused, the alert fires only when all three nodes are silent.
 
 ## Symptoms
 
@@ -21,7 +21,7 @@ No audit alerts for the silent nodes' requests until it is fixed; the events are
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig. Queries of the audit log run in Grafana (`https://monitoring.russetleaf.dev`), signed in as the admin account: **Explore**, the organization **Security** (the organization switcher at the top of the menu), data source **Loki**.
 
-1. **Which nodes are silent:** in Grafana, the query `count by (node) (count_over_time({job="kube-audit"}[15m]))`: one row per node still sending; a missing `rl-onprem-cp0<n>` is the node to check in the next steps. No rows: every node is silent, so start with Loki. The query needs the label `node`, pending the operator (decision 11 of the step 4.6 spec, [`russetleaf-docs` pull request #521](https://github.com/russetleaf/russetleaf-docs/pull/521)); without it, check each node's Alloy pod in step 3 instead.
+1. **Which nodes are silent:** in Grafana, the query `count by (node) (count_over_time({job="kube-audit"}[15m]))`: one row per node still sending; a missing `rl-onprem-cp0<n>` is the node to check in the next steps. No rows: every node is silent, so start with Loki. The query needs the label `node`, pending the operator (one of the pending decisions in `russetleaf-docs` draft [#521](https://github.com/russetleaf/russetleaf-docs/pull/521), step 4.6); without it, check each node's Alloy pod in step 3 instead.
 2. **Loki:** `kubectl -n logging get pods`: `logging-loki-0` `2/2` `Running`. If not, follow [`LokiIngestionErrors.md`](LokiIngestionErrors.md).
 3. **Alloy on each node:** `kubectl -n logging-host get pods -o wide`: one `Running` pod per node; its log names a file error:
 
