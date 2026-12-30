@@ -1,0 +1,25 @@
+# A shell in an AI workload's pod (Phase 2 step 5.1; ADR 1015): any shell started in
+# a pod of the summarizer, the LiteLLM gateway or llama.cpp, other than the two shells
+# their images run by design as the container's first process: LiteLLM's
+# docker-entrypoint.sh, and the /bin/sh -c script of llama.cpp's init container
+# fetch-model. A kubectl exec into any of them raises it (the spec's acceptance test
+# starts sh in the summarizer's container).
+#
+# DRAFT: no Application loads these files (README.md).
+- rule: RussetLeaf shell in an AI workload pod
+  desc: >
+    A shell started in a pod of the summarizer, the LiteLLM gateway or llama.cpp,
+    other than LiteLLM's entrypoint script and the model download script of
+    llama.cpp's init container.
+  condition: >
+    spawned_process
+    and shell_procs
+    and (rl_post_summarizer_pod or rl_litellm_pod or rl_llama_cpp_pod)
+    and not (rl_litellm_container and rl_litellm_entrypoint)
+    and not (rl_llama_cpp_fetch_model and proc.vpid = 1)
+  output: >
+    Shell in an AI workload pod | process=%proc.name proc_exepath=%proc.exepath command=%proc.cmdline
+    parent=%proc.pname pvpid=%proc.pvpid terminal=%proc.tty user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: ERROR
+  tags: [russetleaf, container, shell, mitre_execution, T1059.004]

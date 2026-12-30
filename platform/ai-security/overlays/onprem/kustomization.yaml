@@ -1,0 +1,5 @@
+# rl-onprem: the base as it is (README.md). DRAFT: no Application syncs this folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base

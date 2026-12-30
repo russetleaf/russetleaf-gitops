@@ -1,0 +1,134 @@
+# Process allow-lists for the AI workloads (Phase 2 step 5.1; ADR 1015; the Phase 2
+# design's process allow-listing table): any process a watched container starts that
+# is not on its list raises an alert. Shells are left to the rule in ai-shell.yaml,
+# which names them as such, so one shell raises one alert.
+#
+# The lists hold the programs each image runs, read from the images pinned in the
+# drafts of steps 2.2 and 3.1 on 2026-12-29 (their entrypoints and, for LiteLLM, its
+# docker-entrypoint.sh at the image's revision). As for step 7.1's lists, the first
+# restart after the build is read from Falco's own events before the lists are
+# trusted, and a program a normal start runs is added here with its reason, never
+# silenced.
+#
+# DRAFT: no Application loads these files (README.md).
+
+# The summarizer: Python only (the design's table). PENDING step 2.4: if the
+# summarizer's image starts it through a console script rather than python itself,
+# the script's name is added here when the image is built.
+- rule: RussetLeaf post-summarizer process not allowed
+  desc: >
+    A process started in a pod of the summarizer that is not Python's interpreter
+    (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_post_summarizer_pod
+    and not shell_procs
+    and not rl_python_process
+  output: >
+    Process not on the post-summarizer allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]
+
+# LiteLLM: the image's ENTRYPOINT is /app/docker-entrypoint.sh ("#!/bin/sh"), which,
+# for the proxy component the Deployment's first argument selects, runs mkdir and rm
+# when PROMETHEUS_MULTIPROC_DIR is set, then execs litellm, a Python console script
+# whose process name is its own; litellm runs Prisma's command-line tool (node) and
+# engines for the database migrations at start. A script's process name is its file
+# name cut to 15 characters (docker-entrypoi), so both forms are listed.
+- list: rl_litellm_allowed_processes
+  items: [litellm]
+
+- list: rl_litellm_entrypoint_names
+  items: [sh, docker-entrypoi, docker-entrypoint.sh]
+
+- macro: rl_litellm_entrypoint
+  condition: >
+    (proc.vpid = 1
+     and proc.name in (rl_litellm_entrypoint_names)
+     and proc.cmdline contains docker-entrypoint.sh)
+
+- list: rl_litellm_entrypoint_children
+  items: [mkdir, rm]
+
+- macro: rl_litellm_entrypoint_child
+  condition: >
+    (proc.pvpid = 1
+     and proc.pname in (rl_litellm_entrypoint_names)
+     and proc.name in (rl_litellm_entrypoint_children))
+
+# Prisma's tool and engines, allowed only below litellm or Python.
+- list: rl_litellm_prisma_processes
+  items: [prisma, node]
+
+- macro: rl_litellm_prisma
+  condition: >
+    ((proc.name in (rl_litellm_prisma_processes)
+      or proc.name startswith query-engine
+      or proc.name startswith schema-engine)
+     and (proc.aname = litellm or proc.aname in (rl_python_names)))
+
+- rule: RussetLeaf LiteLLM process not allowed
+  desc: >
+    A process started in the LiteLLM gateway's container that is not litellm or
+    Python, nor the entrypoint script and the programs it runs at start, nor Prisma's
+    migration tool below litellm (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_litellm_container
+    and not shell_procs
+    and not proc.name in (rl_litellm_allowed_processes)
+    and not rl_python_process
+    and not rl_litellm_entrypoint
+    and not rl_litellm_entrypoint_child
+    and not rl_litellm_prisma
+  output: >
+    Process not on the LiteLLM allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname pvpid=%proc.pvpid ancestors=%proc.aname[2]
+    user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]
+
+# llama.cpp's server: the image's ENTRYPOINT, /app/llama-server, only.
+- list: rl_llama_cpp_server_allowed_processes
+  items: [llama-server]
+
+- rule: RussetLeaf llama.cpp process not allowed
+  desc: >
+    A process started in llama.cpp's server container other than llama-server
+    (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_llama_cpp_server
+    and not shell_procs
+    and not proc.name in (rl_llama_cpp_server_allowed_processes)
+  output: >
+    Process not on the llama.cpp allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]
+
+# llama.cpp's init container, fetch-model: its /bin/sh -c script (step 3.1) runs the
+# AWS CLI, sha256sum, rm and mv; echo and [ are the shell's own and start no process.
+# The shell itself, the container's first process, is left to ai-shell.yaml.
+- list: rl_llama_cpp_fetch_model_allowed_processes
+  items: [aws, sha256sum, rm, mv]
+
+- rule: RussetLeaf llama.cpp model download process not allowed
+  desc: >
+    A process started in llama.cpp's init container fetch-model other than the
+    programs of its download and check script (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_llama_cpp_fetch_model
+    and not shell_procs
+    and not proc.name in (rl_llama_cpp_fetch_model_allowed_processes)
+  output: >
+    Process not on the llama.cpp model download allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]

@@ -1,0 +1,53 @@
+# The AI workloads the custom rules of Phase 2 step 5.1 watch (ADR 1015; the Phase 2
+# design's process allow-listing table). Loaded after Falco's own rules, whose macros
+# these use (spawned_process, container, shell_procs), and before this folder's other
+# files, which Falco reads in name order. Every list and macro here starts rl_, so
+# none overrides an upstream one or one of step 7.1's.
+#
+# DRAFT: no Application loads these files (README.md). On the build they move to
+# platform/falco/base/falco-rules/ and are added to the ConfigMap falco-custom-rules
+# in platform/falco/base/kustomization.yaml (step 7.1).
+#
+# Kubernetes metadata comes from the container runtime's annotations, as for step
+# 7.1's rules: the pod's namespace and labels, and the container's name.
+
+# The summarizer's pods: every pod of the namespace post-summarizer (the Rollout and
+# the sweep CronJob of the summarizer's chart, step 2.4, whose labels and container
+# names are not yet written; the namespace holds nothing else).
+- macro: rl_post_summarizer_pod
+  condition: (container and k8s.ns.name = post-summarizer)
+
+# The LiteLLM gateway's pods (platform/llm-gateway, Deployment litellm) and their
+# container. The namespace's PostgreSQL pods (step 2.2's decision 2, pending) carry
+# other labels and are not watched by these rules.
+- macro: rl_litellm_pod
+  condition: >
+    (container
+     and k8s.ns.name = llm-gateway
+     and k8s.pod.label[app.kubernetes.io/name] = litellm)
+
+- macro: rl_litellm_container
+  condition: (rl_litellm_pod and container.name = litellm)
+
+# llama.cpp's pods (platform/llm-serving, Deployment llama-cpp), the server
+# container and the init container that fetches and checks the model file.
+- macro: rl_llama_cpp_pod
+  condition: >
+    (container
+     and k8s.ns.name = llm-serving
+     and k8s.pod.label[app.kubernetes.io/name] = llama-cpp)
+
+- macro: rl_llama_cpp_server
+  condition: (rl_llama_cpp_pod and container.name = llama-cpp)
+
+- macro: rl_llama_cpp_fetch_model
+  condition: (rl_llama_cpp_pod and container.name = fetch-model)
+
+# Python's interpreter under the names an image runs it by: python, python3 and the
+# versioned python3.<minor>, which the summarizer's and LiteLLM's virtual
+# environments link to.
+- list: rl_python_names
+  items: [python, python3]
+
+- macro: rl_python_process
+  condition: (proc.name in (rl_python_names) or proc.name startswith "python3.")

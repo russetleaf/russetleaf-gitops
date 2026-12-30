@@ -1,0 +1,37 @@
+# WordPress's side of the summarizer's flow (Phase 2 step 5.1 spec, Approach,
+# "Network policies"): the WordPress chart's own CiliumNetworkPolicy, wordpress, admits
+# the site port only from the Gateway, so the summarizer's pods need their own
+# ingress rule here. Cilium adds the rules of every policy that selects a pod, so this
+# one widens the chart's by exactly this flow and changes nothing else.
+#
+# DRAFT: no Application syncs this folder (README.md). On the build, the file moves to
+# apps/wordpress/base/ beside the chart's values.
+#
+# PENDING the operator, step 5.1 spec decision 4: the name. The naming standard names a CiliumNetworkPolicy
+# after the component it selects (wordpress), which the chart's policy already uses in
+# this namespace, and has no rule for a second policy on the same component; the
+# proposed rule, <component>-<peer>, gives wordpress-post-summarizer.
+#
+# Layer 4 only, on purpose: the layer-7 rule sits on the summarizer's egress
+# (networkpolicy-post-summarizer.yaml). A layer-7 rule on WordPress's port 8080 here
+# would send all of that port's traffic, the site's visitors through the Gateway
+# included, through Cilium's proxy, since Cilium applies a port's layer-7 redirect to
+# every peer allowed on it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: wordpress-post-summarizer
+  namespace: wordpress
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: wordpress
+      app.kubernetes.io/component: web
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: post-summarizer
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
