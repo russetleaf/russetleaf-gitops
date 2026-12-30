@@ -107,14 +107,17 @@ data:
 
           # Per node, so one control-plane node's broken audit log is not hidden by the
           # other two: no events at all (absent_over_time, since a count of nothing is
-          # nothing), or events from fewer than the three control-plane nodes, counted by
-          # the node that Alloy puts in each line's structured metadata, which a metric
-          # query can group by as it does a label.
+          # nothing), or fewer than the three control-plane nodes, each its own stream
+          # with the label node (the logging-host values' exception to ADR 1005).
+          # PENDING the operator: the per-node count rests on the node label, one of
+          # the pending decisions in russetleaf-docs draft #521 (step 4.6); if the label is refused,
+          # this alert falls back to absent_over_time alone, firing only when every
+          # node is silent.
           - alert: KubeAuditLogMissing
             expr: |
               absent_over_time({job="kube-audit"}[15m])
               or
-              count(count by (node) (count_over_time({job="kube-audit"} | node != "" [15m]))) < 3
+              count(count by (node) (count_over_time({job="kube-audit"}[15m]))) < 3
             labels:
               severity: warning
               team: security
