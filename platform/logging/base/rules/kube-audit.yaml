@@ -109,6 +109,10 @@ data:
           # other two: no events at all (absent_over_time, since a count of nothing is
           # nothing), or fewer than the three control-plane nodes, each its own stream
           # with the label node (the logging-host values' exception to ADR 1005).
+          # PENDING the operator: the per-node count rests on the node label, decision
+          # 11 of the step 4.6 spec (russetleaf-docs #521); if the label is refused,
+          # this alert falls back to absent_over_time alone, firing only when every
+          # node is silent.
           - alert: KubeAuditLogMissing
             expr: |
               absent_over_time({job="kube-audit"}[15m])
