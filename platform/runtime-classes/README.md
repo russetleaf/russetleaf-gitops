@@ -22,7 +22,7 @@ Expected: `runsc` on the first line, and the node label from `base/runtimeclass-
 
 What step 6.5 still needs, outside this folder:
 
-- step 6.5 decisions 1 (which nodes) and 2 (the WordPress trial's margin), pending the operator;
+- step 6.5 decisions 1 (which nodes), 2 (the WordPress trial's margin) and 3 (one user-namespace setting for step 5.2's WordPress pods and gVisor: `russetleaf-infra` #121's common `SysctlConfig` on all three nodes, or #157's per-node map, which decides whether `rl-onprem-cp02` alone keeps the raised limit this RuntimeClass's node selector assumes), pending the operator;
 - the `SysctlConfig` document and the node label in `russetleaf-infra`, planned, checked and applied in a hand-off;
 - Cilium's `socketLB.hostNamespaceOnly: true`, in this repo and `russetleaf-infra`, synced by hand;
 - `runtimeClassName: gvisor` on the runner pods (step 5.5's scale-set values), and the Kyverno policy `runners-require-gvisor` with its CLI test, once steps 5.5 and 6.1 are on `main`;
