@@ -48,6 +48,10 @@ patches:
       - op: replace
         path: /spec/runner/env/3/value
         value: "false"
+      # PENDING (Phase 3 step 5.4 spec, decision 1 of 2, "where the k6 runners send the
+      # load", the operator's): the in-cluster Service is option B's, the brief's
+      # recommendation, not yet answered; option A sends every test through CloudFront
+      # and option C to the ALB's origin name.
       - op: add
         path: /spec/initializer/env/-
         value:
