@@ -87,6 +87,9 @@ spec:
     # Alloy's receiver for the security events Firehose pushes from AWS (step 7.15).
     - server: https://kubernetes.default.svc
       namespace: logging-aws
+    # Tempo (step 7.4).
+    - server: https://kubernetes.default.svc
+      namespace: tracing
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
