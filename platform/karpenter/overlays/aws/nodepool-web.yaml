@@ -1,8 +1,9 @@
 # The NodePool web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C on
-# 2026-12-29; record pending the operator's pull request): WordPress's dedicated nodes, so the internet-facing WordPress pods
-# share a kernel only with other WordPress pods and the node agents, never with a
-# platform pod (host pinning by sensitivity, NIST SP 800-190 section 4.3.4; ADR 1009's
-# 2026-12-29 Update).
+# 2026-12-29 (record on branch agent/p3-1.4-d2-record, PR not yet opened)):
+# WordPress's dedicated nodes, so the internet-facing WordPress pods share a kernel
+# only with other WordPress pods and the node agents, never with a platform pod
+# (host pinning by sensitivity, NIST SP 800-190 section 4.3.4; ADR 1009's 2026-12-29
+# Update).
 #
 # - The label workload=wordpress, for the required node affinity in WordPress's AWS
 #   overlay (step 3.1), and the taint dedicated=wordpress:NoSchedule, which only the
@@ -12,8 +13,13 @@
 #   settings; the Cilium startup taint of ADR 3003.
 # - limits.cpu 6: three large nodes, one per zone for WordPress's topology spread.
 #   With the general pool's 10, the two stay within the Spot vCPU quota of 16.
-# - The names and limits are the agent's choice, reversible in a pull request, and
-#   open to the operator's change.
+#   PENDING the operator, decision 3 of the step 2.3 spec (russetleaf-docs pull
+#   request #781), built as its option A, recommended.
+# - PENDING the operator, decision 4 of the step 2.3 spec (russetleaf-docs pull
+#   request #781): the name web, its option A, recommended (the naming standard gives
+#   objects inside a cluster no site), where the step 1.4 brief wrote rl-use1-web;
+#   option B renames this NodePool and its EC2NodeClass rl-use1-web. The label and
+#   taint are the agent's choice, reversible in a pull request.
 apiVersion: karpenter.sh/v1
 kind: NodePool
 metadata:

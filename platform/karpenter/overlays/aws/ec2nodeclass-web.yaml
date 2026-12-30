@@ -1,10 +1,13 @@
 # The EC2NodeClass web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C by
-# the operator on 2026-12-29; record pending the operator's pull request): how
+# the operator on 2026-12-29 (record on branch agent/p3-1.4-d2-record, PR not yet
+# opened)): how
 # Karpenter launches the nodes of WordPress's dedicated NodePool web. It is the
 # EC2NodeClass general (ec2nodeclass.yaml) with one difference, the Name tag
 # rl-use1-web, so the pool's instances are told apart in EC2; every comment there
 # applies here. Keep the two in step: Renovate's custom manager moves both AMI aliases
-# in one pull request.
+# in one pull request. PENDING the operator, decision 4 of the step 2.3 spec
+# (russetleaf-docs pull request #781): the name web rather than the step 1.4 brief's
+# rl-use1-web, built as its option A, recommended.
 #
 # - PENDING the operator, decision 1 of the step 2.3 spec (the key of the volumes) and
 #   decision 3 of the step 1.5 spec (the control container), as on the general class.
