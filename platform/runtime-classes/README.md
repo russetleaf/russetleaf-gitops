@@ -4,7 +4,7 @@ The RuntimeClasses of `rl-onprem` (Phase 1 [step 6.5](https://docs.russetleaf.de
 
 ## What is here
 
-- `base/runtimeclass-gvisor.yaml`: the RuntimeClass `gvisor`, handler `runsc`, the containerd handler of the Talos extension `siderolabs/gvisor` on gVisor's default `systrap` platform. Its `scheduling.nodeSelector` is `russetleaf.dev/gvisor: "true"`: step 6.5 decision 1's option B, the recommendation, built as the default and **pending the operator**. Under B only `rl-onprem-cp02` carries the label and the raised `user.max_user_namespaces`, both set in `russetleaf-infra` (`envs/onprem/talos.tf`). Kubernetes merges the RuntimeClass's selector with each pod's own, and rejects a pod whose selector conflicts.
+- `base/runtimeclass-gvisor.yaml`: the RuntimeClass `gvisor`, handler `runsc`, the containerd handler of the Talos extension `siderolabs/gvisor` on gVisor's default `systrap` platform. Its `scheduling.nodeSelector` is `russetleaf.dev/gvisor: "true"`: step 6.5 decision 1's option B, the recommendation, built as the default and **pending the operator**. Under B only `rl-onprem-cp02` carries the label and the raised `user.max_user_namespaces`, both set per node in `russetleaf-infra` (`envs/onprem/locals.tf`, whose `labels` and `sysctls` fields `talos.tf` turns into each node's machine configuration). Kubernetes merges the RuntimeClass's selector with each pod's own, and rejects a pod whose selector conflicts.
 
 ## Using it
 
