@@ -54,12 +54,16 @@ alloy:
     requests:
       cpu: 20m
       memory: 64Mi
-    # A CPU limit, as ADR 1026 allows where a specific neighbor needs protecting: this is
-    # the cluster's only public endpoint whose callers are machines (threat model B15),
-    # so a flood of requests from the internet must not take the CPU that etcd and the
-    # platform need on the same node. The threat model's B15 denial-of-service row counts
-    # Alloy's CPU and memory limits. Half a core is the agent's choice (reversible): far
-    # above Firehose's steady load, and a cap on a flood; the memory limit stays.
+    # PENDING THE OPERATOR: the CPU limit departs from ADR 1026, whose list of workloads
+    # allowed a CPU limit (llama.cpp, the CI runners, k6) does not include this Alloy. It
+    # is the same question as decision 3 of the Phase 3 step 2.2 spec (a controller's CPU
+    # limit), in russetleaf-docs pull request #636, which lists this limit with the others
+    # it found; it is not the agent's choice. The case for it: this is the cluster's only
+    # public endpoint whose callers are machines (threat model B15), so a flood of requests
+    # from the internet must not take the CPU that etcd and the platform need on the same
+    # node, and the threat model's B15 denial-of-service row counts Alloy's CPU and memory
+    # limits. Until the operator answers, the 500m limit stays as first built; the memory
+    # limit stays either way.
     limits:
       cpu: 500m
       memory: 256Mi
