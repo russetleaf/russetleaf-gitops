@@ -3,6 +3,12 @@
 # server. Wave 2, after the ClusterSecretStore external-secrets-aws, since the scaler's
 # ExternalSecret (pending Phase 2 step 1.2's decision 7) will use it. Server-side sync,
 # since its CRDs are larger than client-side apply allows.
+#
+# PENDING (Phase 2 step 2.1's decisions 1 and 2, the operator's): manual sync, with no
+# syncPolicy.automated, until both are answered. The root Application syncs this
+# folder, so an automated policy would deploy KEDA, whose RBAC is decision 1's
+# placeholder, as soon as this file reached main. Once both are answered, a separate
+# change adds automated sync (prune, selfHeal) like the other platform Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -31,9 +37,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: keda
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
