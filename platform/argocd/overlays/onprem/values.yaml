@@ -1,7 +1,17 @@
 # Argo CD's values on rl-onprem. russetleaf-infra/envs/onprem reads this file, pinned to
 # a commit, to render a fresh bootstrap's inline manifest, so Talos and Argo CD apply the
 # same values (step 3.1, decision 2).
-#
+
+# Argo CD's external hostname, deploy.russetleaf.dev (russetleaf-docs spec 4.3, decision
+# 3). The chart builds two values from it: url in argocd-cm ("Argo CD's externally facing
+# base URL ... Required when configuring SSO", argocd-cm.yaml), which gives the callback
+# https://deploy.russetleaf.dev/auth/callback registered in Dex (step 4.7), and
+# argocdUrl in argocd-notifications-cm, the links in the notifications below. Without it
+# both are https://argocd.example.com, the chart's default. The chart's ingresses and
+# certificates, which also read it, stay off: Cilium's Gateway serves the hostname.
+global:
+  domain: deploy.russetleaf.dev
+
 # Notifications (step 3.1): sync succeeded, sync failed and app degraded, for every
 # Application, to #rl-deploys through the russetleaf-bot Slack app. The triggers and
 # templates are Argo CD 3.6.6's catalog (notifications_catalog/install.yaml), unchanged.
