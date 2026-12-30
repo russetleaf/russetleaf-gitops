@@ -43,7 +43,18 @@ configMapGenerator:
     files:
       - dashboards/mariadb.json
       - dashboards/valkey.json
+  # The k6 load tests' dashboard (step 5.9), UID rl-k6: k6's results by test ID beside
+  # the gateway's Envoy metrics, CPU, memory and MariaDB for the same window.
+  - name: performance-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/k6.json
+# Every dashboard here is in Grafana's folder Platform (the naming standard's folders
+# by area): the sidecar reads the folder from the grafana_folder annotation
+# (overlays/onprem/values.yaml).
 generatorOptions:
   disableNameSuffixHash: true
   labels:
     grafana_dashboard: "1"
+  annotations:
+    grafana_folder: Platform

@@ -219,6 +219,11 @@ grafana:
     dashboards:
       searchNamespace: ALL
       resource: configmap
+      # Folders by area (the naming standard): a dashboard's ConfigMap names its folder
+      # in the grafana_folder annotation, and Grafana creates the folder from it.
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
     datasources:
       resource: configmap
   # The chart's own ClusterRole would also let the sidecar read every Secret; the

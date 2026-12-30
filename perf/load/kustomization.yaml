@@ -1,0 +1,33 @@
+# The load test on staging (step 5.9, decision 2 A): the request mix at 5 page views a
+# second for 15 minutes. The admin sign-in stays off until step 5.8 provides the test
+# identity provider, then is turned on here. TESTID is set per run (README).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-load
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: load
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: load
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: load-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: load-manual
+      - op: replace
+        path: /spec/initializer/env/3/value
+        value: "false"
+      - op: replace
+        path: /spec/runner/env/3/value
+        value: "false"

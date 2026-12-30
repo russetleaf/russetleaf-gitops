@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # The k6 Operator (step 5.9).
+    - https://grafana.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # The k6 Operator and every TestRun (step 5.9).
+    - server: https://kubernetes.default.svc
+      namespace: k6-operator
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

@@ -1,0 +1,9 @@
+# The TestRun every test in perf/ starts from (step 5.9), with the scripts' ConfigMap.
+# Each test's folder (perf/smoke, perf/load, perf/baseline) renames it and sets its
+# environment. Applied by hand with kubectl apply -k perf/<test>; Argo CD never syncs
+# perf/, so no test starts on its own.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../scripts
+  - testrun.yaml

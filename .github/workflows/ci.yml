@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
-          install_args: uv helm kustomize kubeconform pipx:checkov aqua:prometheus/prometheus
+          install_args: uv helm kustomize kubeconform pipx:checkov aqua:prometheus/prometheus aqua:grafana/k6
       - name: Check and test the alert rules
         # promtool check rules and promtool test rules on every PrometheusRule and its
         # unit tests (step 4.4); a broken rule or a failed test fails the build.
@@ -53,6 +53,22 @@ jobs:
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered
+      - name: Inspect the k6 scripts and render the load tests
+        # k6 inspect initializes each script in perf/scripts/ and prints its options
+        # without running an iteration (step 5.9); each test folder in perf/, applied by
+        # hand and never synced, is rendered beside the Applications, so kubeconform and
+        # Checkov check its TestRun and ConfigMap too.
+        run: |
+          for script in perf/scripts/*.js; do
+            [ "${script}" = perf/scripts/lib-common.js ] && continue
+            k6 inspect "${script}" >/dev/null
+            k6 inspect -e PROFILE=load "${script}" >/dev/null
+          done
+          for test in perf/*/; do
+            [ -f "${test}kustomization.yaml" ] || continue
+            case "${test}" in perf/base/ | perf/scripts/) continue ;; esac
+            kustomize build "${test}" >"rendered/perf-$(basename "${test}").yaml"
+          done
       - name: Forbid placeholder digests
         # The render skips a source pinned at the placeholder digest (sha256: and 64
         # zeros) until the chart's first release; this step fails on any pull request

@@ -1,0 +1,57 @@
+# The k6 Operator's values on rl-onprem (step 5.9, ADR 1024). The chart is grafana/k6-operator
+# 4.8.0 (appVersion 1.8.0); it installs the controller and the TestRun and
+# PrivateLoadZone CRDs. Only TestRun is used: PrivateLoadZone needs a Grafana Cloud
+# account, which ADR 1024 rules out.
+
+# The namespace is the Application's, created by Argo CD with its restricted Pod
+# Security label (bootstrap/onprem/k6-operator.yaml), not by the chart.
+namespace:
+  create: false
+
+# Namespaced RBAC: a Role and RoleBinding in k6-operator instead of a ClusterRole, and
+# the chart sets WATCH_NAMESPACE to the release's namespace, so the controller sees
+# only the TestRuns in k6-operator (spec 5.9).
+rbac:
+  namespaced: true
+
+manager:
+  replicas: 1
+  logging:
+    development: false
+  # The controller image by tag and digest; Renovate moves it with the chart's
+  # version (renovate.json).
+  image:
+    registry: ghcr.io
+    repository: grafana/k6-operator
+    tag: controller-v1.8.0@sha256:30b9b710b48c60d5e89a8da6168eb66c79f4f32604c81e1b0b2e6352c5c28be6
+  # Requests and a memory limit, with no CPU limit (ADR 1026): the chart's default
+  # limits.cpu of 100m is removed with null.
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: null
+      memory: 128Mi
+  # The chart leaves both security contexts empty; these meet the restricted Pod
+  # Security profile, which the namespace enforces. The image runs as UID 65532.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+
+# The controller's own metrics on 8443 are served over HTTPS with authentication; no
+# ServiceMonitor is added: the load tests' results reach Prometheus through k6's remote
+# write, not through the controller.
+metrics:
+  serviceMonitor:
+    enabled: false
