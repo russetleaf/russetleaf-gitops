@@ -1,7 +1,9 @@
 # llama.cpp's model server on rl-onprem-cp02 (Phase 2 step 3.1; ADR 2003 in
 # russetleaf-docs). DRAFT: no Application syncs this folder until the step is built
-# (README.md); decisions 2 and 3 of the step's spec are PENDING the operator, and the
-# values default to their recommended options.
+# (README.md); decisions 2, 3 and 4 of the step's spec are PENDING the operator.
+# Decisions 2 and 3 default to their recommended options; decision 4 (hostUsers: false)
+# is left unset, option B, until step 6.5's decisions are answered, since the nodes keep
+# user.max_user_namespaces at 0 and the pod could not start with it (README.md).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: llm-serving
