@@ -2,7 +2,8 @@
 # exporter at the on-premises versions, each with the on-premises values first and the
 # AWS values on top (platform/monitoring/overlays/aws), and platform/monitoring's own
 # objects from overlays/aws. The Prometheus Operator's CRDs come from the
-# prometheus-operator-crds Application, before this one. The plan's third wave, with
+# prometheus-operator-crds Application of Phase 3 step 2.1 (russetleaf-gitops #95, wave
+# -6), before this one. The plan's third wave, with
 # Argo Rollouts. The namespace is labeled for the store external-secrets-aws, which
 # Alertmanager's and Grafana's Secrets come from. The root Application and the
 # AppProjects of bootstrap/aws/, and the final sync waves, come from Phase 3 step 2.1;
