@@ -76,6 +76,21 @@ podSecurityContext:
     seccompProfile:
       type: RuntimeDefault
 
+# The chart's default resources without its CPU limit of 1 on each container (ADR 1026:
+# no CPU limits by default, and KEDA protects no named neighbor); Helm merges these into
+# the chart's, and null removes the key, as Trivy Operator's values do for its scan Jobs.
+# The requests and memory limits stay the chart's.
+resources:
+  operator:
+    limits:
+      cpu: null
+  metricServer:
+    limits:
+      cpu: null
+  webhooks:
+    limits:
+      cpu: null
+
 # KEDA's Prometheus metrics, for step 2.5's chart of the scaler's errors. The
 # ServiceMonitors live in platform/monitoring with the others (spec 4.4, decision 3).
 prometheus:

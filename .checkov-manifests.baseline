@@ -425,18 +425,21 @@
                 {
                     "resource": "Deployment.keda.keda-admission-webhooks",
                     "check_ids": [
+                        "CKV_K8S_11",
                         "CKV_K8S_38"
                     ]
                 },
                 {
                     "resource": "Deployment.keda.keda-operator",
                     "check_ids": [
+                        "CKV_K8S_11",
                         "CKV_K8S_38"
                     ]
                 },
                 {
                     "resource": "Deployment.keda.keda-operator-metrics-apiserver",
                     "check_ids": [
+                        "CKV_K8S_11",
                         "CKV_K8S_38"
                     ]
                 },
