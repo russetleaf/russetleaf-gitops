@@ -1,8 +1,8 @@
 # CrowdSec's values on rl-onprem (step 7.9; ADR 1017): the CrowdSec chart 0.24.3
 # (CrowdSec v1.8.2). The Local API is a Deployment with its database and its
 # configuration on small local-path volumes; the agent is one Deployment that reads
-# WordPress's Apache log from Loki (step 7.9 decision 2, A), not a DaemonSet with the
-# nodes' /var/log. Bans last CrowdSec's default 4 hours and are posted to #rl-security.
+# WordPress's Apache log from Loki (step 7.9 decision 2, A; PENDING step 7.9 decision 2,
+# reopened 2026-12-30 for the operator), not a DaemonSet with the nodes' /var/log. Bans last CrowdSec's default 4 hours and are posted to #rl-security.
 #
 # Not here yet (step 7.9 spec): the bouncer that carries a ban to Cloudflare's edge
 # (decision 1, pending the operator) and its token; and the Central API setting is
@@ -214,7 +214,9 @@ lapi:
     enabled: true
 
 agent:
-  # Decision 2, A: one Deployment reading from Loki; no host mount.
+  # PENDING step 7.9 decision 2 (reopened 2026-12-30, the operator's): option A, one
+  # Deployment reading from Loki with no host mount, built ahead of the answer; the
+  # agent's settings and its Loki acquisition below follow it.
   isDeployment: true
   replicas: 1
   hostVarLog: false

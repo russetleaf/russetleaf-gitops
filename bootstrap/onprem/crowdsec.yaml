@@ -1,5 +1,6 @@
 # CrowdSec (step 7.9; ADR 1017): the Local API and an agent reading WordPress's Apache
-# log from Loki, from the CrowdSec chart with its values here, and platform/crowdsec's
+# log from Loki (PENDING step 7.9 decision 2, reopened 2026-12-30 for the operator; built
+# as option A ahead of the answer), from the CrowdSec chart with its values here, and platform/crowdsec's
 # own objects (the namespace, the generated Local API credentials, the Slack webhook,
 # the network policies). Wave 2 or later, since its ExternalSecret reads
 # external-secrets-aws (wave 1); wave 5, after the WordPress namespace's Applications.

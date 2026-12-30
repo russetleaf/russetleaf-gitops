@@ -8,7 +8,7 @@
 # default) it reaches no Central API, so api.crowdsec.net is not allowed.
 #
 # The agent answers nothing. Out, it needs DNS, the Local API, Loki in logging (decision
-# 2, A) and the hub. Loki's own ingress policy (platform/logging, step 4.6) must admit
+# 2, A; PENDING step 7.9 decision 2, reopened 2026-12-30 for the operator) and the hub. Loki's own ingress policy (platform/logging, step 4.6) must admit
 # the agent too; that rule is added when logging is on main (README, "Not yet built").
 #
 # The kubelet's probes come from the node, which Cilium admits by default.
@@ -92,6 +92,8 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # PENDING step 7.9 decision 2: the agent reads Loki at all (option A, built ahead of
+    # the operator's answer).
     # PENDING P1 6.3 decision 20 (the operator's): egress to Loki's port 3100 directly,
     # rather than to Loki's gateway (step 6.3's decision 7B), until the decision is answered.
     - toEndpoints:
