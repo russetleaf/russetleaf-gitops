@@ -1,0 +1,132 @@
+name: runner-test
+
+# Step 5.5's test of the dispatch path (spec, Approach): started by hand from main, it
+# runs the workflow runner-test.yml in the private repository russetleaf-onprem-jobs,
+# whose job runs on a self-hosted runner pod (runs-on: rl-onprem), and reports that
+# run's result. This job itself runs on a GitHub-hosted runner: no workflow in a public
+# repository uses the self-hosted label.
+#
+# The dispatch App russetleaf-dispatch (Actions: Read and write on
+# russetleaf-onprem-jobs only) signs in with the key in the dispatch environment, which
+# deploys only from main. Each token is minted by actions/create-github-app-token for
+# that repository, Actions write for the dispatch and Actions read for the two
+# polling steps (which only read the run), and revoked in its post step; an
+# installation token lasts an hour, so the run is followed with a fresh token in each
+# of two polling steps of up to 50 minutes. workflow_dispatch, not
+# repository_dispatch, which would need Contents write (spec, Approach). The request
+# sets return_run_details, so GitHub returns the run's ID (200); a 204 without one fails
+# the job.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: runner-test
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    environment: dispatch
+    permissions: {}
+    env:
+      TARGET_REPO: russetleaf/russetleaf-onprem-jobs
+      TARGET_WORKFLOW: runner-test.yml
+    steps:
+      - name: Mint a token for the dispatch
+        id: token-dispatch
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: write
+
+      - name: Dispatch the workflow and record its run ID
+        id: dispatch
+        env:
+          GH_TOKEN: ${{ steps.token-dispatch.outputs.token }}
+          CALLER_SHA: ${{ github.sha }}
+        run: |
+          body="$(jq -n --arg sha "${CALLER_SHA}" \
+            '{ref: "main", inputs: {caller_sha: $sha}, return_run_details: true}')"
+          status="$(printf 'Authorization: Bearer %s\n' "${GH_TOKEN}" \
+            | curl -sS -o response.json -w '%{http_code}' -X POST \
+              -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' \
+              --header @- --data "${body}" \
+              "https://api.github.com/repos/${TARGET_REPO}/actions/workflows/${TARGET_WORKFLOW}/dispatches")"
+          if [[ "${status}" != "200" ]]; then
+            echo "::error::The dispatch returned HTTP ${status}, not 200 with the run's ID"
+            exit 1
+          fi
+          run_id="$(jq -r '.workflow_run_id // empty' response.json)"
+          if [[ ! "${run_id}" =~ ^[0-9]+$ ]]; then
+            echo "::error::The dispatch returned no workflow_run_id"
+            exit 1
+          fi
+          echo "run_id=${run_id}" >>"${GITHUB_OUTPUT}"
+          echo "Dispatched run ${run_id}: https://github.com/${TARGET_REPO}/actions/runs/${run_id}"
+
+      - name: Mint a token for the first polling step
+        id: token-poll-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: read
+
+      - name: Follow the run (first 50 minutes)
+        # Reads the run every 30 seconds until it completes or 50 minutes pass, and
+        # writes its conclusion as this step's output; an unfinished run leaves the
+        # output empty for the second polling step.
+        id: poll-1
+        env:
+          GH_TOKEN: ${{ steps.token-poll-1.outputs.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+        run: &follow |
+          deadline=$((SECONDS + 3000))
+          conclusion=""
+          while ((SECONDS < deadline)); do
+            run="$(printf 'Authorization: Bearer %s\n' "${GH_TOKEN}" \
+              | curl -sS --fail -H 'Accept: application/vnd.github+json' \
+                -H 'X-GitHub-Api-Version: 2022-11-28' --header @- \
+                "https://api.github.com/repos/${TARGET_REPO}/actions/runs/${RUN_ID}")"
+            if [[ "$(jq -r '.status' <<<"${run}")" == "completed" ]]; then
+              conclusion="$(jq -r '.conclusion' <<<"${run}")"
+              break
+            fi
+            sleep 30
+          done
+          echo "conclusion=${conclusion}" >>"${GITHUB_OUTPUT}"
+          if [[ -n "${conclusion}" ]]; then
+            echo "Run ${RUN_ID} finished: ${conclusion}"
+            [[ "${conclusion}" == "success" ]] || exit 1
+          elif [[ "${FAIL_IF_UNFINISHED:-false}" == "true" ]]; then
+            echo "::error::Run ${RUN_ID} did not finish in time"
+            exit 1
+          fi
+
+      - name: Mint a token for the second polling step
+        id: token-poll-2
+        if: steps.poll-1.outputs.conclusion == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-onprem-jobs
+          permission-actions: read
+
+      - name: Follow the run (next 50 minutes)
+        if: steps.poll-1.outputs.conclusion == ''
+        env:
+          GH_TOKEN: ${{ steps.token-poll-2.outputs.token }}
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
+          FAIL_IF_UNFINISHED: "true"
+        run: *follow

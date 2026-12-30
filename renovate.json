@@ -134,6 +134,17 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "ARC's two charts and the controller's image in one pull request, since the scale sets' chart must match the controller's version (step 5.5).",
+      "matchPackageNames": [
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set-controller",
+        "ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set",
+        "gha-runner-scale-set-controller",
+        "gha-runner-scale-set",
+        "ghcr.io/actions/gha-runner-scale-set-controller"
+      ],
+      "groupName": "actions-runner-controller"
     }
   ]
 }

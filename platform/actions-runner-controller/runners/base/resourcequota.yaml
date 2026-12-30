@@ -1,0 +1,13 @@
+# One runner at a time on rl-onprem-cp02 across both scale sets (step 5.5, ADR 1026):
+# each runner's CPU limit is 1.5 cores, so a second runner pod is refused while one
+# runs. The controller retries a refused runner and recreates it after about 10
+# minutes, so a queued job waits through that churn and still runs. A runner pod
+# without a CPU or memory limit is refused too, since a quota on limits requires them.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: actions-runner-controller-runners
+spec:
+  hard:
+    limits.cpu: 1500m
+    limits.memory: 2Gi

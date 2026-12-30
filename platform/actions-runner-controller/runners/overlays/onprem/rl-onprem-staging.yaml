@@ -1,0 +1,5 @@
+# The staging scale set (step 5.5, decision 6A): runs-on: rl-onprem-staging, used only
+# by step 5.6's staging-test workflow. Step 5.6 gives its pods the staging
+# ServiceAccount and tokens here (template.spec.serviceAccountName, the token mounted,
+# and the Secrets its job reads); until then it is the same as rl-onprem.
+runnerScaleSetName: rl-onprem-staging

@@ -1,0 +1,12 @@
+# The controller's own objects beside its chart (step 5.5): the runners' namespace,
+# which must exist before the chart's Roles in it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: actions-runner-controller
+      app.kubernetes.io/part-of: actions-runner-controller
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
