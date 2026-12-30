@@ -4,6 +4,11 @@
 # platform/logging-aws's own objects (Firehose's access key, the network policy and the
 # HTTPRoute). The restricted namespace logging-aws, which may attach routes to the
 # public Gateway. Wave 2: its ExternalSecret uses the AWS store of wave 1.
+#
+# PENDING: synced by hand, with no automated sync, until step 7.15's decision 6 (how
+# Cloudflare Access admits Firehose at aws-events.russetleaf.dev, which the HTTPRoute
+# needs) is answered; the change that answers it adds `automated` with prune and
+# selfHeal, as the other platform Applications have.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -31,9 +36,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: logging-aws
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted

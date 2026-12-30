@@ -7,7 +7,9 @@ A second Alloy, which receives the organization's security events that Firehose 
 - `overlays/onprem/values.yaml`: Alloy's chart as a one-replica Deployment, in the namespace `logging-aws` at the `restricted` Pod Security level, as user 65534, with no host access, no service-account token and no AWS key; its pipeline, `loki.source.awsfirehose` on port 8080.
 - `base/externalsecret.yaml`: Firehose's access key, from `rl/onprem/logging-aws/firehose-access-key`, mounted as a file.
 - `base/networkpolicy.yaml`: the Gateway's Envoy on 8080, Prometheus on 12345, and the node's probes on 12345 only.
-- `base/route.yaml`: the HTTPRoute `alloy`, which routes only `POST /awsfirehose/api/v1/push`.
+- `base/route.yaml`: the HTTPRoute `alloy`, which routes only `POST /awsfirehose/api/v1/push`. It is marked `PENDING` on step 7.15's decision 6 (how Cloudflare Access admits Firehose), pending the operator.
+
+The Application `logging-aws` (`bootstrap/onprem/logging-aws.yaml`) is synced by hand, with no automated sync, until decision 6 is answered; the change that answers it adds `automated` with prune and self-heal.
 
 ## Checkov baseline entries
 
