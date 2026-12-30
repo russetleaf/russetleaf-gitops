@@ -2,10 +2,13 @@
 # user-space kernel through the Talos extension siderolabs/gvisor's containerd handler
 # runsc, on gVisor's default systrap platform (step 6.5 spec, "The gVisor platform").
 #
-# PENDING (step 6.5 decision 1, the operator's): the scheduling below is option B, the
-# recommendation, built as the default: gVisor only on rl-onprem-cp02, the one node
-# whose user.max_user_namespaces is raised (russetleaf-infra envs/onprem) and which
-# carries the label russetleaf.dev/gvisor=true. Kubernetes merges this nodeSelector
+# PENDING (step 6.5 decisions 1 and 3, the operator's): the scheduling below is
+# decision 1's option B, the recommendation, built as the default: gVisor only on
+# rl-onprem-cp02, the node that carries the label russetleaf.dev/gvisor=true and whose
+# user.max_user_namespaces is raised (russetleaf-infra envs/onprem). It is not the only
+# node raised: under decision 3's option A or B, rl-onprem-cp01 and rl-onprem-cp03 are
+# raised too, for step 5.2's decision 4A (the WordPress pods' hostUsers: false); only
+# the label keeps gVisor on rl-onprem-cp02. Kubernetes merges this nodeSelector
 # with each pod's own, and rejects a pod whose selector conflicts. Option A (every
 # node) removes the scheduling block; option C (no gVisor) removes this file.
 apiVersion: node.k8s.io/v1
