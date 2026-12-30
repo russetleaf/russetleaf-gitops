@@ -112,8 +112,10 @@ containerSecurityContext:
 # every route kind, but not patch); the narrower rules the plugin's installation guide
 # lists are below: get, list, update and patch on httproutes only (WordPress uses no
 # gRPC, TCP or TLS route), and get on services, which "using explicit route names only
-# requires" for discovery. The other providers' rules stay as the chart sets them
-# (spec 6.2's approach changes only the Gateway API's).
+# requires" for discovery.
+# PENDING (step 6.2's decision 3, the operator's: a credential's permissions): the other
+# nine providers' rules stay as the chart sets them, which is the decision's option B;
+# the brief recommends A (each set to false). Change this block as the operator answers.
 providerRBAC:
   enabled: true
   providers:
@@ -147,7 +149,9 @@ dashboard:
 # are copied below, unchanged, from Argo Rollouts v1.11.0's catalog
 # (manifests/notifications-install.yaml). Their image fields read the Rollout's own pod
 # template, which a Rollout with workloadRef does not have, so the messages list no
-# image while step 6.2's decision 1 is option A.
+# image under option A of step 6.2's decision 1 (workloadRef).
+# PENDING (step 6.2's decision 1, the operator's): built as option A, the recommendation;
+# if the operator chooses B, the Rollout has its own pod template and these comments change.
 notifications:
   configmap:
     create: true
