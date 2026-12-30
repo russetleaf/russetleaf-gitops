@@ -30,7 +30,13 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
     ```
 
     **Expected:** an apply recorded at that time; `detail_requestParameters` names the VPC or subnet and the exclusion's mode.
-2. **The account's setting:** signed in to the alert's account (`account_id`) with `read-only`, open the [Amazon VPC console](https://console.aws.amazon.com/vpc/) in the alert's Region and choose **Settings** in the left navigation pane, then the **Block public access** tab. **Expected:** the setting the organization's declarative policy sets (`envs/org`, `policies/declarative-ec2.json`: internet gateway block mode bidirectional, exclusions allowed), shown as "Managed by Declarative Policy", since the declarative policy sets it, and no exclusion the code does not have. With the AWS CLI instead, after `aws sso login --sso-session russetleaf` ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)), with the account's `read-only` profile (`rl-onprem-readonly` shown) and the alert's Region:
+2. **The account's setting:** signed in to the alert's account (`account_id`) with `read-only`, open the [Amazon VPC console](https://console.aws.amazon.com/vpc/) in the alert's Region and choose **Settings** in the left navigation pane, then the **Block public access** tab. **Expected:** the setting the organization's declarative policy sets (`envs/org`, `policies/declarative-ec2.json`: internet gateway block mode bidirectional, exclusions allowed), shown as "Managed by Declarative Policy", since the declarative policy sets it, and no exclusion the code does not have. With the AWS CLI instead, first sign the CLI in ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)):
+
+    ```bash
+    aws sso login --sso-session russetleaf
+    ```
+
+    `aws sso login` opens the browser at the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in this order, for the IAM Identity Center user's name and then its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch (no PIN); then allow access for the client whose name starts with `botocore-client-`. **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then check the setting, with the account's `read-only` profile (`rl-onprem-readonly` shown) and the alert's Region:
 
     ```bash
     aws ec2 describe-vpc-block-public-access-options --profile rl-onprem-readonly --region us-east-1 \

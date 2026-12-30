@@ -30,7 +30,13 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
     ```
 
     **Expected:** an apply recorded at that time, or AWS Config's own service-linked set-up.
-2. **The recorder is recording:** signed in to the alert's account (`account_id`) with `read-only`, in the alert's Region (`aws_region`), open the [AWS Config console](https://console.aws.amazon.com/config/home) and choose **Settings** in the navigation pane. **Expected:** on the **Customer managed recorder** tab, the recorder `default` recording (the tab offers no **Start recording**). With the AWS CLI instead, after `aws sso login --sso-session russetleaf` ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)), with the account's profile (`rl-<account code>-readonly`: `mgmt`, `security`, `logs`, `shared`, `onprem`, `backup` or `policytest`) and the alert's Region:
+2. **The recorder is recording:** signed in to the alert's account (`account_id`) with `read-only`, in the alert's Region (`aws_region`), open the [AWS Config console](https://console.aws.amazon.com/config/home) and choose **Settings** in the navigation pane. **Expected:** on the **Customer managed recorder** tab, the recorder `default` recording (the tab offers no **Start recording**). With the AWS CLI instead, first sign the CLI in ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)):
+
+    ```bash
+    aws sso login --sso-session russetleaf
+    ```
+
+    `aws sso login` opens the browser at the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in this order, for the IAM Identity Center user's name and then its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch (no PIN); then allow access for the client whose name starts with `botocore-client-`. **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then check the recorder, with the account's profile (`rl-<account code>-readonly`: `mgmt`, `security`, `logs`, `shared`, `onprem`, `backup` or `policytest`) and the alert's Region:
 
     ```bash
     aws configservice describe-configuration-recorder-status --profile rl-security-readonly \

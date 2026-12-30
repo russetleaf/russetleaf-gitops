@@ -30,7 +30,13 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
     ```
 
     **Expected:** an apply of `envs/security` recorded at that time; `detail_requestParameters_name` names the trail.
-2. **The trail is logging:** signed in to `russetleaf-security-tooling` with `read-only`, open the [CloudTrail console's **Trails** page](https://console.aws.amazon.com/cloudtrail/home?region=us-east-1#/trails) (the CloudTrail console, then **Trails** in the navigation pane) and choose `rl-org-trail`. **Expected:** the trail's page shows logging on (**Status** `Logging`), and offers **Stop logging**, not **Start logging**, at the top. With the AWS CLI instead, after `aws sso login --sso-session russetleaf` ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)):
+2. **The trail is logging:** signed in to `russetleaf-security-tooling` with `read-only`, open the [CloudTrail console's **Trails** page](https://console.aws.amazon.com/cloudtrail/home?region=us-east-1#/trails) (the CloudTrail console, then **Trails** in the navigation pane) and choose `rl-org-trail`. **Expected:** the trail's page shows logging on (**Status** `Logging`), and offers **Stop logging**, not **Start logging**, at the top. With the AWS CLI instead, first sign the CLI in ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)):
+
+    ```bash
+    aws sso login --sso-session russetleaf
+    ```
+
+    `aws sso login` opens the browser at the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in this order, for the IAM Identity Center user's name and then its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch (no PIN); then allow access for the client whose name starts with `botocore-client-`. **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`. Then check the trail:
 
     ```bash
     arn="$(aws cloudtrail describe-trails --profile rl-security-readonly --region us-east-1 \
