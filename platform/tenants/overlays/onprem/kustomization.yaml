@@ -1,0 +1,7 @@
+# The tenants on rl-onprem (Phase 1 step 8.4): one entry per folder in platform/tenants/,
+# each a tenant's namespaces, AppProject, quotas, RoleBindings and policies. None yet: the
+# first tenant is step 8.4's second service, created from step 8.3's template (spec 8.4,
+# decision 2, PENDING the operator). tools/check_tenants.py checks every entry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

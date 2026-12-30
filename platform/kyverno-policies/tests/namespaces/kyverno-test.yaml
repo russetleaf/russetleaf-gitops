@@ -12,7 +12,7 @@ results:
   - isValidatingPolicy: true
     policy: namespace-required-labels
     kind: Namespace
-    resources: [wordpress, logging-host]
+    resources: [wordpress, logging-host, example]
     result: pass
   - isValidatingPolicy: true
     policy: namespace-required-labels
@@ -25,3 +25,8 @@ results:
     resources: [wordpress]
     generatedResource: generated-resources.yaml
     result: pass
+  - isGeneratingPolicy: true
+    policy: namespace-quota
+    kind: Namespace
+    resources: [example]
+    result: skip

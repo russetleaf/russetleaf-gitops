@@ -46,3 +46,16 @@ metadata:
   name: unpinned
   labels:
     pod-security.kubernetes.io/enforce: restricted
+---
+# A tenant's namespace with its own quota (step 8.4): no generated LimitRange or quota
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: example
+  labels:
+    env: prod
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/application: "true"
+    russetleaf.dev/own-quota: "true"
+    russetleaf.dev/tenant: example

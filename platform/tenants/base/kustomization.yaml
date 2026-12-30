@@ -1,0 +1,10 @@
+# What every tenant namespace holds (Phase 1 step 8.4; russetleaf-docs spec 8.4): the two
+# per-tenant Kyverno policies and the view RoleBinding. A tenant's folder includes this
+# base once per namespace (production/ and staging/), each setting its namespace, and
+# patches the binding's group (README.md, "Adding a tenant").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rolebinding.yaml
+  - tenant-image-repository.yaml
+  - tenant-network-sources.yaml

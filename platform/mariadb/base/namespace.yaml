@@ -15,6 +15,12 @@
 # - env and russetleaf.dev/application (step 6.1): Kyverno copies env to every pod
 #   here, and treats the namespace as an application namespace (its LimitRange and
 #   ResourceQuota, and the service-account token rules; platform/kyverno-policies).
+# - russetleaf.dev/tenant (step 8.4, decision 3, built as option C): for cost showback
+#   only, so "Cost by tenant" shows WordPress beside the tenants. WordPress is not a
+#   tenant: its AppProject, RBAC and generated quota are unchanged (no
+#   russetleaf.dev/own-quota). PENDING the operator: decision 3, settled by the agent on
+#   2026-12-28, was returned to the operator on 2026-12-29, since a label on the
+#   production namespace wordpress is a production change, which the operator decides.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -26,5 +32,6 @@ metadata:
     pod-security.kubernetes.io/enforce-version: v1.36
     russetleaf.dev/external-secrets: "true"
     russetleaf.dev/internal-ca: "true"
+    russetleaf.dev/tenant: wordpress
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false

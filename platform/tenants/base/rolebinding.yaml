@@ -1,0 +1,27 @@
+# The tenant's people see their workloads and logs, and change nothing by hand (Phase 1
+# step 8.4; russetleaf-docs spec 8.4, "RBAC"): Kubernetes' built-in view (read-only, no
+# Secrets, no Roles or RoleBindings; it includes pods/log) in each of the tenant's
+# namespaces, bound to the tenant's Workspace group as the cluster sees it through Dex
+# (oidc:<address>). Changes reach the cluster only through Git and the tenant's AppProject.
+#
+# The group's name is a placeholder that each tenant's folder replaces with a patch
+# (oidc:russetleaf-<tenant>-developer@russetleaf.dev, an internal group, so it keeps the
+# russetleaf- prefix); tools/check_tenants.py refuses a tenant whose binding names any
+# other group.
+#
+# PENDING the operator: spec 8.4 decision 4 (what a tenant's people may do in the
+# cluster), built as its recommendation, option A (the built-in view). The binding's name,
+# developer-view, is not yet covered by the naming standard: spec 8.4 decision 5, PENDING
+# (its brief is in the spec on main, from docs #735).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: developer-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: oidc:russetleaf-TENANT-developer@russetleaf.dev

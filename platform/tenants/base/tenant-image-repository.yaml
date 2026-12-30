@@ -1,0 +1,84 @@
+# The project's own (naming standard: <subject>-<rule>), one copy in each of a tenant's
+# namespaces (Phase 1 step 8.4; russetleaf-docs spec 8.4, "Per-tenant Kyverno policies"):
+# a tenant's workloads take images only from the tenant's own repository, which is
+# narrower than the cluster's restrict-image-registries and adds to it (a namespaced
+# policy cannot relax a cluster-wide one).
+#
+# The repository is read from the namespace's annotation russetleaf.dev/image-repository
+# (for example ghcr.io/russetleaf/<repo>), which only the tenant's folder in
+# platform/tenants/ sets: the tenant's AppProject allows no cluster-scoped kinds, so the
+# tenant's own Applications cannot change it. A namespace without the annotation refuses
+# every image. Reading it from the namespace keeps this file the same for every tenant
+# (agent's build choice, recorded in the spec).
+#
+# PENDING the operator: spec 8.4 decision 1 (how a tenant is built), built as its
+# recommendation, option A (plain Kubernetes objects per tenant).
+#
+# Audit mode, like every policy until the audit week ends (platform/kyverno-policies
+# README, "Moving a policy to enforce"); the shared patches there target the cluster-wide
+# kinds only, so this file sets its own actions, failure policy and timeout.
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: tenant-image-repository
+  annotations:
+    policies.kyverno.io/title: Tenant image repository
+    policies.kyverno.io/category: Multi-Tenancy
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      A tenant's workloads take images only from the tenant's own repository.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 5
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["jobs", "cronjobs"]
+      - apiGroups: ["argoproj.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["rollouts"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"]
+        resources: ["pods/ephemeralcontainers"]
+  variables:
+    - name: repository
+      expression: >-
+        namespaceObject.metadata.?annotations[?'russetleaf.dev/image-repository'].orValue('')
+    - name: podSpec
+      expression: >-
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        (has(object.spec.template) ? object.spec.template.spec : object.spec)
+    - name: allContainers
+      expression: >-
+        variables.podSpec.?containers.orValue([]) + variables.podSpec.?initContainers.orValue([]) +
+        variables.podSpec.?ephemeralContainers.orValue([])
+    - name: refused
+      expression: >-
+        variables.allContainers.filter(container, variables.repository == '' ||
+          !(container.image.startsWith(variables.repository + ':') ||
+            container.image.startsWith(variables.repository + '@')))
+  validations:
+    - expression: size(variables.refused) == 0
+      messageExpression: >-
+        'Images in this tenant must come from ' +
+        (variables.repository == '' ? '(no russetleaf.dev/image-repository annotation)' : variables.repository) +
+        '; not allowed: ' + variables.refused.map(container, container.image).join(', ')
