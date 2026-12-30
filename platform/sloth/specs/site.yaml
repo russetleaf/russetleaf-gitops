@@ -62,8 +62,8 @@ spec:
                 runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetExhausted.md
     # Requests served under 1 second, 95%: errors are the requests above 1,000 ms, a
     # boundary of Envoy's default histogram buckets. Envoy's per-cluster histogram has
-    # no path, so every request WordPress serves counts (the spec's decision 4,
-    # pending the operator; its recommendation A is what is written here).
+    # no path, so every request WordPress serves counts. PENDING, step 8.1 decision 4
+    # (pending): its recommendation A is what is written here.
     - name: latency
       objective: 95
       description: Requests to russetleaf.dev served by WordPress in under 1 second.
