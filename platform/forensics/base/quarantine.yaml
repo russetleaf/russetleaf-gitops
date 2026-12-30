@@ -1,0 +1,56 @@
+# The quarantine policy (step 7.13, ADR 1045): every pod labeled rl/quarantine=true, in
+# any namespace, is cut off from the network while it keeps running, so its memory, its
+# processes and its files can be captured. It matches no pod until the runbook
+# (docs/runbooks/compromised-container.md) labels one.
+#
+# Cilium: "Deny policies take precedence over allow policies, regardless of whether they
+# are a Cilium Network Policy, a Clusterwide Cilium Network Policy or even a Kubernetes
+# Network Policy", so these rules win over every allow rule the workload has.
+#
+# Ingress leaves out two entities. The host (the local node): Cilium "will always allow
+# all ingress traffic from the local host to each pod" so that the kubelet's probes
+# work, and a deny of the host would beat that allow, fail the liveness probe and
+# restart the container, losing its memory. And kube-apiserver: every node here is a
+# control-plane node running the API server, and Cilium gives the local host that runs
+# it both labels, "reserved:host,reserved:kube-apiserver" (cilium/cilium pull request
+# #17823, merged 2021-11-17), so a deny of kube-apiserver would most likely also match
+# the local host, identity 1, and drop the probes. Leaving it out opens nothing: "Pods
+# will enter default-deny mode as soon a single policy selects it" (Cilium, Deny
+# Policies), so traffic the workload's own policies do not allow is dropped anyway.
+# Every other source is listed: the cluster's pods in every namespace (the namespace
+# label every Cilium endpoint carries), and the entities that are not pods (world,
+# remote nodes, Cilium's ingress Envoy, the health endpoints, unmanaged and initializing
+# endpoints). Egress is denied to all, which covers the host too: replies to the probes
+# are not new connections (Cilium documents this for allow rules only; the drill checks
+# it for deny rules).
+#
+# Pending for the build (spec 7.13): the drill confirms that the probes keep passing on a
+# control-plane node and that hubble observe shows the pod's attempts as DROPPED. The
+# label key rl/quarantine and the policy's name and folder are pending decisions 2 and 3
+# of the spec, against the naming standard.
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: quarantine
+spec:
+  description: >-
+    Quarantine: cut off every pod labeled rl/quarantine=true, except the kubelet's probes
+    from its own node (ADR 1045).
+  endpointSelector:
+    matchLabels:
+      rl/quarantine: "true"
+  ingressDeny:
+    - fromEndpoints:
+        - matchExpressions:
+            - key: io.kubernetes.pod.namespace
+              operator: Exists
+    - fromEntities:
+        - world
+        - remote-node
+        - ingress
+        - health
+        - init
+        - unmanaged
+  egressDeny:
+    - toEntities:
+        - all

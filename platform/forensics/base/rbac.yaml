@@ -1,0 +1,41 @@
+# Who may use the forensics namespace (step 7.13, ADR 1033 and ADR 1045): only the
+# platform-admin group, which the operator joins in Google Workspace for the incident and
+# leaves afterwards (step 4.7, decision 3B). Today platform-admin carries cluster-admin's
+# rules, so this binding adds nothing to it; it is kept so that the namespace stays
+# usable, and by that group alone, if platform-admin is ever narrowed. No other role
+# (operator, read-only) may create pods or exec into them anywhere (step 4.7).
+#
+# The Role covers what the runbook does here: create the toolkit pod, exec into it, copy
+# the evidence out through exec, read its logs and events, and delete it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: forensics-toolkit
+  namespace: forensics
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, delete, get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [create, get]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: forensics-toolkit
+  namespace: forensics
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: forensics-toolkit
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: oidc:russetleaf-platform-admin@russetleaf.dev

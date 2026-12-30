@@ -1,0 +1,41 @@
+# NOT DEPLOYED: kept here, outside bootstrap/onprem, so that merging the step 7.13 prep
+# branch deploys nothing (the root Application syncs bootstrap/onprem automatically, so a
+# file there would be applied at once). Step 7.13's deploy pull request moves this file to
+# bootstrap/onprem/forensics.yaml and adds the forensics destination to the platform
+# project in bootstrap/onprem/projects.yaml, and only after step 6.1's Kyverno and the
+# toolkit's PolicyException are live (so only the toolkit digest runs in forensics) and
+# step 4.6's KubeWorkloadCreatedOutsideArgoCD alert is live (so every use is recorded).
+# That pull request also updates the statement of applicability and the threat model
+# (spec 7.13, Tasks).
+#
+# The forensics component (step 7.13, ADR 1045): the empty privileged namespace
+# forensics, the platform-admin binding there, and the cluster-wide quarantine policy
+# (platform/forensics/README.md). Wave 0, after Cilium (wave -5), whose
+# CiliumClusterwideNetworkPolicy kind the quarantine policy needs.
+#
+# The compromised container runbook does not change this Application: Argo CD keeps the
+# quarantine policy as Git has it throughout an incident. The toolkit pod it creates in
+# forensics is not in Git: the platform project warns of it as an orphaned resource,
+# which is expected while an incident lasts.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: forensics
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/forensics/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: forensics
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

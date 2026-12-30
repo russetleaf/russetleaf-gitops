@@ -1,0 +1,56 @@
+# DRAFT, not synced: no kustomization includes this file. Kyverno's exceptions live only
+# in the kyverno namespace and belong to the kyverno-policies Application (step 6.1, on
+# its prep branch until it merges: platform/kyverno-policies/base/exceptions/). When both
+# step 6.1 and the first rl-forensics release exist, step 7.13 moves this file to
+# platform/kyverno-policies/base/exceptions/forensics-toolkit-host-access.yaml, lists it in that
+# kustomization, replaces the digest of zeros with the release's digest (the same one as
+# platform/forensics/toolkit/toolkit-pod.yaml), and makes these changes to step 6.1's
+# policies in the same pull request:
+# - namespace-required-labels: forensics added to privilegedAllowed;
+# - an ImageValidatingPolicy images-rl-forensics, copied from images-rl-secret-rotation,
+#   with the subject of the workflow that decision 1 of spec 7.13 chooses.
+#
+# The exception forensics-toolkit-host-access (naming standard: a Kyverno PolicyException
+# is <workload>-<policy group>, as alloy-host-access): the toolkit pod, only in the
+# forensics namespace and only with its one image digest, may use the host's PID
+# namespace, a privileged container, a hostPath of /var (every hostPath mount read-only,
+# whatever the volume is named) and run as root. Only platform-admin creates exceptions
+# (step 6.1) and pods in forensics (platform/forensics/base/rbac.yaml).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: forensics-toolkit-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-namespaces
+      kind: ValidatingPolicy
+    - name: disallow-privileged-containers
+      kind: ValidatingPolicy
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+    - name: require-run-as-nonroot
+      kind: ValidatingPolicy
+  allowedValues:
+    - /var
+  matchConditions:
+    - name: toolkit-in-forensics
+      expression: >-
+        object.kind == 'Pod' &&
+        object.metadata.namespace == 'forensics' &&
+        object.spec.containers.all(container, container.image ==
+          'ghcr.io/russetleaf/rl-forensics@sha256:0000000000000000000000000000000000000000000000000000000000000000') &&
+        object.spec.?initContainers.orValue([]).size() == 0 &&
+        object.spec.?ephemeralContainers.orValue([]).size() == 0
+  validations:
+    - expression: >-
+        object.spec.?hostNetwork.orValue(false) == false &&
+        object.spec.?hostIPC.orValue(false) == false &&
+        object.spec.volumes.all(volume, !has(volume.hostPath) || volume.hostPath.path == '/var') &&
+        object.spec.containers.all(container,
+          container.?volumeMounts.orValue([]).all(mount,
+            !object.spec.volumes.exists(volume, volume.name == mount.name && has(volume.hostPath)) ||
+            mount.?readOnly.orValue(false) == true))
+      message: >-
+        The forensics toolkit may share only the host's PID namespace, and may mount only
+        /var from the host, read-only.
