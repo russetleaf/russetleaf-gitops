@@ -20,7 +20,9 @@
 # /wp-login.php, /wp-admin/ and xmlrpc.php are dropped by Cilium's proxy. The
 # summarizer calls WordPress's in-cluster Service (wordpress.wordpress, port 80, whose
 # target is the pods' port 8080; Cilium sees the pod port), never the public site.
-# Nothing else.
+# Nothing else. PENDING the operator, step 5.1 spec decision 2: no egress to Alloy's
+# OTLP receiver (logging-host, 4318), so the summarizer's spans are dropped; option A
+# (recommended) adds it here and in the gateway's policy.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

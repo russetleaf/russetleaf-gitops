@@ -16,6 +16,12 @@
 # outbound" is held by Falco instead (falco-rules/llm-node-outbound.yaml alerts on
 # any outbound connection from the llama-cpp container), and the bucket's key is
 # read-only (Phase 2 step 1.2, rl-onprem-llm-serving).
+#
+# PENDING the operator, step 5.1 spec decision 5: the server container's route to the
+# bucket departs from the spec ("llama.cpp's server nothing outbound") and from the
+# design's table ("init container" only). Option A keeps this policy as a controlled
+# deviation; option B (recommended) moves the download to a separate Job, and this
+# policy then allows no egress.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
