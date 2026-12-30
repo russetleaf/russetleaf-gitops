@@ -6,7 +6,8 @@
 # Loki trusts the X-Scope-OrgID header as sent, so its clients go through the gateway,
 # which authenticates each with Basic Auth and sets the header from the user. Loki's
 # port 3100 admits only the gateway, Prometheus (its scrape of /metrics; a port rule
-# cannot limit it to that path), Loki itself (its ring and its ruler's queries) and the
+# cannot limit it to that path), Loki itself (its ring and its ruler's queries),
+# CrowdSec's agent (PENDING the operator: it still reads Loki directly, below) and the
 # node. The node (the host entity) is admitted for the kubelet's probes, and Cilium
 # admits the local host to every local pod whatever the policy says; it includes the
 # pods in the host network on Loki's node, which Pod Security admits only in the
@@ -36,8 +37,9 @@ spec:
         # 2, A); its egress rule to Loki is in platform/crowdsec/base/networkpolicy.yaml.
         # PENDING the operator: it still reaches Loki directly and chooses its own
         # X-Scope-OrgID, outside decision 7B's gateway, until it is moved behind the
-        # gateway with a Basic Auth user (a new decision for specs 6.3 and 7.9: which
-        # tenant it reads and its credential).
+        # gateway with a Basic Auth user (which tenant it reads and its credential; P1
+        # 6.3 spec, pending decisions (docs PR on agent/p1-6.3-loki-gateway-docs), and
+        # spec 7.9).
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: crowdsec
             app.kubernetes.io/name: crowdsec

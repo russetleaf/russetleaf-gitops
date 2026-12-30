@@ -399,7 +399,8 @@ alloy:
 
       // One writer per tenant, each with its own Basic Auth user, since the gateway
       // sets X-Scope-OrgID from the user and replaces the header Alloy sends;
-      // tenant_id names the same tenant.
+      // tenant_id names the same tenant. Both writers send Basic Auth over plain HTTP
+      // inside the cluster, PENDING the operator (P1 6.3 spec, decision 12).
       loki.write "apps" {
         endpoint {
           url       = "http://logging-loki-gateway.logging.svc/loki/api/v1/push"

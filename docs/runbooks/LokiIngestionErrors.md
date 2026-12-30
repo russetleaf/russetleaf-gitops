@@ -46,7 +46,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n monitoring get externalsecret logging-grafana-loki-gateway monitoring-grafana-security-org-loki
     ```
 
-    Expected: the gateway's pod `1/1` `Running`; no lines with `401` or a `5xx` status; the four ExternalSecrets `SecretSynced`, `True`. `monitoring-grafana-security-org-loki` does not sync until its Secrets Manager key exists (PENDING the operator, a new decision for spec 6.3).
+    Expected: the gateway's pod `1/1` `Running`; no lines with `401` or a `5xx` status; the four ExternalSecrets `SecretSynced`, `True`. `monitoring-grafana-security-org-loki` does not sync until its Secrets Manager key exists (PENDING the operator: P1 6.3 spec, pending decisions (docs PR on `agent/p1-6.3-loki-gateway-docs`)).
 
 ## Likely causes
 
@@ -86,7 +86,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
     Expected: `annotated` four times, `restarted` three times, the three rollouts complete, then `0`.
 
-    The organization **Security**'s data source **Loki** signs in as `security` with the password from the Secret `monitoring-grafana-security-org-loki` (PENDING the operator: a new decision for spec 6.3, since the Secret needs the key `security` in the Secrets Manager entry `rl/onprem/monitoring/loki-gateway-credentials`). The CronJob `monitoring-grafana-security-org` recreates the organization and the data source after Grafana's restart, and gives the data source the password again whenever Grafana's health check of it fails, as after a rotation, so both are back within 5 minutes. To have it run at once rather than wait, start its job by hand and read its output:
+    The organization **Security**'s data source **Loki** signs in as `security` with the password from the Secret `monitoring-grafana-security-org-loki` (PENDING the operator: P1 6.3 spec, pending decisions (docs PR on `agent/p1-6.3-loki-gateway-docs`), since the Secret needs the key `security` in the Secrets Manager entry `rl/onprem/monitoring/loki-gateway-credentials`). The CronJob `monitoring-grafana-security-org` recreates the organization and the data source after Grafana's restart, and gives the data source the password again whenever Grafana's health check of it fails, as after a rotation, so both are back within 5 minutes. To have it run at once rather than wait, start its job by hand and read its output:
 
     ```bash
     kubectl -n monitoring create job grafana-security-org-manual-"$(date +%s)" --from=cronjob/monitoring-grafana-security-org

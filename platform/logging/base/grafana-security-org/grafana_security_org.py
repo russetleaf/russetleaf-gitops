@@ -15,8 +15,9 @@ returns a stored password, so a data source whose fields match is checked with
 Grafana's health check, and given the password again when the check fails (after a
 rotation of the password, for example). The password is read from the file security
 in LOKI_CREDENTIALS_DIR (the Secret monitoring-grafana-security-org-loki, mounted;
-PENDING the operator: a new decision for spec 6.3, since that Secret needs the key
-security in the Secrets Manager entry rl/onprem/monitoring/loki-gateway-credentials).
+PENDING the operator: P1 6.3 spec, pending decisions (docs PR on
+agent/p1-6.3-loki-gateway-docs), since that Secret needs the key security in the
+Secrets Manager entry rl/onprem/monitoring/loki-gateway-credentials).
 
 Grafana's admin account signs in, its name and password read from the files admin-user
 and admin-password in GRAFANA_CREDENTIALS_DIR (the Secret monitoring-grafana-admin,
@@ -41,6 +42,8 @@ DATASOURCE = {
     'type': 'loki',
     'uid': 'loki-security',
     'access': 'proxy',
+    # Plain HTTP inside the cluster: Basic Auth over it is PENDING the operator (P1
+    # 6.3 spec, decision 12).
     'url': 'http://logging-loki-gateway.logging.svc',
     'basicAuth': True,
     'basicAuthUser': 'security',

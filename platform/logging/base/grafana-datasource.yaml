@@ -24,6 +24,8 @@ data:
         type: loki
         uid: loki
         access: proxy
+        # Plain HTTP inside the cluster: Basic Auth over it is PENDING the operator
+        # (P1 6.3 spec, decision 12).
         url: http://logging-loki-gateway.logging.svc
         editable: false
         basicAuth: true
