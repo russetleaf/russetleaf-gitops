@@ -10,10 +10,12 @@
 #
 # One glob pair per mirrored repository, so that a new ghcr.io/russetleaf image is not
 # admitted under the mirror's identity by its name alone. Playwright's copy runs in
-# wordpress-staging (the staging gate's Job staging-front-end, step 5.6); Cilium's and
-# Argo CD's copies run in kube-system and argocd, which this policy never sees, so
-# tools/verify_upstream_images.py checks the same identity on them in CI. A new entry on
-# the mirror list adds its pair here and to tests/images/.
+# wordpress-staging (the staging gate's Job staging-front-end, step 5.6); the copies of
+# the unsigned images in namespaces Kyverno sees (BusyBox, the MariaDB Operator, Grafana,
+# Loki, Alloy, Prometheus, cloudflared; I1-131) are checked here once their references
+# move to the copies; Cilium's and Argo CD's copies run in kube-system and argocd, which
+# this policy never sees, so tools/verify_upstream_images.py checks the same identity on
+# them in CI. A new entry on the mirror list adds its pair here and to tests/images/.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:
@@ -47,14 +49,28 @@ spec:
         operations: ["CREATE", "UPDATE"]
         resources: ["pods"]
   matchImageReferences:
+    - glob: "ghcr.io/russetleaf/alloy:*"
+    - glob: "ghcr.io/russetleaf/alloy@*"
+    - glob: "ghcr.io/russetleaf/busybox:*"
+    - glob: "ghcr.io/russetleaf/busybox@*"
     - glob: "ghcr.io/russetleaf/certgen:*"
     - glob: "ghcr.io/russetleaf/certgen@*"
+    - glob: "ghcr.io/russetleaf/cloudflared:*"
+    - glob: "ghcr.io/russetleaf/cloudflared@*"
+    - glob: "ghcr.io/russetleaf/grafana:*"
+    - glob: "ghcr.io/russetleaf/grafana@*"
     - glob: "ghcr.io/russetleaf/hubble-ui:*"
     - glob: "ghcr.io/russetleaf/hubble-ui@*"
     - glob: "ghcr.io/russetleaf/hubble-ui-backend:*"
     - glob: "ghcr.io/russetleaf/hubble-ui-backend@*"
+    - glob: "ghcr.io/russetleaf/loki:*"
+    - glob: "ghcr.io/russetleaf/loki@*"
+    - glob: "ghcr.io/russetleaf/mariadb-operator:*"
+    - glob: "ghcr.io/russetleaf/mariadb-operator@*"
     - glob: "ghcr.io/russetleaf/playwright:*"
     - glob: "ghcr.io/russetleaf/playwright@*"
+    - glob: "ghcr.io/russetleaf/prometheus:*"
+    - glob: "ghcr.io/russetleaf/prometheus@*"
     - glob: "ghcr.io/russetleaf/redis:*"
     - glob: "ghcr.io/russetleaf/redis@*"
   validationConfigurations:

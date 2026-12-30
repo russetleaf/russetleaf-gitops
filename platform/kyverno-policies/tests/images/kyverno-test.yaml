@@ -16,6 +16,7 @@ policies:
   - ../../base/project/images-rl-secret-rotation.yaml
   - ../../base/project/images-external-secrets.yaml
   - ../../base/project/images-cert-manager.yaml
+  - ../../base/project/images-trust-manager.yaml
   - test-wrong-identity.yaml
   - test-wordpress-policy-on-rotation.yaml
   - test-mirrored-policy-on-rotation.yaml
@@ -41,6 +42,11 @@ results:
     policy: images-cert-manager
     kind: Pod
     resources: [cert-manager]
+    result: pass
+  - isImageValidatingPolicy: true
+    policy: images-trust-manager
+    kind: Pod
+    resources: [trust-manager]
     result: pass
   - isImageValidatingPolicy: true
     policy: test-wordpress-policy-on-rotation

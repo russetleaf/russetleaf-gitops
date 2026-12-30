@@ -37,5 +37,44 @@
 # once the new tag is in GHCR.
 # pending: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 ghcr.io/russetleaf/playwright
 #
+# The images Kyverno sees whose publishers do not sign them (I1-131; spec 6.1, Approach,
+# "undocumented in the publishers' pages"). Each pinned digest was checked on 2026-12-29
+# with cosign v3.1.7, which reads both the legacy .sig tags and Sigstore bundles in OCI
+# referrers, for a keyless signature by any identity at all, since none of the
+# publishers documents one (the Docker Hub, Grafana, Prometheus, MariaDB Operator and
+# cloudflared installation pages and READMEs name no signature):
+#   cosign verify --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*' <source>
+# Outcome for every entry below: "Error: no signatures found". The tags and digests are
+# the ones the charts and manifests pin today; the references move to the copies once the
+# workflow has published them (decisions 23 to 26), as for Cilium's and Argo CD's (I1-130).
+#
+# The local-path provisioner's helper pods (platform/storage/base/config.yaml). BusyBox is
+# GPL-2.0-only, so this entry waits on decision 23's source-offer question like the rest.
+# pending: docker.io/library/busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 ghcr.io/russetleaf/busybox
+#
+# The MariaDB Operator's image: the operator (platform/mariadb-operator) and the agent and
+# init containers of the MariaDB pods (platform/mariadb/base/mariadb.yaml).
+# pending: ghcr.io/mariadb-operator/mariadb-operator:26.10.2@sha256:f4b1f260a85f52ba54e537eb18ec9f7502aaa5d3234ce84f07cc43481d6a3076 ghcr.io/russetleaf/mariadb-operator
+#
+# Grafana (kube-prometheus-stack's grafana values, platform/monitoring/overlays/onprem).
+# pending: docker.io/grafana/grafana:13.4.0-distroless@sha256:c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c ghcr.io/russetleaf/grafana
+#
+# Loki and Alloy, at the tags and digests step 4.6's branch step-4.6-logging pins
+# (platform/logging/overlays/onprem/values.yaml, platform/logging-host/overlays/onprem/
+# values.yaml), which is not yet on main.
+# pending: docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e ghcr.io/russetleaf/loki
+#
+# pending: docker.io/grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74 ghcr.io/russetleaf/alloy
+#
+# Prometheus: kube-prometheus-stack's Prometheus and the control-plane agent
+# (platform/monitoring/base/kustomization.yaml's images), at the same tag and digest.
+# pending: quay.io/prometheus/prometheus:v3.17.0-distroless@sha256:733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7 ghcr.io/russetleaf/prometheus
+#
+# cloudflared (platform/cloudflared/base/deployment.yaml).
+# pending: docker.io/cloudflare/cloudflared:2026.12.1@sha256:f982e967f083fdb1c6da08954f21e839e117c269f914ec84bfb364f944788cc7 ghcr.io/russetleaf/cloudflared
+#
+# trust-manager is not listed: its image is signed keyless by cert-manager/trust-manager's
+# own release workflow, so it is verified in place by images-trust-manager.yaml.
+#
 # ZAP's image for the staging gate's Job staging-zap (zaproxy/zap-stable, Docker Hub) is
 # not listed: whether it is mirrored here waits on step 5.6's decision 13.
