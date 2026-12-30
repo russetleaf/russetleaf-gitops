@@ -1,0 +1,114 @@
+# The gateway's network policy (Phase 2 step 2.2 spec, Approach, "Network policy"; the
+# Phase 2 design's network policies table).
+#
+# In: the proxy port from the summarizers (post-summarizer, post-summarizer-staging),
+# the evaluation runners (actions-runner-controller-runners, step 4.1's runs) and
+# Prometheus. Later callers (kagent, step 5.2b; the knowledge base's embedding job,
+# step 5.2c) are added by their steps; the acceptance test's namespace
+# post-summarizer-test is added for the test and removed with it.
+#
+# Out: DNS; Bedrock's runtime endpoint in us-east-1 by DNS name (the United States
+# inference profile is routed on AWS's side, so the call itself stays on this
+# endpoint); and, under decision 2 A (PENDING), its PostgreSQL. Nothing else, so step
+# 5.1's curl https://example.com test already fails here. Step 3.2 adds llama.cpp.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: llm-gateway
+  namespace: llm-gateway
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: litellm
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: post-summarizer
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: post-summarizer-staging
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: actions-runner-controller-runners
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: bedrock-runtime.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Decision 2, PENDING the operator; option A (recommended): llm-gateway-db's pods.
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: llm-gateway-db
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+# llm-gateway-db's network policy (decision 2, PENDING; option A, recommended): in,
+# PostgreSQL from the gateway and the instance manager's status port from the
+# CloudNativePG operator (namespace cnpg-system, the operator's default, set when
+# platform/cloudnative-pg/ is built); out, DNS and the API server, which CloudNativePG's
+# instance manager calls. The operator's exact ports are confirmed when
+# platform/cloudnative-pg/ is built.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: llm-gateway-db
+  namespace: llm-gateway
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: llm-gateway-db
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: litellm
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: cnpg-system
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP

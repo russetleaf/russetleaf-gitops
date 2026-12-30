@@ -134,6 +134,20 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "LiteLLM's proxy image (Phase 2 step 2.2, decision 1 A, PENDING the operator): only the release tags v<major>.<minor>.<patch> (no -rc, -dev or other suffixes), pinned with their digest, never auto-merged. GHCR gives Renovate no release timestamps, so minimumReleaseAge cannot count the waiting period; the operator counts at least three days from the release's date on GitHub and checks LiteLLM's advisories before merging.",
+      "matchPackageNames": [
+        "ghcr.io/berriai/litellm"
+      ],
+      "versioning": "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      "automerge": false,
+      "labels": [
+        "litellm-waiting-period"
+      ],
+      "prBodyNotes": [
+        "Before merging: at least three days have passed since this release's date on https://github.com/BerriAI/litellm/releases, the new version is outside every vulnerable range of https://github.com/BerriAI/litellm/security/advisories, LiteLLM's blog shows no incident for it, and its keyless signature verifies (`platform/llm-gateway/README.md`)."
+      ]
     }
   ]
 }

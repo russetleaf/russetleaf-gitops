@@ -1,0 +1,88 @@
+# llm-gateway-db: LiteLLM's keys and spend (Phase 2 step 2.2 spec, decision 2, PENDING
+# the operator; this file is its recommended option A). Under option B (no database)
+# this file, DATABASE_URL in the Deployment and database_url in config.yaml are removed;
+# under option C, a StatefulSet replaces it.
+#
+# - One instance, and TLS required: the pg_hba line refuses every connection without
+#   TLS. The server's certificate is the internal CA's (ADR 1043: "On-premises
+#   certificates from the internal CA (cert-manager), renewed automatically; clients
+#   verify the server certificate against that CA"), issued by the Certificate below and
+#   given to the cluster as its serverTLSSecret and serverCASecret, as CloudNativePG's
+#   certificates page shows for cert-manager; the client verifies it (deployment.yaml).
+# - No backup: its contents are re-created by running the key commands again and
+#   replacing each app's key (spec, decision 2 A; the disaster recovery plan).
+# - The image, CloudNativePG's PostgreSQL 19.0 minimal image (the operator v1.31.0's
+#   major version), pinned by tag and digest; the operator itself
+#   (platform/cloudnative-pg/) is built once decision 2 is answered, since bringing it
+#   forward from Phase 1 step 8.3 is the departure the decision asks the operator about.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: llm-gateway-db
+  namespace: llm-gateway
+  labels:
+    app.kubernetes.io/name: llm-gateway-db
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:19.0-minimal-trixie@sha256:6d49d27c46357c97e4e6b3226c5a7128abf20f342ee8efb5571ac501c64ba800
+  bootstrap:
+    initdb:
+      database: litellm
+      owner: litellm
+  certificates:
+    serverTLSSecret: llm-gateway-db-server
+    serverCASecret: llm-gateway-db-server
+  postgresql:
+    pg_hba:
+      - hostnossl all all all reject
+  storage:
+    storageClass: local-path
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      # PENDING (ADR 1026 departure, improvement I1-211): the CPU limit departs from
+      # ADR 1026, which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+      # recorded in the baseline, or kept under an update to the ADR, with decision 3
+      # of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+      cpu: 500m
+      memory: 512Mi
+---
+# The server certificate from the internal CA (the ClusterIssuer internal-ca), with the
+# Services' names CloudNativePG creates (its cert-manager example's list); cert-manager's
+# default duration and renewal. ca.crt in the same Secret is the issuing CA, which the
+# cluster's serverCASecret needs. The cnpg.io/reload label, set through secretTemplate,
+# makes the instance reload a renewed certificate (CloudNativePG's certificates page).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: llm-gateway-db-server
+  namespace: llm-gateway
+spec:
+  secretName: llm-gateway-db-server
+  secretTemplate:
+    labels:
+      cnpg.io/reload: ""
+  usages:
+    - server auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - llm-gateway-db-rw
+    - llm-gateway-db-rw.llm-gateway
+    - llm-gateway-db-rw.llm-gateway.svc
+    - llm-gateway-db-rw.llm-gateway.svc.cluster.local
+    - llm-gateway-db-r
+    - llm-gateway-db-r.llm-gateway
+    - llm-gateway-db-r.llm-gateway.svc
+    - llm-gateway-db-ro
+    - llm-gateway-db-ro.llm-gateway
+    - llm-gateway-db-ro.llm-gateway.svc
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: internal-ca

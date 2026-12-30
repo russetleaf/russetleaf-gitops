@@ -1,0 +1,73 @@
+# LiteLLM's proxy configuration, the routing settings the Phase 2 design keeps in
+# russetleaf-gitops (Phase 2 step 2.2 spec, Approach, "Config").
+#
+# - Models: Claude Haiku 5.5 through the United States inference profile (step 1.2,
+#   decision 1, answered A) and Amazon Nova Lite in-Region with its bare ID, both
+#   through Bedrock's Converse API in us-east-1. The Bedrock key is the shared
+#   credentials file the Deployment mounts (AWS_SHARED_CREDENTIALS_FILE), so no key
+#   appears here.
+# - Model groups, as the Phase 2 step 3.2 spec names them ("Model groups"); LiteLLM
+#   load-balances the deployments that share one model_name
+#   (https://docs.litellm.ai/docs/routing):
+#   - summarizer: the group the summarizer calls (russetleaf-llm-summarizer
+#     prompts/summary-v1.yaml; step 2.3 spec, build choice 2), Claude Haiku only until
+#     step 3.2 adds the local model at weight 1 beside Haiku at weight 9, and its
+#     fallback to summarizer-local. Amazon Nova Lite is not in it: the step 2.2 spec
+#     makes Claude Haiku the default.
+#   - summarizer-haiku and summarizer-nova: one model each, for step 4.1's evaluation
+#     run (one model per column of its report) and manual routing.
+# - model_info.id names each deployment, so LiteLLM's response header
+#   x-litellm-model-id ("Deployment id (model_info.id)",
+#   https://docs.litellm.ai/docs/proxy/response_headers) carries a stable name that the
+#   summarizer's price table (russetleaf-llm-summarizer config/prices.yaml) is keyed by;
+#   left unset, the ID is generated and matches no price. The summarizer group's Haiku
+#   deployment takes the ID summarizer-haiku, the price table's key, since only that
+#   group's calls are costed. IDs are kept unique across model_list (LiteLLM's pages
+#   do not say what a repeated ID does), so the summarizer-haiku group's own deployment
+#   of the same model is summarizer-haiku-only, used only by the evaluation run, which
+#   reads no price; step 3.2's local model takes summarizer-local, added to the price
+#   table.
+# - turn_off_message_logging: LiteLLM's kill-switch that keeps prompts and responses
+#   out of its logs and its OpenTelemetry spans; request metadata is still logged.
+# - The Prometheus callback serves /metrics; require_auth_for_metrics_endpoint keeps
+#   LiteLLM's default (a key is needed), as under every option. How Prometheus
+#   authenticates is PENDING Phase 2 step 2.2 decision 4 (russetleaf-docs pull
+#   request #718; README): this draft builds option C (a metrics key); the
+#   recommended option A adds LiteLLM's dedicated metrics port (PROMETHEUS_METRICS_PORT)
+#   with no key instead.
+# - No OpenTelemetry callback: tracing is turned on in step 5.2.
+# - upperbound_key_generate_params is not set: an upper bound below 30d would refuse
+#   decision 3's monthly keys (spec, Approach, "Upper bounds").
+# - store_prompts_in_spend_logs stays off, so the spend logs in the database hold no
+#   request or response text.
+model_list:
+  - model_name: summarizer
+    litellm_params:
+      model: bedrock/converse/us.anthropic.claude-haiku-5-5
+      aws_region_name: us-east-1
+    model_info:
+      id: summarizer-haiku
+  - model_name: summarizer-haiku
+    litellm_params:
+      model: bedrock/converse/us.anthropic.claude-haiku-5-5
+      aws_region_name: us-east-1
+    model_info:
+      id: summarizer-haiku-only
+  - model_name: summarizer-nova
+    litellm_params:
+      model: bedrock/converse/amazon.nova-lite-v1:0
+      aws_region_name: us-east-1
+    model_info:
+      id: summarizer-nova
+litellm_settings:
+  callbacks:
+    - prometheus
+  require_auth_for_metrics_endpoint: true
+  turn_off_message_logging: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Decision 2, PENDING the operator; the default is its recommended option A (the
+  # CloudNativePG cluster llm-gateway-db). Under option B, this line and DATABASE_URL
+  # in the Deployment are removed.
+  database_url: os.environ/DATABASE_URL
+  store_prompts_in_spend_logs: false

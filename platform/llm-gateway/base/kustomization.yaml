@@ -1,0 +1,37 @@
+# The LiteLLM gateway (Phase 2 step 2.2; ADR 2002 in russetleaf-docs). DRAFT: no
+# Application syncs this folder until the step is built (README.md); decisions 1 to 4
+# of the step's spec are PENDING the operator. Decisions 1 to 3 default to their
+# recommended options; decision 4 is built as option C (a metrics key for Prometheus),
+# while the spec recommends option A (the metrics port, no credential).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: llm-gateway
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: llm-gateway
+      env: prod
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - externalsecrets.yaml
+  - database.yaml
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  - networkpolicy.yaml
+configMapGenerator:
+  - name: litellm-config
+    files:
+      - config.yaml
+# Decision 1, PENDING the operator; option A (recommended): LiteLLM's published proxy
+# image only, by tag and digest. v1.115.1, released on GitHub on 2026-12-25 (four days
+# before this draft, past the three-day waiting period), outside every vulnerable range
+# of LiteLLM's GitHub security advisories read on 2026-12-29, and its keyless cosign
+# signature verified against LiteLLM's release identity
+# (https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main,
+# issuer https://token.actions.githubusercontent.com). Renovate opens its updates for
+# the operator's review, never auto-merged (renovate.json).
+images:
+  - name: ghcr.io/berriai/litellm
+    newTag: v1.115.1@sha256:77a5829661ef3bcf03ba661ce9e59668ceaab6e1d1dc6dc52b14811209c43110
