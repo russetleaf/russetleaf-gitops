@@ -88,6 +88,9 @@ opencost:
     serviceMonitor:
       enabled: true
 
+  # PENDING step 7.3 decision 1 (reopened 2026-12-30, pending the operator: money, a
+  # possible power meter): the prices below follow option A, built ahead of the answer.
+  #
   # On-premises prices (decision 1, option A: electricity only). OpenCost's custom
   # prices are cluster-wide (one CPU and one RAM price for every node), assumed to be
   # USD per vCPU-hour and per GiB-hour from the metric names node_cpu_hourly_cost and
