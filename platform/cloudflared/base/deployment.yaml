@@ -56,11 +56,20 @@ spec:
           ports:
             - name: metrics
               containerPort: 2000
+          # Liveness tolerates a minute without a connection (6 x 10 s), a departure from
+          # Cloudflare's example (failureThreshold: 1). Kubernetes: "Many applications
+          # running for long periods of time eventually transition to broken states, and
+          # cannot recover except by being restarted. Kubernetes provides liveness probes to
+          # detect and remedy such situations." A drop of the house's upstream network is not
+          # such a state: both pods lost the edge together five times in nine days, and a
+          # restart only adds a container start to cloudflared's own reconnect. Readiness
+          # keeps Cloudflare's settings, so a pod without a connection still leaves service
+          # at once (decision log, 2026-12-27).
           livenessProbe:
             httpGet:
               path: /ready
               port: 2000
-            failureThreshold: 1
+            failureThreshold: 6
             initialDelaySeconds: 10
             periodSeconds: 10
           readinessProbe:
