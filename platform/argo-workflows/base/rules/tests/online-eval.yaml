@@ -37,7 +37,7 @@ tests:
             exp_annotations:
               summary: Summary quality fell for bedrock-haiku, prompt summary-v2
               description: The 3-day online-evaluation pass ratio is 0.90, below the SLO target of 0.95.
-              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/SummaryQualityDegraded.md
+              runbook_url: https://docs.russetleaf.dev/runbooks/summary-quality-degraded/
   # A low pass ratio on 3 samples a day (9 in 3 days): under the 10-sample floor.
   - interval: 1h
     input_series:
@@ -77,7 +77,7 @@ tests:
             exp_annotations:
               summary: Summary quality fell for bedrock-haiku, prompt summary-v2
               description: The 3-day judge mean is 3.60, more than 0.5 below its 28-day average.
-              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/SummaryQualityDegraded.md
+              runbook_url: https://docs.russetleaf.dev/runbooks/summary-quality-degraded/
   # Drift share 0.6 on daily runs at 0, 24 and 48 hours: quiet after two runs, firing
   # after the third.
   - interval: 1h
@@ -99,7 +99,7 @@ tests:
             exp_annotations:
               summary: The day's posts drifted from the evaluation set on 3 runs in a row
               description: Evidently found dataset drift (at least half of the descriptor columns drifted) on each of the last 3 daily runs; the lowest drift share of the three is 0.60.
-              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/InputDriftDetected.md
+              runbook_url: https://docs.russetleaf.dev/runbooks/input-drift-detected/
   # Two drifted runs, then a third without drift: quiet.
   - interval: 1h
     input_series:
@@ -131,7 +131,7 @@ tests:
             exp_annotations:
               summary: No successful online evaluation for 36 hours
               description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
-              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/OnlineEvalStale.md
+              runbook_url: https://docs.russetleaf.dev/runbooks/online-eval-stale/
   # Daily runs: quiet throughout.
   - interval: 5m
     input_series:
@@ -160,4 +160,4 @@ tests:
             exp_annotations:
               summary: No successful online evaluation for 36 hours
               description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
-              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/OnlineEvalStale.md
+              runbook_url: https://docs.russetleaf.dev/runbooks/online-eval-stale/

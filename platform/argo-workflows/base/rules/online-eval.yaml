@@ -6,9 +6,9 @@
 # the build finds Phase 1 provides). All three carry team=mlops, which Alertmanager's
 # routes send to #rl-mlops (platform/monitoring/overlays/onprem/values.yaml). Each
 # threshold below is the spec's, written with its reason, and adjusted after the first
-# month's figures. Each runbook_url points to docs/runbooks/ in russetleaf-llm-summarizer,
-# where the spec puts these runbooks (not yet written). Unit tests in
-# tests/online-eval.yaml.
+# month's figures. Each runbook_url points to the runbook's page on the docs site,
+# published from docs/runbooks/ in russetleaf-docs (russetleaf-docs pull request #1053;
+# summary-quality-degraded is not yet written). Unit tests in tests/online-eval.yaml.
 #
 # PENDING: every for: period below. The spec sets them "from the first month's figures"
 # (its Lead times); the values here are placeholders until then.
@@ -88,7 +88,7 @@ spec:
           annotations:
             summary: 'Summary quality fell for {{ $labels.model }}, prompt {{ $labels.prompt_version }}'
             description: '{{ if eq $labels.reason "pass_ratio" }}The 3-day online-evaluation pass ratio is {{ printf "%.2f" $value }}, below the SLO target of 0.95.{{ else }}The 3-day judge mean is {{ printf "%.2f" $value }}, more than 0.5 below its 28-day average.{{ end }}'
-            runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/SummaryQualityDegraded.md
+            runbook_url: https://docs.russetleaf.dev/runbooks/summary-quality-degraded/
         # Evidently's dataset drift: by default "at least 50% of columns drift", so a
         # drift share of 0.5 or more, on 3 runs in a row. The runs are daily, so a 50-hour
         # window holds the last 3 runs' values from 2 hours after the latest run (two
@@ -114,7 +114,7 @@ spec:
           annotations:
             summary: The day's posts drifted from the evaluation set on 3 runs in a row
             description: 'Evidently found dataset drift (at least half of the descriptor columns drifted) on each of the last 3 daily runs; the lowest drift share of the three is {{ printf "%.2f" $value }}.'
-            runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/InputDriftDetected.md
+            runbook_url: https://docs.russetleaf.dev/runbooks/input-drift-detected/
         # No successful run for 36 hours: one missed daily run (24 hours) plus half a day
         # for a slow or retried run, so a late run does not alert but a missed day does.
         # The second branch fires when the timestamp has been missing for 36 hours, as
@@ -134,4 +134,4 @@ spec:
           annotations:
             summary: No successful online evaluation for 36 hours
             description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
-            runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/OnlineEvalStale.md
+            runbook_url: https://docs.russetleaf.dev/runbooks/online-eval-stale/
