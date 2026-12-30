@@ -14,7 +14,8 @@
 #   k8s: prefix): only the allowed namespaces, and matchExpressions only with In;
 # - namespace-label selectors (io.cilium.k8s.namespace.labels.*): refused;
 # - fromEntities other than ingress: refused (world, cluster, all among them);
-# - fromCIDR, fromCIDRSet, and also fromNodes and fromGroups: refused;
+# - fromCIDR, fromCIDRSet, and also fromNodes and fromGroups: refused (fromNodes and
+#   fromGroups: spec 8.4 decision 9, PENDING the operator; built as its recommendation A);
 # - a plain NetworkPolicy's ipBlock, and a namespaceSelector that names anything but the
 #   allowed namespaces by kubernetes.io/metadata.name: refused.
 # CiliumClusterwideNetworkPolicy is cluster-scoped, outside the tenant's AppProject.
