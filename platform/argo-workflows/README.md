@@ -19,7 +19,7 @@ The step moves `application.yaml` to `bootstrap/onprem/argo-workflows.yaml` and 
 - Kyverno's `pod-service-account-token` lists `argo-workflows/argo-workflows-workflow-controller` and `online-eval/online-eval-runner` among the service accounts that call the API server.
 - The Prometheus endpoint (the Pushgateway, if the cluster has one, or the `ConfigMap` exporter) is built, with its egress rule in `base/networkpolicy.yaml` and, for the exporter, the runner's right to write its `ConfigMap`.
 - The gateway's and MLflow's network policies admit `online-eval`.
-- **PENDING, the CRDs need admin rights:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own cluster-admin rights; the AppProject `platform` allows every cluster kind.
+- **The CRDs are covered by the existing grant, so nothing is pending:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own rights. The AppProject `platform` already allows every cluster kind (`clusterResourceWhitelist` with `group: "*"` and `kind: "*"`, [`bootstrap/onprem/projects.yaml`](../../bootstrap/onprem/projects.yaml) lines 79 to 81), as it does for the CRDs of cert-manager, External Secrets and the other platform charts, so no new permission is granted.
 - The baseline `.checkov-manifests.baseline` gains the controller's findings listed below.
 
 Until then, the folder is checked by rendering it directly:
