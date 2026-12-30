@@ -28,6 +28,8 @@ prometheus:
     # Exemplars kept (step 7.4): the trace IDs on Hubble's HTTP metric
     # (httpV2:exemplars=true in Cilium's values), which Grafana links to Tempo
     # (grafana.sidecar.datasources.exemplarTraceIdDestinations).
+    # PENDING 7.4 decision 1 (the operator's): the monitoring Application syncs
+    # automatically, so merging this to main deploys it, a production change.
     enableFeatures:
       - exemplar-storage
     externalLabels:
@@ -228,7 +230,8 @@ grafana:
       resource: configmap
       # The chart's Prometheus data source links each exemplar's traceID label to the
       # Tempo data source (uid tempo, platform/tracing/base/grafana-datasource.yaml;
-      # step 7.4).
+      # step 7.4). PENDING 7.4 decision 1 (the operator's): the monitoring Application
+      # syncs automatically, so merging this to main deploys it, a production change.
       exemplarTraceIdDestinations:
         datasourceUid: tempo
         traceIdLabelName: traceID
