@@ -19,7 +19,15 @@ Some pods may run with stale policy: **SEV3**, or SEV2 if traffic that policy sh
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **The endpoints on that node:**
 
@@ -28,8 +36,11 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n kube-system exec <agent on the node> -c cilium-agent -- cilium-dbg endpoint list
     ```
 
-    Endpoints not `ready` are the failing ones.
+    **Expected:** the agent on the alert's node (its `NODE` column), then its endpoints. Endpoints not `ready` are the failing ones.
+
 2. **Why:** `kubectl -n kube-system logs <agent> -c cilium-agent --tail=100 | grep -i regenerat`.
+
+    **Expected:** lines about the failed regenerations, each with the endpoint's ID and the error, which names the policy or the resource the agent could not apply. No lines means the failures are older than the last 100 lines: raise `--tail`.
 
 ## Likely causes
 
@@ -39,7 +50,12 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **A bad policy** (risk low, reversible, Git): revert it.
-- **A stuck agent** (risk low, reversible, command): `kubectl -n kube-system delete pod <agent>`.
+
+    **Expected:** once Argo CD has applied the revert, Check 1 shows every endpoint on the node `ready`, and the alert resolves.
+
+- **A stuck agent** (risk low, reversible, command): `kubectl -n kube-system delete pod <agent>`, then `kubectl -n kube-system rollout status daemonset/cilium`.
+
+    **Expected:** `pod "<agent>" deleted`; then the rollout status ends `successfully rolled out`; the new agent `Running` and `1/1`, and Check 1 shows every endpoint on the node `ready`.
 
 ## Escalation
 

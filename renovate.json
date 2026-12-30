@@ -3,7 +3,28 @@
   "extends": [
     "github>russetleaf/russetleaf-docs//renovate/default"
   ],
+  "argocd": {
+    "description": "The Helm charts that Argo CD Applications install (their chart and targetRevision); the Applications are only in bootstrap/onprem. Renovate's argocd manager matches no file until a pattern is set (I1-150); a matched file without an argoproj.io apiVersion is skipped.",
+    "managerFilePatterns": [
+      "/^bootstrap/onprem/.+\\.ya?ml$/"
+    ]
+  },
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The CRDs catalog commit kubeconform reads custom resources' schemas from, in the manifests CI job and the README (datreeio/CRDs-catalog pinned to a commit, as gitops_values_ref is in russetleaf-infra; improvement I1-22). A new commit is merged once the manifests job passes with it.",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/ci\\.yml$/",
+        "/^README\\.md$/"
+      ],
+      "matchStrings": [
+        "raw\\.githubusercontent\\.com/datreeio/CRDs-catalog/(?<currentDigest>[0-9a-f]{40})/"
+      ],
+      "currentValueTemplate": "main",
+      "depNameTemplate": "datreeio/CRDs-catalog",
+      "packageNameTemplate": "https://github.com/datreeio/CRDs-catalog",
+      "datasourceTemplate": "git-refs"
+    },
     {
       "customType": "regex",
       "description": "Images inside ConfigMaps, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
@@ -64,7 +85,8 @@
       "groupName": "external-secrets"
     },
     {
-      "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names.",
+      "description": "kube-prometheus-stack, its CRDs chart and the images its values pin by digest in one pull request, so the operator, its CRDs and the components move together (step 4.4). The CRDs chart must stay at the prometheus-operator version kube-prometheus-stack names, so a major update of any member stays in the same pull request (separateMajorMinor otherwise splits majors out, even inside a group).",
+      "separateMajorMinor": false,
       "matchPackageNames": [
         "kube-prometheus-stack",
         "prometheus-operator-crds",
