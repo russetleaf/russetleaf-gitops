@@ -233,9 +233,8 @@ spec:
               mountPath: /tmp
       containers:
         - name: wordpress
-          # PENDING: the first release's digest (Phase 1 step 5.1), the same image as
-          # image.digest in apps/wordpress/overlays/aws/values.yaml, promoted with it.
-          image: ghcr.io/russetleaf/russetleaf-wordpress@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          # Tag and digest set in kustomization.yaml's images list.
+          image: ghcr.io/russetleaf/russetleaf-wordpress
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash

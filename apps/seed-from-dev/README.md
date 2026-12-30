@@ -46,7 +46,7 @@ Each is marked `PENDING` in the files.
 - **Step 1.6:** db.php's `iam` mode, which WP-CLI needs; and if the spike takes the plan's fallback, the synced password in place of the `token` container.
 - **Chart extension 5:** Valkey over TLS, which the cache flush needs as the site's pods do.
 - **The CPU limits** of the four containers (`"1"` on three, 500m on `token`): [ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/) sets no CPU limit by default and names no neighbor these protect, so they depart from it. They are improvement I1-211, settled with decision 3 of the Phase 3 step 2.2 spec ([`russetleaf-docs` #636](https://github.com/russetleaf/russetleaf-docs/pull/636)): removed, with Checkov's `CKV_K8S_11` recorded in the baseline, or kept under an update to the ADR.
-- **The WordPress image's digest** (Phase 1 steps 5.1 and 5.3), the same as the WordPress values'.
+- **The WordPress image's tag and digest** (Phase 1 steps 5.1 and 5.3), in `kustomization.yaml`'s `images` list, the same image as the WordPress values'.
 - **For the verifier,** before the first run: the WP-CLI, AWS CLI and MariaDB client commands and options against their documentation for the pinned versions, including whether the MariaDB client needs an option to send the token in clear text, and whether the MariaDB image has `/etc/ssl/certs/ca-certificates.crt`.
 - **The test** of the Job's steps against a copy of a real dump in the ci test cluster with a MariaDB stand-in (the spec's tasks).
 
