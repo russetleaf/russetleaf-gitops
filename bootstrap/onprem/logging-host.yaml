@@ -4,6 +4,12 @@
 # archive's CronJobs read host paths, and Alloy listens on a host port (spec 4.6,
 # decision 1); step 6.1's Kyverno PolicyException narrows them (I1-35). Wave 2: its
 # ExternalSecret uses the AWS store of wave 1.
+#
+# PENDING (step 4.6's ruler watch and the review fixes' briefs, the operator's):
+# manual sync, with no syncPolicy.automated, until they are answered. The root
+# Application syncs this folder, so an automated policy would deploy the logging stack
+# as soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -31,9 +37,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: logging-host
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: privileged
