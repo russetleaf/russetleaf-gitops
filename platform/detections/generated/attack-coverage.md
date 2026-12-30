@@ -18,11 +18,10 @@ The MITRE ATT&CK techniques the project's deployed detections cover, generated f
 | [T1537](https://attack.mitre.org/techniques/T1537/) | collection, exfiltration | AwsS3BucketPolicyChanged (Sigma) |
 | [T1546](https://attack.mitre.org/techniques/T1546/) | persistence, privilege-escalation | KubeAdmissionWebhookChanged (Sigma) |
 | [T1552.007](https://attack.mitre.org/techniques/T1552/007/) | credential-access | KubeUnexpectedSecretRead (Sigma) |
-| [T1562](https://attack.mitre.org/techniques/T1562/) | defense-evasion | KubeAuditLogMissing (LogQL) |
 | [T1580](https://attack.mitre.org/techniques/T1580/) | discovery | AwsUnauthorizedApiCalls (Sigma) |
 | [T1609](https://attack.mitre.org/techniques/T1609/) | execution | KubeExecIntoProdPod (Sigma) |
 | [T1610](https://attack.mitre.org/techniques/T1610/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |
 | [T1613](https://attack.mitre.org/techniques/T1613/) | discovery | KubeAnonymousOrForbiddenSpike (Sigma) |
-| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | AwsConfigChanged (Sigma) |
+| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | KubeAuditLogMissing (LogQL); AwsConfigChanged (Sigma) |
 | [T1685.002](https://attack.mitre.org/techniques/T1685/002/) | defense-impairment | AwsCloudTrailChanged (Sigma) |
 | [T1686.001](https://attack.mitre.org/techniques/T1686/001/) | defense-impairment | AwsNetworkAclChanged (Sigma); AwsNetworkGatewayChanged (Sigma); AwsRouteTableChanged (Sigma); AwsSecurityGroupChanged (Sigma); AwsVpcBlockPublicAccessChanged (Sigma); AwsVpcChanged (Sigma) |
