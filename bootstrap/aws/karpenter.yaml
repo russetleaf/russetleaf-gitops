@@ -3,11 +3,12 @@
 # bootstrap/aws/, and the final sync waves, come from Phase 3 step 2.1; until then this
 # file is rendered and checked by CI only. The first wave, before every other
 # component, as the plan's step 2.1 orders, since the other components' pods need the
-# nodes it launches.
+# nodes it launches. Named karpenter, after its component, as the step 2.1 spec's
+# wave table (Approach 4) and naming rule (Approach 7) name it.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: karpenter-node-pools
+  name: karpenter
   namespace: argocd
   annotations:
     argocd.argoproj.io/sync-wave: "-3"

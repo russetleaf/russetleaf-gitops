@@ -13,8 +13,8 @@
 #   2xlarge.
 # - The startup taint of ADR 3003: no pod is scheduled on a new node until the Cilium
 #   agent runs there and removes the taint.
-# - PENDING the operator, decision 3 of the step 2.3 spec (russetleaf-docs pull
-#   request #781): limits.cpu 10, its option A, recommended, lowered from the spec's
+# - PENDING the operator, decision 3 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending): limits.cpu 10, its option A, recommended, lowered from the spec's
 #   16 so that with the NodePool web's 6 (nodepool-web.yaml, WordPress's pool, step
 #   1.4 spec decision 2: C) the two stay within the Spot vCPU quota of 16 from step
 #   0.1, and Karpenter never launches more than the account's quota lets it run.

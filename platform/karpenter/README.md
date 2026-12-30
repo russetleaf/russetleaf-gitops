@@ -2,7 +2,7 @@
 
 Karpenter launches the worker nodes of `rl-use1`, the EKS cluster of aws.russetleaf.dev, from the `EC2NodeClass` and NodePool `general`, and the `EC2NodeClass` and NodePool `web` for WordPress, in `overlays/aws/` ([Phase 3 plan, step 2.3](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/plan/#step-23-karpenter-nodepool); [spec](https://docs.russetleaf.dev/specs/phase-3/2.3-karpenter-nodepool/); [ADR 3008](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3008-karpenter-node-pools/)). The Karpenter controller, its CRDs, its roles, the instance profile `rl-aws-karpenter-node` and the interruption queue are installed by `russetleaf-infra` (Phase 3 step 1.5); the system pods run on the managed node group `rl-use1-sys` (step 1.4). Karpenter runs on AWS only.
 
-The Application `karpenter-node-pools` (`bootstrap/aws/karpenter-node-pools.yaml`) syncs `overlays/aws/` in the first wave, before every other component.
+The Application `karpenter` (`bootstrap/aws/karpenter.yaml`), named as the step 2.1 spec's wave table names it, syncs `overlays/aws/` in the first wave, before every other component.
 
 ## The node class
 
@@ -24,7 +24,7 @@ The step 1.4 spec's decision 2, answered C by the operator on 2026-12-29 (record
 
 - **`EC2NodeClass` `web`** (`ec2nodeclass-web.yaml`): the `general` class with the `Name` tag `rl-use1-web`, so the pool's instances are told apart in EC2. Keep the two classes in step; Renovate's custom manager moves both AMI aliases in one pull request.
 - **NodePool `web`** (`nodepool-web.yaml`): the label `workload=wordpress`, for the required node affinity in WordPress's AWS overlay (step 3.1), and the taint `dedicated=wordpress:NoSchedule`, which only the WordPress pods and the node agents' DaemonSets tolerate (the label and taint follow the Phase 2 LLM node's `workload=llm` and `dedicated=llm:NoSchedule`); the `general` pool's requirements with sizes `large` and `xlarge` only; the same startup taint and disruption settings; `limits.cpu: 6`, three `large` nodes, one per zone for WordPress's topology spread.
-- **Names and limits, PENDING the operator:** two departures, each a pending brief in the step 2.3 spec ([russetleaf-docs pull request #781](https://github.com/russetleaf/russetleaf-docs/pull/781)) and built as its option A, recommended. Decision 3: the CPU limits, `general` lowered from the spec's 16 to 10 beside `web`'s 6. Decision 4: the NodePool and class are `web`, where the step 1.4 brief wrote `rl-use1-web`, because the naming standard gives objects inside a cluster no site, as `general` has none; the site is in the instances' `Name` tag. The label and taint are the agent's choice.
+- **Names and limits, PENDING the operator:** two departures, each a brief for the step 2.3 spec proposed in [russetleaf-docs #781](https://github.com/russetleaf/russetleaf-docs/pull/781), pending, and built as its option A, recommended. Decision 3: the CPU limits, `general` lowered from the spec's 16 to 10 beside `web`'s 6. Decision 4: the NodePool and class are `web`, where the step 1.4 brief wrote `rl-use1-web`, because the naming standard gives objects inside a cluster no site, as `general` has none; the site is in the instances' `Name` tag. The label and taint are the agent's choice.
 - **Cost:** about three `large` spot nodes in each demo hour, about $0.031 an hour each for a `c6a.large` (up to $0.077 on demand), from a third-party price list ([Vantage](https://instances.vantage.sh/aws/ec2/c6a.large?region=us-east-1)), not yet confirmed against AWS's price list; step 2.3 measures it with Infracost and OpenCost. It raises the demo hour from about $0.80 to about $0.90; the Phase 3 design's cost table and the overview's monthly total record the rise on `russetleaf-docs` branch `agent/p3-1.4-d2-record` (PR not yet opened), with the step 1.4 decision 2 record.
 
 ## What waits for the operator
@@ -44,7 +44,7 @@ The step 1.4 spec's decision 2, answered C by the operator on 2026-12-29 (record
 
 ## Checks
 
-`tools/render_manifests.py` renders the Application into `rendered/aws/karpenter-node-pools.yaml`, which CI's manifests job checks with kubeconform, against the CRDs catalog's `NodePool` and `EC2NodeClass` schemas, and Checkov, which has no checks for these kinds. The acceptance tests run on the cluster in a demo session (the spec's acceptance criteria): a test Deployment scaled to 20 replicas and back to zero, the startup taint, the instance metadata and volumes of a Karpenter node, a test pod kept off the `web` nodes without the toleration and placed only there with it, every node agent running on a `web` node, and the interruption test of decision 2.
+`tools/render_manifests.py` renders the Application into `rendered/aws/karpenter.yaml`, which CI's manifests job checks with kubeconform, against the CRDs catalog's `NodePool` and `EC2NodeClass` schemas, and Checkov, which has no checks for these kinds. The acceptance tests run on the cluster in a demo session (the spec's acceptance criteria): a test Deployment scaled to 20 replicas and back to zero, the startup taint, the instance metadata and volumes of a Karpenter node, a test pod kept off the `web` nodes without the toleration and placed only there with it, every node agent running on a `web` node, and the interruption test of decision 2.
 
 ## References
 

@@ -13,10 +13,10 @@
 #   settings; the Cilium startup taint of ADR 3003.
 # - limits.cpu 6: three large nodes, one per zone for WordPress's topology spread.
 #   With the general pool's 10, the two stay within the Spot vCPU quota of 16.
-#   PENDING the operator, decision 3 of the step 2.3 spec (russetleaf-docs pull
-#   request #781), built as its option A, recommended.
-# - PENDING the operator, decision 4 of the step 2.3 spec (russetleaf-docs pull
-#   request #781): the name web, its option A, recommended (the naming standard gives
+#   PENDING the operator, decision 3 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending), built as its option A, recommended.
+# - PENDING the operator, decision 4 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending): the name web, its option A, recommended (the naming standard gives
 #   objects inside a cluster no site), where the step 1.4 brief wrote rl-use1-web;
 #   option B renames this NodePool and its EC2NodeClass rl-use1-web. The label and
 #   taint are the agent's choice, reversible in a pull request.
