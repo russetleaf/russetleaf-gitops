@@ -13,6 +13,9 @@
 #   connections that succeeded or are in progress; a blocking connect that Cilium
 #   drops ends in a timeout, and is reported too. In-cluster peers (pods, Services,
 #   kube-dns, the API server) are in the private ranges and never match.
+#   PENDING P2 step 5.1 decision 11 (the operator; brief in russetleaf-docs #963):
+#   matching attempts rather than results was first recorded as the agent's choice
+#   and sets what the detection sees; option A (recommended) keeps it as built.
 # - Containers only: the node's own services (the kubelet and containerd pulling
 #   images) are not containers and are not watched.
 # - Expected: each by container and port, since the destinations are DNS names whose
