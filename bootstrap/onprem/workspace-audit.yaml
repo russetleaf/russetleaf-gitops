@@ -29,10 +29,9 @@ spec:
       name: workspace-audit-state
       jsonPointers:
         - /data
+  # Manual sync only: no syncPolicy.automated until the step 7.16 build is approved, so
+  # merging this file changes nothing on the cluster until an operator syncs it.
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted

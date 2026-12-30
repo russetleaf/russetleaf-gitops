@@ -1,6 +1,6 @@
 # `platform/workspace-audit`: the Google Workspace audit job
 
-A CronJob copies the Google Workspace login and admin events from the Reports API into Loki's tenant `security` every 15 minutes, where the detections `WorkspaceSuspiciousSignIn`, `WorkspaceNewCountry`, `WorkspaceAdminChange` and `WorkspaceSecondFactorChange` alert on them (Phase 1 [step 7.16](https://docs.russetleaf.dev/specs/phase-1/7.16-mail-and-identity-monitoring/); [ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). The Application `workspace-audit` (wave 3) syncs this folder into the namespace `workspace-audit`.
+A CronJob copies the Google Workspace login and admin events from the Reports API into Loki's tenant `security` every 15 minutes, where the detections `WorkspaceSuspiciousSignIn`, `WorkspaceNewCountry`, `WorkspaceAdminChange` and `WorkspaceSecondFactorChange` alert on them (Phase 1 [step 7.16](https://docs.russetleaf.dev/specs/phase-1/7.16-mail-and-identity-monitoring/); [ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). The Application `workspace-audit` (wave 3) syncs this folder into the namespace `workspace-audit` when an operator syncs it: it has no automated sync until the step 7.16 build is approved.
 
 ## What is here
 

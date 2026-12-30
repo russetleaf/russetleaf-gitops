@@ -1,6 +1,8 @@
 # `platform/dmarc`: parsedmarc
 
-parsedmarc reads the DMARC aggregate reports for russetleaf.dev and sends each report record to Loki's tenant `security`, where the detections `DmarcSpoofedSender`, `DmarcNewSource` and `DmarcReportsStopped` alert on them (Phase 1 [step 7.16](https://docs.russetleaf.dev/specs/phase-1/7.16-mail-and-identity-monitoring/); [ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). The Application `dmarc` (wave 3) syncs this folder into the namespace `dmarc`.
+parsedmarc reads the DMARC aggregate reports for russetleaf.dev and sends each report record to Loki's tenant `security`, where the detections `DmarcSpoofedSender`, `DmarcNewSource` and `DmarcReportsStopped` alert on them (Phase 1 [step 7.16](https://docs.russetleaf.dev/specs/phase-1/7.16-mail-and-identity-monitoring/); [ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). The Application `dmarc` (wave 3) syncs this folder into the namespace `dmarc` when an operator syncs it: it has no automated sync until the step 7.16 build is approved.
+
+**Pending the operator:** how parsedmarc reaches the mailbox waits on spec 7.16 [decision 5](https://docs.russetleaf.dev/specs/phase-1/7.16-mail-and-identity-monitoring/#pending-decision-lower-cost-alternatives-to-the-paid-workspace-licenses-improvement-i1-148) (which accounts keep a paid Workspace license). Its option B moves the reports to a Migadu mailbox read over IMAP, which replaces the Gmail API access below (`[gmail_api]` in `base/parsedmarc.ini`, the Gmail token in `base/externalsecret.yaml`, the Google hosts in `base/networkpolicy.yaml`) with an IMAP password; the Gmail API access stands only until the decision is answered.
 
 ## What is here
 

@@ -20,10 +20,10 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: dmarc
+  # Manual sync only: no syncPolicy.automated until the step 7.16 build is approved and
+  # spec 7.16 decision 5 (parsedmarc's mailbox access) is answered, so merging this
+  # file changes nothing on the cluster until an operator syncs it.
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
