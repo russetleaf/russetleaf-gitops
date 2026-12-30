@@ -43,7 +43,7 @@ Each is marked `PENDING` in the files.
 
 [Step 3.1 spec decisions](https://docs.russetleaf.dev/specs/phase-3/3.1-wordpress-aws-overlay/#decisions).
 
-**Decided in earlier specs:** WordPress's node pool, [step 1.4 decision 2](https://docs.russetleaf.dev/specs/phase-3/1.4-eks-cluster/#decisions) (decided 2026-12-29: C): a dedicated, tainted Karpenter pool, which step 2.3 builds; `values.yaml` sets the node affinity `workload=wordpress` through the chart's `placement`, and the toleration `dedicated=wordpress:NoSchedule` waits on chart extension 4, since the chart's schema has no `tolerations` key. The pool's name and limits stay pending under step 2.3 decisions 3 and 4.
+**Decided in earlier specs:** WordPress's node pool, [step 1.4 decision 2](https://docs.russetleaf.dev/specs/phase-3/1.4-eks-cluster/#decisions) (decided 2026-12-29: C): a dedicated, tainted Karpenter pool, the NodePool `web` (EC2 `Name` tag `rl-use1-web`), which step 2.3 builds; `values.yaml` sets the node affinity `workload=wordpress` through the chart's `placement`, and the toleration `dedicated=wordpress:NoSchedule` waits on chart extension 4, since the chart's schema has no `tolerations` key. The pool's name and limits are the agent's choice in the [step 2.3 spec](https://docs.russetleaf.dev/specs/phase-3/2.3-karpenter-nodepool/), reversible in a pull request.
 
 **Pending decisions of earlier specs:** mail (step 1.7 decision 1, recommended A, the SES API; mail off until then); tracing (step 2.4 decision 1); the `wordpress-cloudwatch` `AnalysisTemplate` (step 0.2 decision 6, through step 2.4).
 

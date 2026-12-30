@@ -91,9 +91,10 @@ replicaCount: 3
 # Step 1.4 decision 2 (decided 2026-12-29: C; russetleaf-docs
 # docs/specs/phase-3/1.4-eks-cluster.md): WordPress runs on a dedicated, tainted
 # Karpenter node pool (host pinning by sensitivity, NIST SP 800-190 4.3.4), with a node
-# affinity and a toleration here; no isolated pods. Step 2.3 builds the pool, whose
-# nodes carry the label workload=wordpress and the taint dedicated=wordpress:NoSchedule;
-# the pool's name and limits stay pending under step 2.3 decisions 3 and 4.
+# affinity and a toleration here; no isolated pods. Step 2.3 builds the pool, the
+# NodePool web (EC2 Name tag rl-use1-web), whose nodes carry the label
+# workload=wordpress and the taint dedicated=wordpress:NoSchedule; its name and limits
+# are the agent's choice in the step 2.3 spec, reversible in a pull request.
 #
 # The node affinity: the chart renders placement as a required nodeAffinity,
 # workload In [wordpress]. It also spreads the pods over the same label with
