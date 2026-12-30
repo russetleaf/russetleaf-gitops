@@ -1,6 +1,6 @@
 # `platform/opencost`: cost allocation on rl-onprem
 
-OpenCost splits the on-premises cluster's cost by namespace and workload (Phase 1 [step 7.3](https://docs.russetleaf.dev/specs/phase-1/7.3-opencost/); [ADR 1012](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1012-opencost-and-aws-billing/)): the chart `opencost` 2.5.37 (`https://opencost.github.io/opencost-helm-chart`), OpenCost 1.122.0, one replica in the namespace `opencost` on `rl-onprem-cp03`. The Application `opencost` (wave 0) renders the chart with `overlays/onprem/values.yaml`.
+OpenCost splits the on-premises cluster's cost by namespace and workload (Phase 1 [step 7.3](https://docs.russetleaf.dev/specs/phase-1/7.3-opencost/); [ADR 1012](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1012-opencost-and-aws-billing/)): the chart `opencost` 2.5.37 (`https://opencost.github.io/opencost-helm-chart`), OpenCost 1.122.0, one replica in the namespace `opencost` on `rl-onprem-cp03`. The Application `opencost` (wave 4, after `monitoring`, whose Prometheus it reads and whose namespace holds its dashboard) renders the chart with `overlays/onprem/values.yaml`.
 
 ## What is here
 

@@ -2,9 +2,14 @@
 # cluster's metrics, with on-premises prices from the nodes' electricity (decision 1).
 # The OpenCost chart with its values here, and platform/opencost's own objects (the
 # recording rules, NamespaceDailyCostSpike and the Grafana dashboard). It reads the
-# existing Prometheus and is scraped through the chart's ServiceMonitor, so it syncs
-# after monitoring (wave -1), which installs both. The UI and the API are reached with
-# kubectl port-forward only.
+# existing Prometheus and is scraped through the chart's ServiceMonitor, and its
+# dashboard's ConfigMap goes into the namespace monitoring, so it syncs after the
+# Application monitoring, which installs Prometheus and creates that namespace.
+# monitoring moves from wave -1 to wave 2 with I1-106 (#87), so this Application syncs
+# at wave 4, after monitoring on either side of that change and in the root's highest
+# wave, where a manual Application holds no later wave
+# (tools/check_manual_app_waves.py). The UI and the API are reached with kubectl
+# port-forward only.
 #
 # PENDING (step 7.3's MCP server, rows O1 to O5 of the chart baseline and decision 2,
 # the operator's): manual sync, with no syncPolicy.automated, until they are answered.
@@ -17,7 +22,7 @@ metadata:
   name: opencost
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "4"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
