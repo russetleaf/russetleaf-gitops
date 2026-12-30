@@ -13,7 +13,7 @@ global:
     cluster: rl-use1
 
 # PENDING THE OPERATOR: decision 1 of the Phase 3 step 1.8 spec (TLS for Argo CD's server
-# on AWS). This is its recommended option B: no gateway or Cloudflare ends TLS in front of
+# on AWS), proposed in russetleaf-docs #541, pending. This is its recommended option B: no gateway or Cloudflare ends TLS in front of
 # the server on AWS, so the server keeps the chart's default and serves TLS itself, also
 # through the port-forward. Option A would drop this setting (plain HTTP, as on premises).
 configs:
