@@ -14,9 +14,12 @@ config:
   modules:
     # The site through the gateway, with the Host header Cloudflare's requests carry
     # (without it the gateway answers 404, no route). No X-Forwarded-Proto is sent: the
-    # gateway replaces it, and WordPress always counts the site as HTTPS (step 5.2's
-    # decision 9, option B), so it does not redirect on the scheme; its canonical redirect
-    # compares only host and path (wp-includes/canonical.php).
+    # gateway replaces it, and WordPress always counts the site as HTTPS (the operator's
+    # answer B to step 5.2's X-Forwarded-Proto question, recorded in russetleaf-docs'
+    # Phase 1 decision log, 2026-12-28, "Step 5.2: WordPress always counts the site as
+    # HTTPS"; not one of the spec's numbered decisions on main), so it does not redirect
+    # on the scheme; its canonical redirect compares only host and path
+    # (wp-includes/canonical.php).
     http_russetleaf:
       prober: http
       timeout: 5s
