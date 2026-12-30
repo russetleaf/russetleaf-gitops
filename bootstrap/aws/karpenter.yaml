@@ -4,7 +4,9 @@
 # file is rendered and checked by CI only. The first wave, before every other
 # component, as the plan's step 2.1 orders, since the other components' pods need the
 # nodes it launches. Named karpenter, after its component, as the step 2.1 spec's
-# wave table (Approach 4) and naming rule (Approach 7) name it.
+# wave table (Approach 4) and naming rule (Approach 7) name it. Built on step 2.3's
+# decisions still pending the operator, so it has no automated sync: it is synced by
+# hand until the operator answers.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -22,7 +24,3 @@ spec:
     path: platform/karpenter/overlays/aws
   destination:
     server: https://kubernetes.default.svc
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
