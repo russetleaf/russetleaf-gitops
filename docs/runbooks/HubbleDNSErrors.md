@@ -21,7 +21,15 @@ Outbound connections by name fail: **SEV2** if the site depends on them, otherwi
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **Which answers fail:**
 
@@ -41,8 +49,13 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **CoreDNS unhealthy** (risk low, reversible, command): `kubectl -n kube-system rollout restart deployment/coredns`.
+- **CoreDNS unhealthy** (risk low, reversible, command): `kubectl -n kube-system rollout restart deployment/coredns`, then `kubectl -n kube-system rollout status deployment/coredns`.
+
+    **Expected:** `deployment.apps/coredns restarted`; then `deployment "coredns" successfully rolled out`; Check 2 shows every CoreDNS pod `Running` and `1/1`, and Check 1 no new error answers.
+
 - **The upstream failing:** check the router's WAN and DNS settings (`rl-onprem-rt01`), and the status page of the internet provider.
+
+    **Expected:** once fixed, Check 3's `dig` shows `status: NOERROR` with an answer, and Check 1 no new error answers.
 
 ## Escalation
 
