@@ -6,7 +6,7 @@
 # forwards to it. Wave 2: its ExternalSecret uses the AWS store of wave 1
 # (bootstrap/onprem/README.md).
 #
-# PENDING (step 7.4's decisions 1, 4, 5 and 6, the operator's): manual sync, with no
+# PENDING (step 7.4's decisions 1, 2, 4, 5 and 6, the operator's): manual sync, with no
 # syncPolicy.automated, until they are answered. The root Application syncs this
 # folder, so an automated policy would deploy Tempo, built on decision 1's option A, as
 # soon as this file reached main. Once they are answered, a separate change adds

@@ -301,7 +301,8 @@ alloy:
         }
       }
 
-      // What a span may hold (spec 7.4, decision 2): no query text and no query string,
+      // What a span may hold (spec 7.4, decision 2, PENDING: the operator's to answer):
+      // no query text and no query string,
       // whatever the instrumentation records. db.query.text is deleted from every span
       // (the pinned WordPress instrumentation, 0.3.1, puts each query's full text on its
       // wpdb.query spans), url.query from every span, and the query string cut from
