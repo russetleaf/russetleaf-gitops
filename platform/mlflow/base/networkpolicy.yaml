@@ -4,10 +4,12 @@
 #
 # The tracking server: in, port 5000 from the public Gateway's Envoy (the ingress
 # entity, which carries the tunnel's requests, as cloudflared's own policy names it),
-# the evaluation runners (actions-runner-controller-runners, step 4.2) and Prometheus;
-# online evaluation (step 4.6) and the fine-tuning jobs (step 4.8) are added by their
-# steps. Out: DNS, its MariaDB, and the artifact bucket at the regional endpoint the
-# Deployment sets (path-style and virtual-hosted names).
+# and the evaluation runners (actions-runner-controller-runners, step 4.2); online
+# evaluation (step 4.6) and the fine-tuning jobs (step 4.8) are added by their steps.
+# Prometheus is not admitted: nothing scrapes the server (no exporter, no ServiceMonitor),
+# so its rule comes with the metrics, if they are turned on. Out: DNS, its MariaDB, and
+# the artifact bucket at the regional endpoint the Deployment sets (path-style and
+# virtual-hosted names).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -27,9 +29,6 @@ spec:
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: actions-runner-controller-runners
-        - matchLabels:
-            k8s:io.kubernetes.pod.namespace: monitoring
-            app.kubernetes.io/name: prometheus
       toPorts:
         - ports:
             - port: "5000"
@@ -54,6 +53,9 @@ spec:
         - ports:
             - port: "3306"
               protocol: TCP
+    # PENDING (Phase 2 step 4.4 decision 3): the path-style name admits a request to any
+    # bucket behind the endpoint, since the bucket is in the path; the build tests which
+    # style boto3 uses here and drops the path-style name if it is the virtual-hosted one.
     - toFQDNs:
         - matchName: s3.us-east-1.amazonaws.com
         - matchPattern: "rl-onprem-mlflow-artifacts-*.s3.us-east-1.amazonaws.com"
@@ -149,6 +151,10 @@ spec:
         - ports:
             - port: "3306"
               protocol: TCP
+    # PENDING (Phase 2 step 4.4 decision 3): the path-style name admits a request to any
+    # bucket behind the endpoint; only the backup key's IAM policy limits it to the
+    # backup bucket's mlflow/ prefix. Option B, or the build's addressing test, replaces it
+    # with the bucket's virtual-hosted name.
     - toFQDNs:
         - matchName: s3.us-east-1.amazonaws.com
       toPorts:
