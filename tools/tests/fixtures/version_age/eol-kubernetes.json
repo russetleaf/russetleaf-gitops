@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.2.1",
+  "generated_at": "2026-12-27T00:00:00+00:00",
+  "result": {
+    "name": "kubernetes",
+    "label": "Kubernetes",
+    "releases": [
+      {
+        "name": "1.37",
+        "label": "1.37",
+        "releaseDate": "2026-12-16",
+        "isEoas": false,
+        "eoasFrom": "2027-10-28",
+        "isEol": false,
+        "eolFrom": null,
+        "latest": {"name": "1.37.0", "date": "2026-12-16"}
+      },
+      {
+        "name": "1.36",
+        "label": "1.36",
+        "releaseDate": "2026-08-19",
+        "isEoas": false,
+        "eoasFrom": "2027-06-28",
+        "isEol": false,
+        "eolFrom": "2027-02-28",
+        "latest": {"name": "1.36.8", "date": "2026-12-10"}
+      },
+      {
+        "name": "1.35",
+        "label": "1.35",
+        "releaseDate": "2026-04-22",
+        "isEoas": true,
+        "eoasFrom": "2027-02-28",
+        "isEol": false,
+        "eolFrom": "2027-04-28",
+        "latest": {"name": "1.35.12", "date": "2026-12-10"}
+      }
+    ]
+  }
+}
