@@ -120,6 +120,10 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
               cpu: "1"
               memory: 512Mi
           securityContext:
@@ -161,6 +165,10 @@ spec:
               cpu: 50m
               memory: 128Mi
             limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
               cpu: 500m
               memory: 256Mi
           securityContext:
@@ -201,6 +209,10 @@ spec:
               cpu: 100m
               memory: 128Mi
             limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
               cpu: "1"
               memory: 256Mi
           securityContext:
@@ -289,6 +301,10 @@ spec:
               cpu: 100m
               memory: 256Mi
             limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
               cpu: "1"
               memory: 512Mi
           securityContext:
