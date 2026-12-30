@@ -22,6 +22,8 @@ spec:
             app.kubernetes.io/name: alloy
         # Alloy in logging-aws pushes to the tenant security directly (step 7.15).
         # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
+        # PENDING 6.3 decision 25 (pending the operator): this direct path departs from
+        # answered P1 6.3 decision 7B until the switch above.
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: logging-aws
             app.kubernetes.io/name: alloy

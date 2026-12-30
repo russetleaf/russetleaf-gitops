@@ -131,6 +131,8 @@ alloy:
 
       // Alloy pushes to Loki's Service on 3100 with its own tenant_id.
       // PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
+      // PENDING 6.3 decision 25 (pending the operator): this direct push departs from
+      // answered P1 6.3 decision 7B until the switch above.
       loki.write "loki" {
         endpoint {
           url       = "http://logging-loki.logging.svc:3100/loki/api/v1/push"
