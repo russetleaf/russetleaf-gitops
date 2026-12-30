@@ -39,10 +39,11 @@ spec:
 # WorkflowTaskResults; the gateway (litellm.llm-gateway:4000, step 2.2); MLflow's tracking
 # server (mlflow-server:5000, step 4.4); and WordPress (decision 2).
 #
-# Not yet here: the Prometheus endpoint, which the build chooses (the Pushgateway, if
-# the cluster has one, or the ConfigMap exporter; spec, Approach, "Metrics to
-# Prometheus"); its rule comes with it. The gateway's and MLflow's own policies admit
-# online-eval when their steps add it (their policies name this step as a later caller).
+# The Prometheus endpoint is the ConfigMap exporter (spec, Approach, "Metrics to
+# Prometheus"; pull request #152): the workflow writes the ConfigMap online-eval-metrics
+# through the API server, which the rule below already allows, so it needs no rule of its
+# own. The gateway's and MLflow's own policies admit online-eval when their steps add it
+# (their policies name this step as a later caller).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -103,3 +104,28 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+---
+# The online evaluation's metrics exporter (pull request #152, exporter.yaml; PENDING
+# decision 7, which may move it into the controller's pod): in, Prometheus on the
+# exporter's port (8080) only, for its ServiceMonitor; out, nothing, since it serves a
+# mounted ConfigMap and needs neither DNS nor the API server (an empty rule denies all).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: online-eval-exporter
+  namespace: online-eval
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: online-eval-exporter
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - {}
