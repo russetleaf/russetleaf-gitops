@@ -19,7 +19,15 @@ Degraded, near an outage: **SEV3**, SEV2 once connections are refused.
 
 ## Checks
 
-Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig.
+Commands run from the workstation with the operator's kubeconfig. First, bring the WireGuard tunnel up and confirm which cluster `kubectl` talks to:
+
+```bash
+nmcli connection up rl-onprem-vpn
+ping -c 3 10.10.0.1
+kubectl config current-context
+```
+
+**Expected:** `Connection successfully activated`; `3 received` from the router, `10.10.0.1`; then `admin@rl-onprem`. If the context differs, stop: the commands below would run against another cluster. Switch with `kubectl config use-context admin@rl-onprem` and run the block again.
 
 1. **Who holds the connections:** as root on the primary, without showing the password:
 
@@ -39,8 +47,16 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 ## Fixes
 
 - **Slow queries** (risk low): follow [`MariaDBSlowQueriesRising.md`](MariaDBSlowQueriesRising.md).
+
+    **Expected:** once the slow queries are fixed, Check 1's counts fall, and the alert resolves.
+
 - **A real increase in load** (risk low, Git): raise `max_connections` in the MariaDB's `myCnf` (`platform/mariadb/base/mariadb.yaml`), within the memory limit; the operator restarts the members one at a time.
+
+    **Expected:** once both members have restarted, `kubectl -n wordpress get mariadb mariadb` shows `READY` `True` and `STATUS` `Running`, both members `Running` with every container ready, and the alert resolves.
+
 - **Abusive traffic** (risk low): block it at Cloudflare.
+
+    **Expected:** the site's request rate in Grafana falls, and Check 1's counts with it.
 
 ## Escalation
 
