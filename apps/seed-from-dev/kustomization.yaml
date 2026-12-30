@@ -44,3 +44,6 @@ configMapGenerator:
       # PENDING: the Valkey primary endpoint (step 1.6), the same value as cache.host in
       # the WordPress values.
       - CACHE_HOST=master.rl-aws-wordpress.pending.use1.cache.amazonaws.com
+      # PENDING (decision 1 of the step 3.2 spec): SEED_PERSONAL_DATA is left out on
+      # purpose; the Job refuses to run without it (job.yaml). The build of decision 1
+      # adds it here with the answer.

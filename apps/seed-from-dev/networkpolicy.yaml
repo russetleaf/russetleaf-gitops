@@ -6,14 +6,16 @@
 # - DNS through kube-dns;
 # - the EKS Pod Identity Agent on the node (169.254.170.23, port 80), from which the AWS
 #   CLI takes the role's credentials; the agent calls EKS Auth itself, so the pod needs
-#   no STS endpoint (the spec's approach lists STS; left out, see README.md);
+#   no STS endpoint (PENDING, decision 3 of the step 3.2 spec: the spec's approach
+#   listed STS and not the agent; see README.md);
 # - S3 on 443, by bucket name: russetleaf.dev's dump and media buckets, read, and
 #   aws.russetleaf.dev's media bucket, written, in the virtual-hosted form the AWS CLI
 #   uses (both the global and the Regional name), through the VPC's S3 gateway endpoint
 #   (Phase 3 step 1.3);
 # - RDS Proxy on 3306 for the import and WP-CLI;
-# - Valkey on 6379 for `wp cache flush` (not in the spec's approach list, which the flush
-#   in its approach item 2.5 needs).
+# - Valkey on 6379 for `wp cache flush` (PENDING, decision 3 of the step 3.2 spec: not in
+#   the spec's approach list as first written, though its approach item 2.5's flush
+#   needs it).
 #
 # The names follow step 1.6's resource names (rl-aws-wordpress, decision 1 A) and the
 # buckets' names, with Cilium's "*" (any DNS characters but the dot) where AWS or the

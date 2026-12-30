@@ -19,13 +19,24 @@
 #    with aws.russetleaf.dev's, handles the personal data as decision 1 of the step 3.2
 #    spec sets (PENDING), and flushes the Valkey object cache.
 #
+# PENDING (decision 1 of the step 3.2 spec, personal data): the Job refuses to run until
+# that decision is answered and its handling built. The first container checks
+# SEED_PERSONAL_DATA before anything else; the variable has no default and is set
+# nowhere, and no value is handled yet, so a manual sync fails there, before any dump is
+# downloaded or imported. The build of decision 1 sets the variable in the ConfigMap
+# (kustomization.yaml), adds its handling to the wordpress container, and lets the check
+# accept that one value.
+#
 # The spec's approach has the import in the WordPress image; the image has WP-CLI but
 # no MariaDB client (russetleaf-wordpress's Dockerfile installs none), so the import
-# uses the MariaDB client image that apps/db-setup already pins. The TLS check at the
-# proxy uses the system's CA bundle, not the RDS CA bundle: AWS's RDS Proxy page says
-# the proxy presents certificates from AWS Certificate Manager (the image's own comment
-# beside /etc/russetleaf/rds/global-bundle.pem says the same). The README lists both
-# for the verifier.
+# uses the MariaDB client image that apps/db-setup already pins.
+#
+# PENDING (decision 2 of the step 3.2 spec, the trust anchor for the proxy's TLS): the
+# import and WP-CLI check the proxy's certificate against the system's CA bundle, not
+# the RDS CA bundle, because AWS's RDS Proxy page says the proxy presents certificates
+# from AWS Certificate Manager (the image's own comment beside
+# /etc/russetleaf/rds/global-bundle.pem says the same). Which CA file is trusted is the
+# operator's decision; the README lists both for the verifier.
 #
 # No container prints the token; the MariaDB client takes it from MYSQL_PWD, set only
 # for its own process.
@@ -70,6 +81,15 @@ spec:
             - -c
             - |
               set -euo pipefail
+              # PENDING (decision 1 of the step 3.2 spec): no handling of the personal
+              # data is built, so every value stops the Job here, before the download.
+              # SEED_PERSONAL_DATA has no default on purpose.
+              case "${SEED_PERSONAL_DATA:-}" in
+                *)
+                  echo "SEED_PERSONAL_DATA='${SEED_PERSONAL_DATA:-}': decision 1 of the step 3.2 spec (the personal data in the copy) is pending and not built; stopping before anything is copied" >&2
+                  exit 1
+                  ;;
+              esac
               umask 077
               # One JSON array of every page's keys and times; the newest dump by time.
               listing="$(aws s3api list-objects-v2 --bucket "${BACKUP_BUCKET}" \
@@ -167,6 +187,7 @@ spec:
             - |
               set -euo pipefail
               gzip -t /work/dump.sql.gz
+              # PENDING (decision 2 of the step 3.2 spec): the CA file --ssl-ca names.
               gzip -dc /work/dump.sql.gz \
                 | MYSQL_PWD="$(cat /run/db/token)" mariadb --host="${PROXY_HOST}" --port=3306 \
                   --user=wordpress --ssl-ca=/etc/ssl/certs/ca-certificates.crt \
@@ -239,7 +260,8 @@ spec:
             # PENDING (step 1.6): db.php's iam mode, which the image refuses until step
             # 1.6 builds it (chart extension 1 in the WordPress values); it signs in with
             # its own tokens through this pod's role, and checks the proxy's certificate
-            # against the system's CA bundle.
+            # against the system's CA bundle (PENDING, decision 2 of the step 3.2 spec:
+            # the CA file).
             - name: WORDPRESS_DB_AUTH
               value: iam
             - name: WORDPRESS_DB_SSL_CA
