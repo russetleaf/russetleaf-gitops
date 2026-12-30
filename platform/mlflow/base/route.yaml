@@ -1,0 +1,25 @@
+# The UI for people, through the public Gateway, behind a Cloudflare Access application
+# of the same hostname (created in russetleaf-infra's envs/onprem, as the other admin
+# interfaces' are; spec, Approach, "Access for people").
+#
+# The hostname is PENDING the operator: Phase 2 step 4.4 decision 2 (russetleaf-docs
+# pull request #729; README), since it is a name published in the public zone and needs
+# a new rule in the naming standard, whose admin hostnames are deploy, network and
+# monitoring, with no MLflow hostname yet. The draft uses the recommended option A,
+# experiments (the service rather than the software); option B is models, and option C
+# removes this HTTPRoute (no public hostname).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mlflow-server
+  namespace: mlflow
+spec:
+  parentRefs:
+    - name: ingress-public
+      namespace: ingress
+  hostnames:
+    - experiments.russetleaf.dev
+  rules:
+    - backendRefs:
+        - name: mlflow-server
+          port: 5000

@@ -1,0 +1,27 @@
+# MLflow's alerts (Phase 2 step 4.4): the backup-age alert of WordPress's backup
+# (platform/mariadb/base/rules/mariadb.yaml), reused for the CronJob mlflow-6h under the
+# same name and runbook, so one runbook covers both databases. kube-state-metrics
+# provides the CronJob's series. Unit tests in tests/mlflow.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: mlflow
+spec:
+  groups:
+    - name: mlflow
+      rules:
+        # No success for 7 hours: one run of the 6-hourly schedule missed or failed. The
+        # second half covers a CronJob that has never succeeded since it was created.
+        - alert: MariaDBBackupTooOld
+          expr: |
+            (time() - kube_cronjob_status_last_successful_time{namespace="mlflow", cronjob="mlflow-6h"}) > 7 * 3600
+            or
+            ((time() - kube_cronjob_created{namespace="mlflow", cronjob="mlflow-6h"}) > 7 * 3600
+              unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="mlflow", cronjob="mlflow-6h"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: No successful MariaDB backup for over 7 hours
+            description: The Backup mlflow-6h (MLflow's registry and runs) has not completed successfully for more than 7 hours, so the recovery point is past its 6-hour objective.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBBackupTooOld.md

@@ -1,0 +1,198 @@
+# The MLflow tracking server (Phase 2 step 4.4; ADR 2001): MLflow's published image with
+# its database drivers and S3 support (the -full variant; the default image "contains
+# only the core MLflow package"), pinned by tag and digest in kustomization.yaml, 3.5 or
+# later for the security middleware.
+#
+# DRAFT: no Application syncs this folder until the step is built (README.md).
+#
+# - Metadata in MariaDB over TLS (MLFLOW_BACKEND_STORE_URI, from the Secret
+#   mlflow-db-user, so the password is never on the command line); artifacts in the
+#   bucket, served through the server (--serve-artifacts with --artifacts-destination
+#   and no --default-artifact-root), so clients never hold S3 credentials.
+# - --allowed-hosts: the server's Service name and its public hostname only.
+# - Placed on rl-onprem-cp03 by node affinity; moved to rl-onprem-cp01 if
+#   rl-onprem-cp03 passes about 85% of its memory (spec, Approach, "Server").
+# - UID 65532 (the image sets no user), a read-only root file system with /tmp as an
+#   emptyDir, no capabilities, the runtime's seccomp profile, no service-account token.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mlflow-server
+  namespace: mlflow
+  labels:
+    app.kubernetes.io/name: mlflow-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mlflow-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mlflow-server
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values:
+                      - rl-onprem-cp03
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mlflow-server
+          image: ghcr.io/mlflow/mlflow
+          imagePullPolicy: IfNotPresent
+          command:
+            - mlflow
+            - server
+          args:
+            - --host
+            - 0.0.0.0
+            - --port
+            - "5000"
+            - --workers
+            - "2"
+            - --serve-artifacts
+            # The bucket from russetleaf-infra's modules/s3-mlops
+            # (rl-onprem-mlflow-artifacts-<suffix>); the suffix is set from
+            # envs/onprem's output once the bucket exists.
+            - --artifacts-destination
+            - s3://rl-onprem-mlflow-artifacts-<suffix>/
+            - --allowed-hosts
+            # The public hostname, the last entry, is PENDING Phase 2 step 4.4 decision 2
+            # (route.yaml)
+            - mlflow-server.mlflow.svc.cluster.local:5000,mlflow-server.mlflow.svc.cluster.local,mlflow-server.mlflow:5000,experiments.russetleaf.dev
+            # Decision 1, PENDING the operator; option A (recommended): MLflow's basic
+            # authentication. Under option B, this pair, MLFLOW_AUTH_* and
+            # MLFLOW_FLASK_SERVER_SECRET_KEY below, and the auth config volume go.
+            - --app-name
+            - basic-auth
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          env:
+            - name: MLFLOW_BACKEND_STORE_URI
+              valueFrom:
+                secretKeyRef:
+                  name: mlflow-db-user
+                  key: backend-store-uri
+            # Decision 1, PENDING; option A: the auth app's configuration (its user
+            # store and default permission), the admin's first password (removed by a
+            # second pull request after the first start), and the Flask secret key.
+            - name: MLFLOW_AUTH_CONFIG_PATH
+              value: /etc/mlflow-auth/basic_auth.ini
+            - name: MLFLOW_AUTH_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mlflow-admin
+                  key: password
+            - name: MLFLOW_FLASK_SERVER_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: mlflow-flask-secret
+                  key: secret-key
+            # boto3 reads the bucket's key from this file (externalsecrets.yaml) and
+            # calls the regional endpoint, which the network policy admits.
+            - name: AWS_SHARED_CREDENTIALS_FILE
+              value: /etc/aws/credentials
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_ENDPOINT_URL_S3
+              value: https://s3.us-east-1.amazonaws.com
+            - name: HOME
+              value: /tmp
+            - name: MLFLOW_TMP_DIR
+              value: /tmp
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          # /health needs no login (MLflow's auth app leaves it unprotected); the Host
+          # header is one --allowed-hosts admits, since the kubelet would otherwise send
+          # the pod's address.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: mlflow-server.mlflow.svc.cluster.local:5000
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: mlflow-server.mlflow.svc.cluster.local:5000
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: mlflow-server.mlflow.svc.cluster.local:5000
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # Starting values, replaced with a measured run (spec, Approach, "Server").
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # PENDING (ADR 1026 departure, improvement I1-211): the CPU limit departs
+              # from ADR 1026, which names no neighbor it protects; removed, with Checkov's
+              # CKV_K8S_11 recorded in the baseline, or kept under an update to the ADR,
+              # with decision 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: internal-ca
+              mountPath: /etc/internal-ca
+              readOnly: true
+            - name: aws
+              mountPath: /etc/aws
+              readOnly: true
+            - name: auth-config
+              mountPath: /etc/mlflow-auth
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: internal-ca
+          configMap:
+            name: internal-ca-bundle
+        - name: aws
+          secret:
+            secretName: mlflow-s3
+            defaultMode: 0440
+        - name: auth-config
+          secret:
+            secretName: mlflow-auth-config
+            defaultMode: 0440
+            items:
+              - key: basic_auth.ini
+                path: basic_auth.ini
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

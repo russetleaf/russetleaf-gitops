@@ -1,0 +1,57 @@
+# Unit tests for rules/mlflow.yaml (tools/test_alert_rules.py). The test's clock starts
+# at 0, so a timestamp of 0 is a success at the start of the test.
+rule_files:
+  - mlflow.rules.yaml
+evaluation_interval: 1m
+tests:
+  # The last success was at time 0: no alert at 6 hours, an alert at 8 hours.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mlflow", cronjob="mlflow-6h"}'
+        values: '0x500'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="mlflow", cronjob="mlflow-6h"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: MariaDBBackupTooOld
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: MariaDBBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: mlflow
+              cronjob: mlflow-6h
+            exp_annotations:
+              summary: No successful MariaDB backup for over 7 hours
+              description: The Backup mlflow-6h (MLflow's registry and runs) has not completed successfully for more than 7 hours, so the recovery point is past its 6-hour objective.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBBackupTooOld.md
+  # Created at time 0 and never successful.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="mlflow", cronjob="mlflow-6h"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: MariaDBBackupTooOld
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: MariaDBBackupTooOld
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              namespace: mlflow
+              cronjob: mlflow-6h
+            exp_annotations:
+              summary: No successful MariaDB backup for over 7 hours
+              description: The Backup mlflow-6h (MLflow's registry and runs) has not completed successfully for more than 7 hours, so the recovery point is past its 6-hour objective.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/MariaDBBackupTooOld.md
+  # The WordPress backup's series do not fire this rule.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="wordpress", cronjob="wordpress-6h"}'
+        values: '0x500'
+    alert_rule_test:
+      - eval_time: 8h
+        alertname: MariaDBBackupTooOld
+        exp_alerts: []
