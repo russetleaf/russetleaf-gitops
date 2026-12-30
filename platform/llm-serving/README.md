@@ -6,7 +6,7 @@ llama.cpp's OpenAI-compatible server, the CPU build, on `rl-onprem-cp02` only ([
 
 This folder is a draft built ahead of the step. **No Application syncs it:** `bootstrap/onprem/llm-serving.yaml` and the AppProject `platform`'s destination for `llm-serving` are not added yet, and `tools/render_manifests.py`, which renders only the Applications in `bootstrap/onprem/`, does not include it. The step adds them once these are done:
 
-- the operator answers the spec's decisions 2 and 3 (below), and step 1.2's decision 7, which creates the init container's key;
+- the operator answers the spec's decisions 2, 3 and 4 (below), and step 1.2's decision 7, which creates the init container's key;
 - step 1.3 labels and taints `rl-onprem-cp02` (`workload=llm`, `dedicated=llm:NoSchedule`) and measures its memory;
 - step 1.2 creates the mirror bucket, whose name replaces `rl-onprem-model-mirror-<suffix>` in `base/deployment.yaml`, and the model file is uploaded to it at the key `SmolLM3-Q4_K_M.gguf`, its file name in the Hugging Face repository;
 - the Kyverno policy `restrict-image-registries` (Phase 1 step 6.1) lists `ghcr.io/ggml-org/llama.cpp`, which its allowed list does not yet hold; `docker.io/amazon/aws-cli`, the init container's image, is already listed.
@@ -45,6 +45,7 @@ Each is marked `PENDING` in the manifests, with values set to the spec's recomme
 
 - **Decision 2, what is done if the model does not fit in `rl-onprem-cp02`'s memory:** option A, add memory to the node, which keeps SmolLM3-3B at Q4_K_M. Options B and C change the model file, its key and its SHA-256 in `base/deployment.yaml`.
 - **Decision 3, llama.cpp's CPU limit:** option A, a request and limit of 1.5 CPU with `--threads 2`.
+- **Decision 4, whether the pod runs in a user namespace (`hostUsers: false`),** a container-isolation control ([ADR 1032](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1032-defense-in-depth/)), in [`russetleaf-docs` #747](https://github.com/russetleaf/russetleaf-docs/pull/747): its recommended option A sets `hostUsers: false` once Phase 1 step 5.2's user-namespace test passes on the nodes. The line is left out until then, since the nodes keep `user.max_user_namespaces` at `0` and the pod could not start with it; the `PENDING` comment is on the pod spec in `base/deployment.yaml`.
 
 The memory request and limit, 2560Mi, are a starting value from the model's 2.07 GiB at a 4k context; the step replaces them with the measured resident size after a summary at full context, plus about 10%.
 
@@ -55,7 +56,7 @@ Each follows the spec or a precedent in this repo, and the step may change it:
 - `app.kubernetes.io/part-of: llm-serving`, the component's name, as Kyverno's `require-labels` asks.
 - The object key, the file name the Hugging Face repository gives, at the top of the bucket, so a later model sits beside it under its own name.
 - The ServiceMonitor in this folder rather than in `platform/monitoring/base/servicemonitors.yaml`, since the spec places it here and Prometheus reads ServiceMonitors from every namespace.
-- `hostUsers: false` is not set: Kyverno's `pod-host-users` asks for it only in application namespaces, and `llm-serving` is a platform namespace.
+- `hostUsers: false` is not set: **PENDING the operator, decision 4** (above). Kyverno's `pod-host-users` asks for it only in application namespaces, and `llm-serving` is a platform namespace, but whether a platform pod that handles outside content runs without a user namespace is a security control's decision, not a build choice.
 
 ## To check when the step is built
 
