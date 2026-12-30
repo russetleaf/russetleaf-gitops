@@ -39,7 +39,32 @@ Queries run in Grafana (`https://monitoring.russetleaf.dev`), signed in as the a
 ## Fixes
 
 - **A test or an incident:** none; note the alert in its record (risk none).
-- **Unexplained** (risk medium, reversible): remove the break-glass user's assignment to the permission set in IAM Identity Center, revoke the role's sessions (**IAM**, **Roles**, the role, **Revoke sessions**), and follow [`incident-response.md`](incident-response.md).
+- **Unexplained** (risk medium, reversible): the role `AWSReservedSSO_break-glass_<id>` is one IAM Identity Center owns, so its sessions are not revoked in the IAM console; AWS's procedure blocks the user's active role sessions with a Deny policy on the user's ID, then ends the user's access in IAM Identity Center ([Revoke user access](https://docs.aws.amazon.com/singlesignon/latest/userguide/revoke-user-permissions.html); [Use a Deny policy to revoke active user permissions](https://docs.aws.amazon.com/singlesignon/latest/userguide/prereqs-revoking-user-permissions.html)). In the management account, in this order:
+    1. **Find the user's ID:** in the [IAM Identity Center console](https://console.aws.amazon.com/singlesignon), **Users**, search for the user by name, expand **General information** and copy the **User ID**.
+    2. **Block the user's active sessions:** in the [AWS Organizations console](https://console.aws.amazon.com/organizations/v2), on the **Service control policies** page, choose **Create policy**; enter the **Policy name** `DenyRevokedIdentityCenterUsers`; in the JSON editor, enter the policy below with the user's ID; choose **Create policy**. Then choose the policy's name, and on the **Targets** tab choose **Attach**, choose the radio button next to the organization's root, and choose **Attach policy** ([creating](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_create.html#create-an-scp) and [attaching](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_attach.html) an SCP). **Expected:** the policy is listed on the **Targets** tab; "The policy change takes effect immediately". A service control policy does not limit the management account's own roles; for a session in the management account, AWS's alternative is the same Deny statement in the inline policy of the permission set.
+
+        ```json
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Action": ["*"],
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": { "identitystore:userId": "<user ID>" }
+              }
+            }
+          ]
+        }
+        ```
+
+    3. **Remove the user's assignments:** remove the user's assignment to the `break-glass` permission set, and every other direct assignment and group membership, in IAM Identity Center.
+    4. **End the access portal session:** in the IAM Identity Center console, **Users**, the user, the **Active sessions** tab; select the check boxes next to the sessions and choose **Delete session**. Do this before the next step: once the user is disabled, the console can no longer stop the session.
+    5. **Disable the user:** **Users**, the user, expand **General information** and choose **Disable user access**.
+    6. **Keep the Deny policy for at least 12 hours,** until the role sessions already issued expire, then detach and delete it.
+
+    Then follow [`incident-response.md`](incident-response.md).
 
 ## Escalation
 
