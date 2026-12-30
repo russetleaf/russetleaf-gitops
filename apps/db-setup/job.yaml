@@ -18,6 +18,9 @@
 # Neither prints the password; the client takes it from MYSQL_PWD, set only for its own
 # process.
 #
+# PENDING (operator, step 3.1 spec decision 7, recommended B): the lookup by name below
+# needs rds:DescribeDBInstances on the instance; option A has demo-up write the address
+# and the master secret's ARN into a ConfigMap outside Git instead.
 # The role needs rds:DescribeDBInstances on the instance as well as
 # secretsmanager:GetSecretValue on the master secret and kms:Decrypt through Secrets
 # Manager on alias/rl-aws-secrets; its Pod Identity association names the service

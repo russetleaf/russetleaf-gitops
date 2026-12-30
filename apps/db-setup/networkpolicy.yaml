@@ -59,6 +59,12 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # Cilium's "*" matches one DNS label, so this also matches the proxy's default
+    # endpoint rl-aws-wordpress.proxy-<id>.us-east-1.rds.amazonaws.com. The instance's
+    # exact name needs <id>, which AWS assigns for the account and Region and which is
+    # unknown before the first apply; the step 3.1 spec's decision 7 (PENDING) records
+    # this. The proxy accepts wordpress with IAM only and holds no master credential
+    # (step 1.6 decision 8, B), and this Job holds only the master credential.
     - toFQDNs:
         - matchPattern: rl-aws-wordpress.*.us-east-1.rds.amazonaws.com
       toPorts:

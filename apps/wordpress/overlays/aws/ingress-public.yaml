@@ -28,7 +28,9 @@
 # - TLS policy ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09, one of ELB.17's recommended
 #   policies, TLS 1.2 and 1.3 only.
 # - The web ACL rl-aws-alb (step 1.7) by name, which needs wafv2:ListWebACLs in the
-#   controller's role rl-aws-lb-controller-alb (ELB.16).
+#   controller's role rl-aws-lb-controller-alb (ELB.16). PENDING (operator, step 3.1
+#   spec decision 6, recommended C): by name, since the ARN carries the account ID;
+#   option A sets wafv2-acl-arn at demo-up outside Git, option B writes the ARN here.
 # - Load balancer attributes: invalid header fields dropped (ELB.4); desync mitigation
 #   defensive, the default, set explicitly (ELB.12); access logs off and deletion
 #   protection off, as decisions 1 and 2 of the step 3.1 spec stand (PENDING, below).
@@ -50,11 +52,12 @@
 # pods, on the Service port https that chart extension 6 adds; the backend protocol and
 # the health check below follow the recommendation. Under option B, both become HTTP
 # and the port http.
-# PENDING (not yet in any spec; raised by this build): how the X-Origin-Verify value
-# reaches the condition below. The controller takes the value only as literal text in
-# the annotation, and the repository is public, so the value cannot be written here.
-# The placeholder never matches a real request, so every request gets 403 until this is
-# settled: the safe failure.
+# PENDING (operator, step 3.1 spec decision 5, recommended A): how the X-Origin-Verify
+# value reaches the ALB. The controller takes the value only as literal text in the
+# annotation, and the repository is public, so the value cannot be written here. The
+# placeholder never matches a real request, so every request gets 403 until this is
+# settled: the safe failure. Under option A the check moves to a rule
+# rl-aws-origin-verify in the web ACL rl-aws-alb and the condition below is removed.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
