@@ -28,8 +28,25 @@ configs:
 # deploy on the demo stack is never mistaken for one on rl-onprem. The templates are the
 # on-premises ones (Argo CD 3.6.6's catalog) with that prefix and only their message and
 # Slack parts, since Slack is the only notification service configured.
+#
+# argocdUrl is set here because ../onprem/values.yaml sets it to the on-premises address
+# (https://deploy.russetleaf.dev, improvement I1-62): without this override, every link
+# in an AWS message would open the on-premises Argo CD. On rl-use1 the links point at
+# the port-forward address above, served over TLS while server.insecure stays false
+# (decision 1, pending); option A of that decision would make it http://localhost:8080.
+#
+# The orphaned-resource warnings of I1-62 (the trigger on-orphaned-resources and its
+# subscription to #rl-security) come from ../onprem/values.yaml unchanged, since the
+# AppProjects platform and apps of bootstrap/aws warn about orphaned resources too; the
+# template below gives them the [aws] prefix, so a warning from the demo stack is never
+# mistaken for one from rl-onprem. Until I1-62's change is on main, the template is unused.
 notifications:
+  argocdUrl: https://localhost:8080
   templates:
+    template.app-orphaned-resources: |
+      message: |
+        [aws] {{if eq .serviceType "slack"}}:warning:{{end}} Application {{.app.metadata.name}}: {{range .app.status.conditions}}{{if eq .type "OrphanedResourceWarning"}}{{.message}}{{end}}{{end}} (objects in its namespaces that Argo CD does not manage).
+        Check each one in the Application's resource tree with orphaned resources shown: {{.context.argocdUrl}}/applications/{{.app.metadata.name}}
     template.app-sync-succeeded: |
       message: |
         [aws] {{if eq .serviceType "slack"}}:white_check_mark:{{end}} Application {{.app.metadata.name}} has been successfully synced at {{.app.status.operationState.finishedAt}}.
