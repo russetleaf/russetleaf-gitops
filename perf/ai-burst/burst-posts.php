@@ -25,7 +25,7 @@
 
 const RL_BURST_TAG          = 'burst-test';
 const RL_BURST_MAX_POSTS    = 1000;
-// Pending: the summary's meta key names wait on Phase 2 step 2.3's decision 2 (the names of the
+// PENDING: the summary's meta key names wait on Phase 2 step 2.3's decision 2 (the names of the
 // summarizer's role, capability and meta keys), recommendation A; these follow it.
 const RL_BURST_SUMMARY_KEYS = array( '_rl_summary', '_rl_summary_model', '_rl_summary_prompt_version' );
 

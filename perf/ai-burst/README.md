@@ -18,7 +18,7 @@ From the workstation with the WireGuard tunnel up, staging running, and a kubeco
 
 ### Suspend the daily sweep
 
-Argo CD's self-heal reverts a `kubectl patch` of the sweep's `CronJob`, so the sweep is suspended through Git, as the MariaDB backup schedule is ([`MariaDBBackupTooOld`](../../docs/runbooks/MariaDBBackupTooOld.md)). **Pending:** step 2.4's chart is not built yet, so the value `sweep.suspend`, the `CronJob` `post-summarizer-sweep` and the namespace `post-summarizer-staging` are placeholders for the names that chart sets; the namespace also waits on Phase 2 step 1.2's decision 7 (its option C puts the sweep in `post-requeue-staging`).
+Argo CD's self-heal reverts a `kubectl patch` of the sweep's `CronJob`, so the sweep is suspended through Git, as the MariaDB backup schedule is ([`MariaDBBackupTooOld`](../../docs/runbooks/MariaDBBackupTooOld.md)). **PENDING:** step 2.4's chart is not built yet, so the value `sweep.suspend`, the `CronJob` `post-summarizer-sweep` and the namespace `post-summarizer-staging` are placeholders for the names that chart sets; the namespace also waits on Phase 2 step 1.2's decision 7 (its option C puts the sweep in `post-requeue-staging`).
 
 From a clone of `russetleaf-gitops` on an up-to-date `main`, make the branch and open the staging overlay's values:
 
