@@ -1,7 +1,7 @@
 # Tenants
 
 > [!WARNING]
-> **Draft, not synced.** Built on 2026-12-29 for [Phase 1 step 8.4](https://docs.russetleaf.dev/specs/phase-1/8.4-second-service/) before any tenant exists. Decisions 1 (how a tenant is built), 2 (the second service), 4 (the tenant's RBAC) and 5 (the binding's name) are pending the operator; the files follow each one's recommendation and mark it PENDING. The Application `tenants` (`bootstrap/onprem/tenants.yaml`) is not yet written ("Not yet built", below).
+> **Draft, not synced.** Built on 2026-12-29 for [Phase 1 step 8.4](https://docs.russetleaf.dev/specs/phase-1/8.4-second-service/) before any tenant exists. Decisions 1 (how a tenant is built), 2 (the second service), 4 (the tenant's RBAC), 5 (the binding's name), 6 (whether the network rule also limits egress), 7 (how the project `staging` is kept out of a tenant's staging namespace) and 8 (the naming rule for the annotation key `russetleaf.dev/image-repository`) are pending the operator; the files follow the build as it stands and mark it PENDING. Under decision 6 the build checks sources only (option A), while the spec recommends B; under decision 7 it keeps the hand-written deny destination and the CI check (option A), while the spec recommends B. The Application `tenants` (`bootstrap/onprem/tenants.yaml`) is not yet written ("Not yet built", below).
 
 Each tenant is one service with two namespaces: `<tenant>` for production and `<tenant>-staging` for step 5.6's staging copy. A tenant gets its own AppProject, ResourceQuota and LimitRange, a read-only RoleBinding for its Workspace group, and two namespaced Kyverno policies, all written as plain Kubernetes objects in Git (spec 8.4, decision 1, option A, PENDING).
 
@@ -17,7 +17,7 @@ Each tenant is one service with two namespaces: `<tenant>` for production and `<
 A tenant folder holds:
 
 - `kustomization.yaml`, with the resources `namespaces.yaml`, `appproject.yaml`, `production/` and `staging/`;
-- `namespaces.yaml`, holding `<tenant>` and `<tenant>-staging`. Each is labeled `env`, the Pod Security labels (`restricted`), `russetleaf.dev/application: "true"`, `russetleaf.dev/tenant: <tenant>` and `russetleaf.dev/own-quota: "true"` (so step 6.1's generated quota leaves it out), and annotated `russetleaf.dev/image-repository: ghcr.io/russetleaf/<repo>`;
+- `namespaces.yaml`, holding `<tenant>` and `<tenant>-staging`. Each is labeled `env`, the Pod Security labels (`restricted`), `russetleaf.dev/application: "true"`, `russetleaf.dev/tenant: <tenant>` and `russetleaf.dev/own-quota: "true"` (so step 6.1's generated quota leaves it out), and annotated `russetleaf.dev/image-repository: ghcr.io/russetleaf/<repo>` (the key's naming rule is decision 8, PENDING);
 - `appproject.yaml`, holding the AppProject `<tenant>`:
     - `sourceRepos`: this repository and the tenant's chart;
     - `destinations`: exactly the two namespaces;
@@ -30,7 +30,7 @@ A tenant folder holds:
 Then, in the same pull request:
 
 1. Add `- ../../<tenant>` to `overlays/onprem/kustomization.yaml`.
-2. Add `- server: https://kubernetes.default.svc` with `namespace: "!<tenant>-staging"` to the AppProject `staging` in `bootstrap/onprem/projects.yaml`, so staging Applications cannot write into the tenant's staging namespace.
+2. Add `- server: https://kubernetes.default.svc` with `namespace: "!<tenant>-staging"` to the AppProject `staging` in `bootstrap/onprem/projects.yaml`, so staging Applications cannot write into the tenant's staging namespace (decision 7, PENDING: this line and the check below depart from the spec's plan, and option B would replace them).
 3. Add the tenant's two namespaces to the AppProject `platform`'s destinations, for the Application `tenants`.
 
 `tools/check_tenants.py` (to run in CI, "Not yet built") checks each listed tenant's objects and the deny destination, and fails the pull request on any gap.
