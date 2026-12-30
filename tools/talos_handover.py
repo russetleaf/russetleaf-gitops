@@ -39,12 +39,29 @@ def pruned_objects(lines):
     return objects
 
 
+RBAC_KINDS = {'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding'}
+
+
 def parse_key(key):
-    """An inventory key, `<namespace>_<name>_<group>_<Kind>`, as (namespace, name, group, kind)."""
-    parts = key.split('_')
-    if len(parts) < 4:
+    """An inventory key, `<namespace>_<name>_<group>_<Kind>`, as (namespace, name, group, kind).
+
+    Parsed as cli-utils' ParseObjMetadata does: the namespace is everything before the first
+    `_`, the kind everything after the last, the group the field before the kind, and the rest
+    the name. cli-utils writes a colon in an RBAC object's name as `__` ("Transform colons in
+    the RBAC resource names to double underscore"), so `system__coredns` is `system:coredns`.
+    """
+    namespace, sep, rest = key.partition('_')
+    rest, sep2, kind = rest.rpartition('_')
+    name, sep3, group = rest.rpartition('_')
+    if not (sep and sep2 and sep3) or not name or not kind:
         raise ValueError(f'unexpected inventory key: {key}')
-    return parts[0], '_'.join(parts[1:-2]), parts[-2], parts[-1]
+    if group == 'rbac.authorization.k8s.io' and kind in RBAC_KINDS:
+        name = name.replace('__', ':')
+    if '_' in name:
+        # cli-utils refuses this too ("too many fields within"): an underscore left after
+        # the RBAC replacement means the key was not written by cli-utils' String().
+        raise ValueError(f'unexpected inventory key: {key}')
+    return namespace, name, group, kind
 
 
 def plan(objects, inventory_keys):

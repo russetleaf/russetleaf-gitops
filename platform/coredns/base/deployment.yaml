@@ -1,0 +1,155 @@
+# CoreDNS, taken over from Talos (step 4.5 finding, decision dns A): Talos 1.14's
+# Deployment (CoreDNSDeployment in its k8stemplates/coredns.go) with every field it
+# sets kept, so no field Talos's field manager still co-owns is left unmanaged after
+# the hand-over, and these changes for availability:
+#   - three replicas, never two on one node (required pod anti-affinity on
+#     kubernetes.io/hostname; the operator's decision "coredns separation: B",
+#     2026-12-27), where Talos runs two and may put both on the node that fails. While
+#     a node is down its replica stays Pending, and it starts there by itself when the
+#     node returns, so the pods never need rebalancing. Talos's preferred term is kept,
+#     since Talos's field manager co-owns it until the hand-over;
+#   - a pod on a node that stops answering is evicted after 30 seconds rather than the
+#     default 300, so its replacement starts on a healthy node;
+#   - a rolling update replaces one pod at a time: maxUnavailable 1 as in the upstream
+#     add-on and Talos, plus maxSurge 0 (the project's own): with one pod per node on
+#     three nodes, a fourth pod has nowhere to go;
+#   - no CPU limit (ADR 1026: "CPU limits are not required by default"; the upstream
+#     add-on sets only a CPU request and a memory limit), so DNS is never throttled;
+#   - the restricted Pod Security profile: non-root (the image's own user, 65532),
+#     the runtime's seccomp profile, and NET_BIND_SERVICE, the one capability the
+#     profile allows, for port 53.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coredns
+  namespace: kube-system
+  labels:
+    k8s-app: kube-dns
+    kubernetes.io/name: CoreDNS
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  template:
+    metadata:
+      labels:
+        k8s-app: kube-dns
+    spec:
+      serviceAccountName: coredns
+      priorityClassName: system-cluster-critical
+      # The node's resolver, so CoreDNS itself never asks CoreDNS.
+      dnsPolicy: Default
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      nodeSelector:
+        kubernetes.io/os: linux
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/os
+                    operator: In
+                    values:
+                      - linux
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: k8s-app
+                      operator: In
+                      values:
+                        - kube-dns
+                topologyKey: kubernetes.io/hostname
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  k8s-app: kube-dns
+              topologyKey: kubernetes.io/hostname
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+        - key: node.cloudprovider.kubernetes.io/uninitialized
+          operator: Exists
+          effect: NoSchedule
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      containers:
+        - name: coredns
+          image: registry.k8s.io/coredns/coredns
+          imagePullPolicy: IfNotPresent
+          args:
+            - -conf
+            - /etc/coredns/Corefile
+          env:
+            # Talos's: the Go runtime collects garbage before the memory limit is hit.
+            - name: GOMEMLIMIT
+              value: 161MiB
+          ports:
+            - name: dns
+              containerPort: 53
+              protocol: UDP
+            - name: dns-tcp
+              containerPort: 53
+              protocol: TCP
+            - name: metrics
+              containerPort: 9153
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+              scheme: HTTP
+            initialDelaySeconds: 60
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8181
+              scheme: HTTP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 70Mi
+            limits:
+              memory: 170Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              add:
+                - NET_BIND_SERVICE
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config-volume
+              mountPath: /etc/coredns
+              readOnly: true
+      volumes:
+        - name: config-volume
+          configMap:
+            name: coredns
+            items:
+              - key: Corefile
+                path: Corefile
