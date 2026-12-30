@@ -1,0 +1,44 @@
+# Tempo as a data source in Grafana's main organization (step 7.4): Grafana's sidecar
+# loads ConfigMaps labeled grafana_datasource from monitoring. Traces-to-logs
+# (tracesToLogsV2) opens a span's logs in the Loki data source (uid loki, the tenant
+# apps; platform/logging/base/grafana-datasource.yaml): the span's service.name as Loki's
+# app label (OTEL_SERVICE_NAME=wordpress, and the pods' app.kubernetes.io/name), and the
+# trace ID as a line filter, since WordPress's log lines carry it. The exemplar links
+# from Prometheus to this data source are in monitoring's values
+# (grafana.sidecar.datasources.exemplarTraceIdDestinations).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tracing-grafana-datasource
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  tempo.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Tempo
+        type: tempo
+        uid: tempo
+        access: proxy
+        url: http://tempo.tracing.svc:3200
+        editable: false
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
+            tags:
+              - key: service.name
+                value: app
+            filterByTraceID: true
+            filterBySpanID: false
+            customQuery: false
+          lokiSearch:
+            datasourceUid: loki
+          search:
+            hide: false
+          traceQuery:
+            timeShiftEnabled: true
+            spanStartTimeShift: "-5m"
+            spanEndTimeShift: "5m"
