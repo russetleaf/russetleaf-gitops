@@ -1,0 +1,75 @@
+# The project's own (naming standard: <subject>-<rule>): trust-manager's image is admitted
+# only with the keyless signature of trust-manager's own release workflow (Phase 1 plan,
+# step 6.1, "Signed upstream images"; spec 6.1, upstream publishers; decision 2A verifies
+# a publisher that signs in place; I1-131). cert-manager's signature verification page
+# does not cover trust-manager, and its image does not verify with cert-manager's key, but
+# it carries a keyless signature, read from quay.io/jetstack/trust-manager:v0.26.0 (the
+# digest trust-manager's values pin) with cosign v3.1.7 on 2026-12-29:
+#   cosign verify --certificate-identity-regexp '.*' --certificate-oidc-issuer-regexp '.*' \
+#     quay.io/jetstack/trust-manager:v0.26.0@sha256:783afe31d39f122a811b96ac3aedab9f358488088df21622ae5b057b4a38b5c2
+# Outcome: verified; subject
+# https://github.com/cert-manager/trust-manager/.github/workflows/release.yaml@refs/tags/v0.26.0,
+# issuer GitHub Actions, githubWorkflowRepository cert-manager/trust-manager, trigger push.
+# The policy pins the same workflow at any release tag and the workflow repository
+# (decision 3A), so another project's image under quay.io/jetstack/trust-manager would be
+# refused. Webhook timeout: 15 seconds, as for every image policy.
+# Trusted identity: PENDING the operator (P1 6.1 decision 29):
+# identity read from the signature, since the publisher documents none.
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: images-trust-manager
+  annotations:
+    policies.kyverno.io/title: trust-manager image signature
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      trust-manager's image carries the signature of its release workflow.
+spec:
+  validationActions:
+    - Audit
+  failurePolicy: Fail
+  webhookConfiguration:
+    timeoutSeconds: 15
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kyverno
+            - argocd
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: quay.io/jetstack/trust-manager:*
+    - glob: quay.io/jetstack/trust-manager@*
+  validationConfigurations:
+    mutateDigest: true
+    verifyDigest: false
+    required: true
+  attestors:
+    - name: release
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              subjectRegExp: ^https://github\.com/cert-manager/trust-manager/\.github/workflows/release\.yaml@refs/tags/v.*$
+          additionalExtensions:
+            githubWorkflowRepository: cert-manager/trust-manager
+        ctlog:
+          url: https://rekor.sigstore.dev
+  variables:
+    - name: allImages
+      expression: >-
+        images.?containers.orValue([]) + images.?initContainers.orValue([]) +
+        images.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allImages.map(image, verifyImageSignatures(image, [attestors.release])).all(count, count > 0)
+      message: trust-manager's image must be signed by its release workflow.

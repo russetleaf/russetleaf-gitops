@@ -13,6 +13,7 @@ resources:
   - project/images-mirrored.yaml
   - project/images-rl-secret-rotation.yaml
   - project/images-russetleaf-wordpress.yaml
+  - project/images-trust-manager.yaml
   # Workloads, services, namespaces, secrets and RBAC.
   - project/externalsecret-key-prefix.yaml
   - project/httproute-unique-host-path.yaml

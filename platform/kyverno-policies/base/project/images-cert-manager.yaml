@@ -7,8 +7,8 @@
 # and start-up check images; the signatures are not in the transparency log, so the log is
 # skipped here as there. quay.io/jetstack/cert-manager-controller:v1.21.3 verified this
 # way with cosign on 2026-12-28. trust-manager is not covered by the page and its image
-# does not verify with this key (2026-12-28), so it belongs on the mirror of decision 2A
-# (.github/mirror-images.txt) instead; it is not on that list yet.
+# does not verify with this key (2026-12-28); it is signed keyless by its own release
+# workflow instead (2026-12-29), so images-trust-manager.yaml verifies it in place.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
 metadata:

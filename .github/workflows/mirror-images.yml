@@ -69,7 +69,7 @@ env:
   # never overwrite one of the project's own images (rl-secret-rotation,
   # russetleaf-wordpress). The same names as the glob pairs in images-mirrored.yaml and
   # the list's entries (tools/tests/test_mirror_images.py checks all three).
-  MIRRORED: certgen hubble-ui hubble-ui-backend playwright redis
+  MIRRORED: alloy busybox certgen cloudflared grafana hubble-ui hubble-ui-backend loki mariadb-operator playwright prometheus redis
 
 jobs:
   list:
