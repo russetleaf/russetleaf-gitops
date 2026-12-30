@@ -26,8 +26,12 @@
 # unless the agent runs with --allow-localhost=policy ("Kubernetes will automatically
 # allow all communication from the local host of all local endpoints", Cilium 1.20
 # "Layer 3 Examples", Access to/from local host; the agent's default is "auto"), so the
-# host rule's ports take effect only once that option is set (spec 6.3, decision 7). The
-# rule keeps them so that the policy says what the node needs either way.
+# host rule's ports take effect only once that option is set. Step 6.3's decision 7 was
+# answered B on 2026-12-28 (Loki's gateway), not A (that option), so the option stays at
+# its default and T2's gap from the node stays open; decision 7B records Baseline Pod
+# Security admission as the control for the host path (only the named privileged
+# namespaces admit hostNetwork pods). The rule keeps the ports so that the policy says
+# what the node needs either way.
 #
 # Ingress only: Alloy's egress (Loki, the API server, DNS) stays open until step 6.3's
 # default-deny policies, which add its egress rules.
