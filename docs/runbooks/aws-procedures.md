@@ -7,7 +7,7 @@
 
 ## Summary
 
-The sign-ins, the OpenTofu plan and apply, and the revocation of an identity that the sixteen `Aws*` runbooks use, written once here so that the copies cannot drift apart. Each `Aws*` runbook names, in its own steps, the sign-ins, the console pages and the root module it needs; the long procedures are here. A hand-off to the operator that uses one of these runbooks copies the steps it needs from here in full, never a link to them (`AGENTS.md`, "Hand-offs").
+The sign-ins, the OpenTofu plan and apply, and the revocation of an identity that the sixteen `Aws*` runbooks use, kept here as the reference their copies are checked against. Each `Aws*` runbook carries the steps it needs in full (the sign-ins, the read-only checks of the clone and the folder, the plan and apply, the revocation of an identity), so that it is followed without this page, as `AGENTS.md` asks of every procedure handed to the operator ("Never point to a procedure instead of giving it", under "Hand-offs"). A change to a procedure here is made in the same pull request to every runbook that copies it. The one exception is the blocking of an IAM Identity Center user, about a hundred lines, kept only in [`AwsBreakGlassSession.md`](AwsBreakGlassSession.md), and the root user's own fixes, kept only in [`AwsRootUserActivity.md`](AwsRootUserActivity.md): each runbook names them, and a hand-off copies them from there in full.
 
 ## Symptoms
 
@@ -88,29 +88,71 @@ A fix that restores a resource to its code plans and applies the root module tha
 To find the root module of a resource not in the table, search the code for its name: `git -C ~/GitHub/russetleaf-infra grep -l '<resource name>' -- envs/`. **Expected:** files under one `envs/<module>/` folder. No root module manages a VPC, subnet, route table, network ACL, internet gateway or security group in Phase 1 (the default VPCs are deleted, step 2.0), so a change to one of these is never undone by an apply: the runbook's own commands remove it.
 
 1. **Sign in with the AWS CLI,** as in "Sign in with the AWS CLI" above.
-2. **Check the clone (read-only):**
+2. **Check the clone and the folder (read-only),** here for `envs/security` (for `envs/org`, `envs/org` and `org.tfvars`; for `envs/onprem`, `envs/onprem` and `onprem.auto.tfvars`):
 
     ```bash
     git -C ~/GitHub/russetleaf-infra fetch origin
     git -C ~/GitHub/russetleaf-infra branch --show-current
     git -C ~/GitHub/russetleaf-infra status -sb | head -1
+    direnv exec ~/GitHub/russetleaf-infra/envs/security sh -c '[ -n "${TF_VAR_state_passphrase}" ] && [ -n "${TF_CLI_ARGS_init}" ]' && echo set
+    ls ~/GitHub/russetleaf-infra/envs/security/security.tfvars
     ```
 
-    **Expected:** `main`, then `## main...origin/main` with no `[behind <n>]` or `[ahead <n>]`. If the branch is not `main`, commit or stash the work on it first (the clone is shared), then `git -C ~/GitHub/russetleaf-infra switch main`; if it is behind, `git -C ~/GitHub/russetleaf-infra pull --ff-only`.
+    **Expected:** `main`; `## main...origin/main` with no `[behind <n>]` or `[ahead <n>]`; `set` (direnv's variables, checked without showing them); then the variables file's path. If the branch is not `main`, commit or stash the work on it first (the clone is shared), then `git -C ~/GitHub/russetleaf-infra switch main`; if it is behind, `git -C ~/GitHub/russetleaf-infra pull --ff-only`. No `set`, after direnv's `state passphrase not read: run aws sso login --sso-session russetleaf, then direnv reload`, means the sign-in has expired: sign in again (step 1) and run the block again; `is blocked. Run direnv allow` means the folder's `.envrc` was never allowed: run `direnv allow ~/GitHub/russetleaf-infra/envs/security` once.
 3. **Enter the folder,** in a command of its own, since direnv sets the state passphrase only when the prompt returns (here for `envs/security`; use the folder of the module the runbook names):
 
     ```bash
     cd ~/GitHub/russetleaf-infra/envs/security
     ```
 
-    Then check what direnv set, and the variables file:
+    **Expected:** direnv prints `direnv: loading` and an `export` line listing `+TF_CLI_ARGS_init` and `+TF_VAR_state_passphrase` (names only, never values).
+
+    **For `envs/onprem` only,** its plan also needs the WireGuard tunnel (the Talos provider reads the nodes) and seven variables from Bitwarden, eight with the state passphrase, as the folder's `README.md` ("Part 1: Prerequisites") sets them. First the tunnel and the Bitwarden CLI's state:
 
     ```bash
-    env | grep -E '^(TF_VAR_state_passphrase|TF_CLI_ARGS_init)=' | cut -d= -f1
-    ls security.tfvars
+    nmcli connection up rl-onprem-vpn
+    export BITWARDENCLI_APPDATA_DIR="${HOME}/.config/Bitwarden CLI RussetLeaf"
+    [ "$(bw status | jq -r .status)" = unlocked ] && echo "Bitwarden unlocked" || echo "Bitwarden LOCKED"
     ```
 
-    **Expected:** `TF_VAR_state_passphrase` and `TF_CLI_ARGS_init` (names only, never values), then `security.tfvars`. A missing variable with `state passphrase not read: run aws sso login --sso-session russetleaf, then direnv reload` means the sign-in has expired: sign in again and run `direnv reload`. For `envs/onprem`, also set the Cloudflare, Google and Slack variables from Bitwarden, as its folder's `README.md` ("Part 1") gives them, and check that each of its eight names prints `set`.
+    **Expected:** `Connection successfully activated`, then `Bitwarden unlocked` or `Bitwarden LOCKED`. Only on `Bitwarden LOCKED`, unlock it with this command on its own, since it prompts: `bw unlock` asks for the **master password of the project's Bitwarden account**, kept from memory only, never in Bitwarden:
+
+    ```bash
+    export BW_SESSION="$(bw unlock --raw)"
+    ```
+
+    **Expected:** no output. Then the seven variables, read without showing them, and the check of all eight:
+
+    ```bash
+    bw sync
+    cf_item='Cloudflare russetleaf - rl-onprem-opentofu API token'
+    export CLOUDFLARE_API_TOKEN="$(bw get password "${cf_item}")"
+    export TF_VAR_cloudflare_account_id="$(bw get item "${cf_item}" | jq -r '.fields[]? | select(.name == "Account ID") | .value')"
+    export TF_VAR_cloudflare_zone_id="$(bw get item "${cf_item}" | jq -r '.fields[]? | select(.name == "Zone ID") | .value')"
+    export TF_VAR_operator_email="$(bw get username 'Google Workspace russetleaf - operator login')"
+    export TF_VAR_google_oauth_client_id="$(bw get username 'Google Workspace russetleaf - rl-onprem-access OAuth client')"
+    export TF_VAR_google_oauth_client_secret="$(bw get password 'Google Workspace russetleaf - rl-onprem-access OAuth client')"
+    export TF_VAR_slack_onprem_alerts_webhook_url="$(bw get notes 'Slack russetleaf #rl-onprem-alerts - incoming webhook')"
+    unset cf_item
+    for v in TF_VAR_state_passphrase CLOUDFLARE_API_TOKEN TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id TF_VAR_operator_email TF_VAR_google_oauth_client_id TF_VAR_google_oauth_client_secret TF_VAR_slack_onprem_alerts_webhook_url; do
+      [ -n "${!v}" ] && echo "${v} set" || echo "${v} EMPTY"
+    done
+    ```
+
+    **Expected:** `Syncing complete.`, then each of the eight names followed by `set`:
+
+    | Variable | Read from |
+    | --- | --- |
+    | `TF_VAR_state_passphrase` | direnv, from the Secrets Manager secret `rl/org/opentofu/state-passphrase` in russetleaf-shared-services |
+    | `CLOUDFLARE_API_TOKEN` | The **Password** of the Bitwarden item `Cloudflare russetleaf - rl-onprem-opentofu API token` |
+    | `TF_VAR_cloudflare_account_id` | The field **Account ID** of the same item |
+    | `TF_VAR_cloudflare_zone_id` | The field **Zone ID** of the same item |
+    | `TF_VAR_operator_email` | The **Username** of the Bitwarden item `Google Workspace russetleaf - operator login` |
+    | `TF_VAR_google_oauth_client_id` | The **Username** of the Bitwarden item `Google Workspace russetleaf - rl-onprem-access OAuth client` |
+    | `TF_VAR_google_oauth_client_secret` | The **Password** of the same item |
+    | `TF_VAR_slack_onprem_alerts_webhook_url` | The **Notes** of the Bitwarden item `Slack russetleaf #rl-onprem-alerts - incoming webhook` |
+
+    A name followed by `EMPTY` means its item or field was not found: check the item's exact name in Bitwarden before going further. After step 7, lock Bitwarden and clear them: `bw lock`, then `unset BW_SESSION CLOUDFLARE_API_TOKEN TF_VAR_cloudflare_account_id TF_VAR_cloudflare_zone_id TF_VAR_operator_email TF_VAR_google_oauth_client_id TF_VAR_google_oauth_client_secret TF_VAR_slack_onprem_alerts_webhook_url`.
 4. **Plan, save the text, check the JSON** (for `envs/security`; for `envs/org`, run `export AWS_PROFILE=rl-mgmt-admin` first and use `org.tfvars`, `org.tfplan` and `org-plan`; for `envs/onprem`, no variables file and `AWS_PROFILE=rl-onprem-admin` on the check):
 
     ```bash
