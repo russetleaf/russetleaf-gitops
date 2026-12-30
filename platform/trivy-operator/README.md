@@ -1,6 +1,6 @@
 # `platform/trivy-operator`: vulnerability and compliance reports on rl-onprem
 
-Trivy Operator scans every workload in the cluster and keeps its results as Kubernetes objects, and builds the cluster's compliance reports (Phase 1 [step 7.2](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/)): the chart `trivy-operator` 0.39.0 (`https://aquasecurity.github.io/helm-charts/`), Trivy Operator 0.37.0 with Trivy 0.77.0, one replica in the namespace `trivy-operator`, which enforces the `restricted` Pod Security level. The Application `trivy-operator` (wave 0) renders the chart with `overlays/onprem/values.yaml`.
+Trivy Operator scans every workload in the cluster and keeps its results as Kubernetes objects, and builds the cluster's compliance reports (Phase 1 [step 7.2](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/)): the chart `trivy-operator` 0.39.0 (`https://aquasecurity.github.io/helm-charts/`), Trivy Operator 0.37.0 with Trivy 0.77.0, one replica in the namespace `trivy-operator`, which enforces the `restricted` Pod Security level. The Application `trivy-operator` (wave 4, after `monitoring`, whose namespace holds its dashboard) renders the chart with `overlays/onprem/values.yaml`.
 
 ## What is here
 

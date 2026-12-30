@@ -3,8 +3,13 @@
 # as Prometheus metrics (spec decision 3, option A). The trivy-operator chart with its
 # values here, and platform/trivy-operator's own objects (ComplianceFailuresIncreased
 # and the Compliance dashboard). Its ServiceMonitor and PrometheusRule need the
-# Prometheus Operator's CRDs, which monitoring (wave -1) installs, so it syncs at wave 0.
-# The chart's CRDs are large, so the sync is server-side.
+# Prometheus Operator's CRDs, which the Application prometheus-operator-crds (wave -6)
+# installs. The dashboard's ConfigMap goes into the namespace monitoring, which the
+# Application monitoring creates, and monitoring moves to wave 2 with I1-106 (#87), so
+# this Application syncs at wave 4, after monitoring on either side of that change and
+# in the root's highest wave, where a manual Application holds no later wave
+# (tools/check_manual_app_waves.py). The chart's CRDs are large, so the sync is
+# server-side.
 #
 # PENDING (step 7.2's decisions 1, 2 and 4 to 8, on russetleaf-docs main since #740,
 # pending; the operator's): manual sync, with no syncPolicy.automated, until they are
@@ -18,7 +23,7 @@ metadata:
   name: trivy-operator
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/sync-wave: "4"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
