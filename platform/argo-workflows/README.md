@@ -19,7 +19,7 @@ The step moves `application.yaml` to `bootstrap/onprem/argo-workflows.yaml` and 
 - Kyverno's `pod-service-account-token` lists `argo-workflows/argo-workflows-workflow-controller` and `online-eval/online-eval-runner` among the service accounts that call the API server.
 - The Prometheus endpoint (the Pushgateway, if the cluster has one, or the `ConfigMap` exporter) is built, with its egress rule in `base/networkpolicy.yaml` and, for the exporter, the runner's right to write its `ConfigMap`.
 - The gateway's and MLflow's network policies admit `online-eval`.
-- **The CRDs need admin rights:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own cluster-admin rights; the AppProject `platform` allows every cluster kind.
+- **PENDING, the CRDs need admin rights:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own cluster-admin rights; the AppProject `platform` allows every cluster kind.
 - The baseline `.checkov-manifests.baseline` gains the controller's findings listed below.
 
 Until then, the folder is checked by rendering it directly:
@@ -27,7 +27,7 @@ Until then, the folder is checked by rendering it directly:
 ```bash
 mkdir -p /tmp/argo-workflows
 helm template argo-workflows argo-workflows --repo https://argoproj.github.io/argo-helm --version 2.0.23 \
-  --namespace argo-workflows --kube-version 1.36.8 --include-crds \
+  --namespace argo-workflows --kube-version 1.36.8 --include-crds --api-versions monitoring.coreos.com/v1 \
   --values platform/argo-workflows/overlays/onprem/values.yaml > /tmp/argo-workflows/chart.yaml
 kustomize build platform/argo-workflows/overlays/onprem > /tmp/argo-workflows/base.yaml
 kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 1.36.8 \
@@ -37,7 +37,7 @@ kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 
 checkov -d /tmp/argo-workflows --framework kubernetes --compact
 ```
 
-kubeconform finds 15 resources valid (it skips the 8 CRDs). Checkov reports three findings, all on the controller's Deployment:
+kubeconform finds 17 resources valid (it skips the 8 CRDs). Checkov reports three findings, all on the controller's Deployment:
 
 - `CKV_K8S_9` (no readiness probe): the chart has no value for one (above).
 - `CKV_K8S_38` (service account token mounted): the controller calls the API server, so it needs its token.
@@ -50,5 +50,5 @@ kubeconform finds 15 resources valid (it skips the 8 CRDs). Checkov reports thre
 - `base/namespace.yaml`: the namespaces `argo-workflows` and `online-eval` at the `restricted` Pod Security level, with `env: prod`.
 - `base/controller-rbac.yaml`: the controller's Role and RoleBinding in `online-eval`, which the chart does not write: the chart's own controller rules, less those that concern only the controller's namespace.
 - `base/runner.yaml`: the workflow pods' service account `online-eval-runner`, whose Role lets the executor write only its `WorkflowTaskResult` objects.
-- `base/networkpolicy.yaml`: the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress.
+- `base/networkpolicy.yaml`: only Prometheus reaches the controller, on its metrics port, and the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress.
 - `base/rules/`: the online evaluation's alerts and their `promtool` tests.

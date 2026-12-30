@@ -61,6 +61,15 @@ controller:
     - --managed-namespace=online-eval
   clusterWorkflowTemplates:
     enabled: false
+  # The controller's own metrics on port 9090, scraped by Prometheus through the chart's
+  # ServiceMonitor (the network policy admits Prometheus on that port only). The chart
+  # writes the ServiceMonitor only when the cluster serves monitoring.coreos.com/v1,
+  # which Argo CD passes to Helm; a plain helm template needs
+  # --api-versions monitoring.coreos.com/v1 to show it.
+  metricsConfig:
+    enabled: true
+  serviceMonitor:
+    enabled: true
   # The pod's labels: the chart's app.kubernetes.io/name and part-of, and env from
   # commonLabels, which Kyverno's require-labels asks for.
   # The restricted Pod Security profile at the pod level, as UID 65532 (Checkov's

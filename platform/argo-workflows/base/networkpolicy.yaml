@@ -1,12 +1,13 @@
 # The online evaluation's network policies (Phase 2 step 4.6 spec, Approach, "Network
 # policy": "the workflow pods reach the gateway, MLflow, WordPress's in-cluster Service
 # (decision 2) and the Prometheus endpoint chosen above, and nothing else; the controller
-# reaches the API server only"). One CiliumNetworkPolicy per component, named after it.
-# Nothing reaches either pod: nothing scrapes the controller (no ServiceMonitor), and the
-# kubelet's probes come from the node, which Cilium admits by default.
+# reaches the API server only"), and the Phase 2 design's network-policy table (the
+# controller's inbound: Prometheus). One CiliumNetworkPolicy per component, named after
+# it. The kubelet's probes come from the node, which Cilium admits by default.
 #
-# The controller, in its own namespace argo-workflows: out, the API server only (it finds
-# it by the Service IP in its environment, so it needs no DNS).
+# The controller, in its own namespace argo-workflows: in, Prometheus on the metrics port
+# (9090) only, for the chart's ServiceMonitor; out, the API server only (it finds it by
+# the Service IP in its environment, so it needs no DNS).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,9 +17,15 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: argo-workflows-workflow-controller
-  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
   ingress:
-    - {}
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
   egress:
     - toEntities:
         - kube-apiserver
