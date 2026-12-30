@@ -145,7 +145,7 @@
       "groupName": "loki"
     },
     {
-      "description": "Tempo's chart and its image in one pull request (step 7.4). The chart is community-maintained (spec 7.4, decision 1, A): check its release notes for changes to the values this repository sets.",
+      "description": "Tempo's chart and its image in one pull request (step 7.4). The chart is community-maintained (spec 7.4, decision 1, option A, PENDING the operator: reopened on 2026-12-29): check its release notes for changes to the values this repository sets.",
       "matchPackageNames": [
         "tempo",
         "docker.io/grafana/tempo"

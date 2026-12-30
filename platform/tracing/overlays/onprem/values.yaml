@@ -1,5 +1,6 @@
 # Tempo on rl-onprem (step 7.4; russetleaf-docs spec 7.4, ADR 1006): one single-binary
-# replica (spec 7.4, decision 1, A), its blocks in the traces bucket, kept 3 days, its
+# replica (spec 7.4, decision 1, option A, PENDING the operator: reopened on
+# 2026-12-29), its blocks in the traces bucket, kept 3 days, its
 # write-ahead log and live store on a local-path volume, receiving OTLP from Alloy only.
 # Tempo's own objects (its S3 key, the network policy, Grafana's data source) are in
 # platform/tracing/base. Tempo has no authentication layer, so it has no HTTPRoute

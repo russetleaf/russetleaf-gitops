@@ -286,6 +286,9 @@ alloy:
 
       // Traces (step 7.4): OTLP from the pods on this node, through the Service with
       // internalTrafficPolicy Local, on the chart's ports 4317 (gRPC) and 4318 (HTTP).
+      // PENDING (spec 7.4, decision 5, the operator's: a trust boundary): the receiver
+      // is open to every pod, with no authentication, until step 6.3's policies admit
+      // only wordpress; the brief recommends B, a CiliumNetworkPolicy on Alloy now.
       otelcol.receiver.otlp "default" {
         grpc {
           endpoint = "0.0.0.0:4317"
@@ -306,7 +309,10 @@ alloy:
       // full URL), so no query string reaches Tempo; the user agent, which can identify a
       // visitor's device, is deleted too. The Redis spans lose db.query.text as well,
       // keeping their command in db.operation.name, since the key can name a user
-      // (decided 2026-12-29, 7.4 decision 3 B).
+      // (decided 2026-12-29, 7.4 decision 3 B). PENDING (spec 7.4, decision 4, the
+      // operator's): the filters beyond the spec's two deletes (the url.full cut, the
+      // status message, exception.message and user_agent.original) are built as
+      // option A and wait for the operator's answer.
       otelcol.processor.transform "spans" {
         error_mode = "ignore"
 
@@ -345,6 +351,9 @@ alloy:
 
       // Tempo's OTLP gRPC receiver, in the cluster without TLS: the network policy
       // admits only Alloy to it (platform/tracing/base/networkpolicy.yaml).
+      // PENDING (spec 7.4, decision 6, the operator's: cryptography): insecure = true
+      // is option A (plaintext on Tempo's node, WireGuard between nodes), not yet
+      // answered.
       otelcol.exporter.otlp "tempo" {
         client {
           endpoint = "tempo.tracing.svc:4317"

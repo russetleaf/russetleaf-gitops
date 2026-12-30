@@ -1,9 +1,16 @@
 # Tempo (step 7.4; russetleaf-docs spec 7.4, ADR 1006): the community Tempo chart in
-# single-binary mode (spec 7.4, decision 1, A), from the same community repository as
+# single-binary mode (spec 7.4, decision 1, option A, PENDING: reopened on 2026-12-29
+# and the operator's to answer), from the same community repository as
 # Loki, with its values here, and platform/tracing's own objects (its S3 key, network
 # policy and Grafana's Tempo data source). Alloy's OTLP receiver (platform/logging-host)
 # forwards to it. Wave 2: its ExternalSecret uses the AWS store of wave 1
 # (bootstrap/onprem/README.md).
+#
+# PENDING (step 7.4's decisions 1, 4, 5 and 6, the operator's): manual sync, with no
+# syncPolicy.automated, until they are answered. The root Application syncs this
+# folder, so an automated policy would deploy Tempo, built on decision 1's option A, as
+# soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -31,9 +38,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: tracing
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
