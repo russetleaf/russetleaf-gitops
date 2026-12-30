@@ -5,9 +5,8 @@
 # A sending address that appears in a report record for russetleaf.dev in the last hour
 # and in none of the 30 days before it. Each address seen in the last hour is a series;
 # the addresses also seen in the earlier 30 days are removed, so what is left is new. The
-# alert lasts as long as the address stays in the one-hour window. Until step 7.1 raises
-# the tenant security's retention to 90 days, Loki keeps 7 days, so "new" means new in
-# the last 7 days.
+# alert lasts as long as the address stays in the one-hour window. The tenant security
+# keeps 90 days (spec 7.15, "Retention"), so the 30-day look-back has its data.
 alert: DmarcNewSource
 expr: |
   count by (source_ip_address) (

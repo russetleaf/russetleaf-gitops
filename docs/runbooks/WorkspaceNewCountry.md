@@ -7,7 +7,7 @@
 
 ## Summary
 
-A successful sign-in to a russetleaf.dev account in the last hour came from the country in the alert's `region_code` label (the Reports API's ISO 3166-1 code), and none in the 90 days before did (7 days until step 7.1 raises the tenant's retention to 90 days). The sign-in passed a security key, so either the operator is traveling or using a VPN, or someone holds both the password and a key.
+A successful sign-in to a russetleaf.dev account in the last hour came from the country in the alert's `region_code` label (the Reports API's ISO 3166-1 code), and none in the 90 days before did (the tenant `security` keeps 90 days, its override in Loki's values). The sign-in passed a security key, so either the operator is traveling or using a VPN, or someone holds both the password and a key.
 
 ## Symptoms
 

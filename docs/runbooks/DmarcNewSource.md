@@ -7,7 +7,7 @@
 
 ## Summary
 
-A report received in the last hour names the address in the alert's `source_ip_address` label as a sender of mail for russetleaf.dev, and no report in the 30 days before named it (7 days until step 7.1 raises the tenant's retention to 90 days). It fires whether the mail passed DMARC or not; a new Google or SES address is common, a new provider is not.
+A report received in the last hour names the address in the alert's `source_ip_address` label as a sender of mail for russetleaf.dev, and no report in the 30 days before named it (the tenant `security` keeps 90 days, its override in Loki's values). It fires whether the mail passed DMARC or not; a new Google or SES address is common, a new provider is not.
 
 ## Symptoms
 
