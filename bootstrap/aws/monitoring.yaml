@@ -7,7 +7,11 @@
 # Argo Rollouts. The namespace is labeled for the store external-secrets-aws, which
 # Alertmanager's and Grafana's Secrets come from. The root Application and the
 # AppProjects of bootstrap/aws/, and the final sync waves, come from Phase 3 step 2.1;
-# until then this file is rendered and checked by CI only.
+# until then this file is rendered and checked by CI only. Its Secrets depend on the
+# store, whose Application is pending as decision 1 of the step 2.1 spec
+# (russetleaf-docs docs/specs/phase-3/2.1-aws-root-app.md, added by russetleaf-docs
+# #814), and on step 2.4's pending decisions, so it has no automated sync: it is synced
+# by hand until the operator answers.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -44,9 +48,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: monitoring
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
