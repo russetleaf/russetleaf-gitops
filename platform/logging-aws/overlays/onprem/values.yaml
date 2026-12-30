@@ -129,6 +129,8 @@ alloy:
         forward_to = [loki.write.loki.receiver]
       }
 
+      // Alloy pushes to Loki's Service on 3100 with its own tenant_id.
+      // PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
       loki.write "loki" {
         endpoint {
           url       = "http://logging-loki.logging.svc:3100/loki/api/v1/push"

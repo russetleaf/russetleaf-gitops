@@ -2,7 +2,9 @@
 # Envoy (the ingress entity) on the Firehose port 8080 only, Prometheus on Alloy's own
 # port 12345 for its metrics, and the node, for the kubelet's probes. Alloy's UI and
 # API on 12345 are never routed from the Gateway. Ingress only: its egress (Loki, DNS)
-# stays open until step 6.3's default-deny policies, which add its egress rules.
+# stays open until step 6.3's default-deny policies, which add its egress rules; the
+# egress to Loki is to its Service on 3100 for now.
+# PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
