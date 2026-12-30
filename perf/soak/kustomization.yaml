@@ -1,6 +1,8 @@
 # The soak test (step 7.12): the request mix at the baseline rate for 6 hours
 # overnight, on staging (the TestRun is the same wherever spec 7.12 decision 1 places
-# the soak; under its option B, SITE_HOST becomes russetleaf.dev). Applied by hand;
+# the soak; under its option B, SITE_HOST becomes russetleaf.dev).
+# PENDING the operator (spec 7.12 decision 1): where the soak runs (staging as built
+# here, then production under option B); not run before the answer. Applied by hand;
 # TESTID is set per run (README). Stopped with
 # kubectl -n k6-operator delete testrun k6-soak.
 apiVersion: kustomize.config.k8s.io/v1beta1
