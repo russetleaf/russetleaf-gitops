@@ -49,13 +49,35 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
 
 - **A retirement:** none (risk none).
 - **Not planned** (risk low, reversible within the waiting period, a command), in this order:
-    1. **Cancel the deletion and enable the key,** signed in to the alert's account with the `admin` permission set (the AWS access portal, `https://russetleaf.awsapps.com/start`, as the IAM Identity Center user in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then the account's `admin` console link). In the [AWS KMS console](https://console.aws.amazon.com/kms), in the alert's Region, choose **Customer managed keys**, choose the check box for the key, then **Key actions** and the cancel action (AWS's page for it did not load when this runbook was checked; the console names it **Cancel key deletion**, and the screen decides), then, with the check box still chosen, **Key actions**, **Enable** ([Enable and disable keys](https://docs.aws.amazon.com/kms/latest/developerguide/enabling-keys.html)). A canceled key is left **Disabled** ("When this operation succeeds, the key state of the KMS key is `Disabled`"), so the enable is needed after a cancel too. With the AWS CLI instead (the account's `admin` profile, `rl-security-admin` shown, and the alert's Region):
+    1. **Cancel the deletion and enable the key,** signed in to the alert's account with the `admin` permission set (the AWS access portal, `https://russetleaf.awsapps.com/start`, as the IAM Identity Center user in the Bitwarden item `AWS Identity Center russetleaf - operator login`, then the account's `admin` console link). In the [AWS KMS console](https://console.aws.amazon.com/kms), in the alert's Region, choose **Customer managed keys**, choose the check box for the key, then **Key actions** and the cancel action (AWS's page for it did not load when this runbook was checked; the console names it **Cancel key deletion**, and the screen decides), then, with the check box still chosen, **Key actions**, **Enable** ([Enable and disable keys](https://docs.aws.amazon.com/kms/latest/developerguide/enabling-keys.html)). A canceled key is left **Disabled** ("When this operation succeeds, the key state of the KMS key is `Disabled`"), so the enable is needed after a cancel too. With the AWS CLI instead, each block sets, at the top, the alert's account code in `a` (`security` for `russetleaf-security-tooling`, which holds the trail's, Config's and the alerts' keys; `onprem` for `russetleaf-onprem`), from which the account's `admin` and `read-only` profiles follow (`rl-<account code>-admin`, `rl-<account code>-readonly`), and the alert's Region. First sign the CLI in and check, read-only, which account the profile reaches, by its name, and the key's state. `aws sso login` opens the browser at the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in this order, for the IAM Identity Center user's name and its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch (no PIN); then allow access for the client whose name starts with `botocore-client-`:
 
         ```bash
-        aws kms cancel-key-deletion --profile rl-security-admin --region us-east-1 --key-id <key ID> \
+        a=security
+        p="rl-${a}-admin"
+        ro="rl-${a}-readonly"
+        r=us-east-1
+        key='<key ID>'
+        aws sso login --sso-session russetleaf
+        aws sts get-caller-identity --profile "${p}" --query Arn --output text | cut -d: -f6
+        aws organizations describe-account --profile rl-mgmt-readonly \
+          --account-id "$(aws sts get-caller-identity --profile "${p}" --query Account --output text)" \
+          --query Account.Name --output text
+        aws kms describe-key --profile "${ro}" --region "${r}" --key-id "${key}" \
+          --query 'KeyMetadata.[KeyState,DeletionDate]' --output text
+        ```
+
+        **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`; then `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`; then the alert's account by its name, `russetleaf-security-tooling` for `security` or `russetleaf-onprem` for `onprem` (any other name, or not the account in the alert's `account_id`: stop, and set `a` to the alert's account code); then `PendingDeletion` with a date, or `Disabled`. Then cancel the deletion and enable the key:
+
+        ```bash
+        a=security
+        p="rl-${a}-admin"
+        ro="rl-${a}-readonly"
+        r=us-east-1
+        key='<key ID>'
+        aws kms cancel-key-deletion --profile "${p}" --region "${r}" --key-id "${key}" \
           --query KeyId --output text
-        aws kms enable-key --profile rl-security-admin --region us-east-1 --key-id <key ID>
-        aws kms describe-key --profile rl-security-readonly --region us-east-1 --key-id <key ID> \
+        aws kms enable-key --profile "${p}" --region "${r}" --key-id "${key}"
+        aws kms describe-key --profile "${ro}" --region "${r}" --key-id "${key}" \
           --query 'KeyMetadata.KeyState' --output text
         ```
 
@@ -220,7 +242,18 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
         7. **End the access portal session:** in the [IAM Identity Center console](https://console.aws.amazon.com/singlesignon), choose **Users**, then the user's username, then the **Active sessions** tab (the number in parentheses is the count of active sessions). Select the check box next to each session. AWS's two pages name the button differently: [Revoke user access](https://docs.aws.amazon.com/singlesignon/latest/userguide/revoke-user-permissions.html) says **Delete session**, with no dialog, and [View and end active sessions](https://docs.aws.amazon.com/singlesignon/latest/userguide/end-active-sessions.html) says **End sessions**, then, in the dialog box that "confirms you are ending active sessions for this user", type `confirm` and choose **End sessions**. The screen decides: choose the button it shows, and if a dialog asks for `confirm`, type it and choose its **End sessions** (or **Delete session**) button. If a user has many sessions, choose **Load more active sessions** first, since only loaded sessions can be ended. Do this before the next step: "If you disable a user's access before stopping the user session ..., you can no longer stop the user session through the IAM Identity Center console." **Expected:** the user's page again, with a green notification "that the selected sessions were successfully ended", and **Active sessions** showing `(0)`. Ending the portal session does not end the role sessions already issued ("Ending an active session for an IAM Identity Center user doesn't end any active IAM role sessions"), which is what steps 4 and 5 block.
         8. **Disable the user:** choose **Users**, then the user's username; in the **General information** section below the username (expand it if it is collapsed), choose **Disable user access**; in the **Disable user access** dialog box, choose **Disable user access** ([Disable user access](https://docs.aws.amazon.com/singlesignon/latest/userguide/disableuser.html)). **Expected:** the user's page shows its access as disabled, and its details can no longer be edited (AWS: "When you disable user access ... you cannot edit their user details, reset their password, add the user to a group"; the status label the page shows is not documented, so the screen is the check). A sign-in to the AWS access portal as the user is refused from then on.
         9. **Keep the Deny policy for at least 12 hours,** until the role sessions already issued expire: AWS says to "keep the user's user ID in the policy for at least 12 hours". Record the time to remove it in the incident thread. After the 12 hours, sign in as in step 1, then:
-            - **Detach and delete the service control policy** (when step 4 created it; once it is deployed in advance, edit it to put the placeholder ID back instead and choose **Save changes**): in the [AWS Organizations console](https://console.aws.amazon.com/organizations/v2), open the [**Service control policies**](https://console.aws.amazon.com/organizations/v2/home/policies/service-control-policy) page and choose `DenyRevokedIdentityCenterUsers`; on the **Targets** tab, choose the radio button next to the organization's root and choose **Detach**, then **Detach** in the confirmation dialog box; with no target left, choose **Delete** at the top of the page, enter `DenyRevokedIdentityCenterUsers` in the confirmation dialog box, and choose **Delete** ([detaching](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_detach.html) and [deleting](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_delete.html) an SCP). **Expected:** after **Detach**, "The list of attached SCPs is updated" and the **Targets** tab lists nothing; after **Delete**, the **Service control policies** page no longer lists `DenyRevokedIdentityCenterUsers`, while `FullAWSAccess` is still listed. With the AWS CLI instead:
+            - **Detach and delete the service control policy** (when step 4 created it; once it is deployed in advance, edit it to put the placeholder ID back instead and choose **Save changes**): in the [AWS Organizations console](https://console.aws.amazon.com/organizations/v2), open the [**Service control policies**](https://console.aws.amazon.com/organizations/v2/home/policies/service-control-policy) page and choose `DenyRevokedIdentityCenterUsers`; on the **Targets** tab, choose the radio button next to the organization's root and choose **Detach**, then **Detach** in the confirmation dialog box; with no target left, choose **Delete** at the top of the page, enter `DenyRevokedIdentityCenterUsers` in the confirmation dialog box, and choose **Delete** ([detaching](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_detach.html) and [deleting](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_policies_delete.html) an SCP). **Expected:** after **Detach**, "The list of attached SCPs is updated" and the **Targets** tab lists nothing; after **Delete**, the **Service control policies** page no longer lists `DenyRevokedIdentityCenterUsers`, while `FullAWSAccess` is still listed. With the AWS CLI instead, first sign the CLI in and check, read-only, which account the profile reaches, by its name (the account's ID is not published). `aws sso login` opens the browser at the AWS access portal, `https://russetleaf.awsapps.com/start`, which asks, in this order, for the IAM Identity Center user's name and its password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch (no PIN); then allow access for the client whose name starts with `botocore-client-`:
+
+                ```bash
+                p=rl-mgmt-admin
+                aws sso login --profile "${p}"
+                aws sts get-caller-identity --profile "${p}" --query Arn --output text | cut -d: -f6
+                aws organizations describe-account --profile "${p}" \
+                  --account-id "$(aws sts get-caller-identity --profile "${p}" --query Account --output text)" \
+                  --query Account.Name --output text
+                ```
+
+                **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`; then `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`, whose session name is not the user being blocked; then `russetleaf-management`. Any other account name, or the blocked user's session name: stop, and use the console path above. Then detach and delete the policy:
 
                 ```bash
                 p=rl-mgmt-admin
