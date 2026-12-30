@@ -37,7 +37,10 @@ mail:
 
 # Personal-data exports need no value here: by decision 8A (2026-12-29) the image's
 # privacy-exports must-use plugin always writes them to the media bucket's root,
-# wp-personal-data-exports/, outside uploads/*, and the chart has no privacyExports value.
+# wp-personal-data-exports/, outside uploads/*, and the privacyExports value is removed
+# from the chart by decision 8A. This depends on russetleaf-wordpress pull request #34
+# (agent/5.2-d8-exports-dir) merging first: until it does, the chart on the
+# russetleaf-wordpress prep branches still requires privacyExports.location.
 
 replicaCount: 2
 

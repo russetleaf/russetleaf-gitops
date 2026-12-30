@@ -47,7 +47,7 @@ These are built as recommended and marked `PENDING` in the files, until the oper
 - **The administrator's user name** `rl-admin`, from the proposed naming rule for WordPress users (`rl-<role>`).
 - **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
-Decision 8, personal-data exports, is answered (option A, 2026-12-29): the image's must-use plugin `privacy-exports` always writes the exports to the media bucket's root, `wp-personal-data-exports/`, outside `uploads/*`, and the chart has no `privacyExports` value, so the overlay sets none.
+Decision 8, personal-data exports, is answered (option A, 2026-12-29): the image's must-use plugin `privacy-exports` always writes the exports to the media bucket's root, `wp-personal-data-exports/`, outside `uploads/*`, and the `privacyExports` value is removed from the chart by decision 8A, so the overlay sets none. This depends on `russetleaf-wordpress` pull request #34 (`agent/5.2-d8-exports-dir`) merging first: until it does, the chart on the `russetleaf-wordpress` prep branches still requires `privacyExports.location`.
 
 ## References
 
