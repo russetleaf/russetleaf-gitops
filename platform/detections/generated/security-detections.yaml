@@ -137,7 +137,7 @@ groups:
       )
       unless on (region_code)
       count by (region_code) (
-        count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [90d] offset 1h)
+        count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [2159h] offset 1h)
       )
     labels:
       severity: warning
