@@ -21,7 +21,7 @@ Runtime detection is blind on those nodes while it lasts: **SEV2**. If other ale
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`) and the operator's kubeconfig; `argocd ... --core` needs the context's namespace set once: `kubectl config set-context --current --namespace=argocd`.
 
-1. **Which nodes:** each node should list one pod `Running` with `READY` `2/2` (Falco and the `falcoctl` sidecar):
+1. **Which nodes:** each node should list one pod `Running` with `READY` `1/1` (the `falco` container alone, since `falcoctl` is off: **PENDING the operator**, step 7.1's decision 2, built as option B; an answer of A or C adds the `falcoctl` sidecar, and `READY` becomes `2/2`):
 
     ```bash
     kubectl get nodes
@@ -39,10 +39,11 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
     Look for `modern BPF probe`, `failed to load`, `ring buffer`, `BTF`, `permission denied` or a rules error (`LOAD_ERR_`).
 
-3. **The rules download:** the init container `falcoctl-artifact-install` fails when it cannot reach `ghcr.io`:
+3. **The rules:** with `falcoctl` off (**PENDING the operator**, step 7.1's decision 2, option B), nothing is downloaded at start: Falco loads the rules shipped in its image (`/etc/falco/falco_rules.yaml`) and the custom rules from the ConfigMap `falco-custom-rules` (built from `platform/falco/base/falco-rules/`), mounted at `/etc/falco/rules.d`. A rule that Falco refuses shows as a `LOAD_ERR_` line in the `falco` container's log (step 2). Check that the ConfigMap exists and is mounted:
 
     ```bash
-    kubectl -n falco logs <pod> -c falcoctl-artifact-install --tail=20
+    kubectl -n falco get configmap falco-custom-rules
+    kubectl -n falco exec <pod> -c falco -- ls /etc/falco/rules.d
     ```
 
 4. **A recent change:** `argocd app history falco --core` and `git -C ~/GitHub/russetleaf-gitops log --oneline -5 -- platform/falco bootstrap/onprem/falco.yaml`, and whether a Talos upgrade ran on that node (the node's `kubectl get node <node> -o jsonpath='{.status.nodeInfo.kernelVersion}'` against the others).
@@ -52,7 +53,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 - A Talos upgrade whose kernel the probe does not load on (a missing kernel feature, or an AppArmor change).
 - A Falco or chart change, or a custom rule that Falco refuses to load (CI's `falco -V` should have caught it).
-- `falcoctl` unable to download the rules at start.
+- The custom rules' ConfigMap `falco-custom-rules` missing or not mounted, or a rules file in it that Falco refuses (with `falcoctl` off, **PENDING the operator**, step 7.1's decision 2, Falco downloads no rules at start; an answer of A or C brings back `falcoctl` failing to reach `ghcr.io` as a cause).
 - A node that is down or `NotReady`, which `NodeNotReady` or `KubeNodeNotReady` reports as well.
 - Someone or something deleting the DaemonSet or its pods, or changing its node selector.
 
