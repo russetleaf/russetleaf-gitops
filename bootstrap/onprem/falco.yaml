@@ -6,7 +6,7 @@
 # by; the ServiceMonitor and PrometheusRule kinds come from prometheus-operator-crds
 # (wave -6).
 #
-# PENDING (step 7.1's decisions 1 to 3 and 6, the operator's): manual sync, with no
+# PENDING (step 7.1's decisions 1 to 6 and row J9, the operator's): manual sync, with no
 # syncPolicy.automated, until they are answered. The root Application syncs this
 # folder, so an automated policy would deploy Falco, with kernel access on every node,
 # as soon as this file reached main. Once they are answered, a separate change adds
