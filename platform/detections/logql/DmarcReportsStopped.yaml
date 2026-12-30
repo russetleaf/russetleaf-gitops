@@ -11,8 +11,8 @@ alert: DmarcReportsStopped
 expr: |
   absent_over_time({job="parsedmarc", report_type="aggregate"}[3d])
 tags:
-  - attack.defense-evasion
-  - attack.t1562
+  - attack.defense-impairment
+  - attack.t1685
 labels:
   severity: warning
   team: security

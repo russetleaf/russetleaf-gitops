@@ -86,8 +86,8 @@ LOGQL = textwrap.dedent("""\
     alert: KubeAuditLogMissing
     expr: absent_over_time({job="kube-audit"}[15m])
     tags:
-      - attack.defense-evasion
-      - attack.t1562
+      - attack.defense-impairment
+      - attack.t1685
     labels:
       severity: warning
       team: security
