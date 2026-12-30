@@ -65,7 +65,7 @@ Queries run in Grafana's organization **Security**, signed in as [`aws-procedure
       --query "RouteTables[].[RouteTableId,Routes[?VpcPeeringConnectionId=='${pcx}'].DestinationCidrBlock]" --output text
     ```
 
-    **Expected:** the connection's status (`pending-acceptance` or `active`), each side's VPC, account and Region; then the organization's accounts, against which both owner IDs are compared: a peer account not in the list is an outside network, which makes the incident SEV1 and is recorded in the incident thread (the IDs stay out of anything published); then each route table with the destinations it sends over the connection. Then delete the connection and those routes, which would otherwise be left as blackhole routes:
+    **Expected:** the connection's status (`pending-acceptance` or `active`), each side's VPC, account and Region; then the organization's accounts, against which both owner IDs are compared: a peer account not in the list is an outside network, which makes the incident SEV1 and is recorded in the incident thread (the IDs stay out of anything published); then each route table with the destinations it sends over the connection. Then delete the connection and those routes, which would otherwise be left pointing at nothing (the state `blackhole`):
 
     ```bash
     p=rl-onprem-admin
@@ -82,7 +82,7 @@ Queries run in Grafana's organization **Security**, signed in as [`aws-procedure
 
     Repeat the `delete-route` line for each route listed. **Expected:** `True`, nothing from each `delete-route`, then `deleted` (or `deleting`).
 
-    **A VPC created by hand:** AWS deletes a VPC only once its subnets, internet gateways, security groups other than the default, route tables other than the main one and network ACLs other than the default are gone; the default ones go with the VPC ([Delete your VPC](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html#delete-vpc-cli)). First what it holds (read-only):
+    **A VPC created by hand:** AWS deletes a VPC only once its subnets, internet gateways, security groups other than the default, route tables other than the main one and network ACLs other than the default are gone; the default ones go with the VPC (AWS's [VPC deletion procedure for the command line](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html#delete-vpc-cli)). First what it holds (read-only):
 
     ```bash
     ro=rl-onprem-readonly
