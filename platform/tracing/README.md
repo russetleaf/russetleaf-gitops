@@ -4,7 +4,7 @@ Grafana Tempo in single-binary mode, from the community `tempo` chart, storing s
 
 ## Checkov baseline
 
-The chart adds one finding to `.checkov-manifests.baseline`. It is a controlled deviation, accepted or refused by the operator under the chart baseline deviations spec ([russetleaf-docs pull request #485](https://github.com/russetleaf/russetleaf-docs/pull/485), pending).
+The chart adds one finding to `.checkov-manifests.baseline`. It is a controlled deviation, accepted or refused by the operator under the [chart baseline deviations spec](https://github.com/russetleaf/russetleaf-docs/blob/main/docs/specs/phase-1/chart-baseline-deviations.md) (merged in [russetleaf-docs pull request #663](https://github.com/russetleaf/russetleaf-docs/pull/663); its decisions pending).
 
 | Finding | Requirement | Used only for | Controls that limit it |
 | --- | --- | --- | --- |
