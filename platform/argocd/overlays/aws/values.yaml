@@ -13,15 +13,15 @@ global:
     cluster: rl-use1
 
 # PENDING THE OPERATOR: decision 1 of the Phase 3 step 1.8 spec (TLS for Argo CD's server
-# on AWS), proposed in russetleaf-docs #541, pending. This is its recommended option B: no gateway or Cloudflare ends TLS in front of
-# the server on AWS, so the server keeps the chart's default and serves TLS itself, also
-# through the port-forward. Option A would drop this setting (plain HTTP, as on premises).
+# on AWS), on main since russetleaf-docs #541 and still pending. This is its recommended
+# option B: no gateway or Cloudflare ends TLS in front of the server on AWS, so the
+# server keeps the chart's default and serves TLS itself, also through the port-forward. Option A would drop this setting (plain HTTP, as on premises).
 configs:
   params:
     server.insecure: false
 
 # The bot token is in the Secret argocd-notifications-secret (key slack-token), written by
-# OpenTofu from Secrets Manager (rl/aws/argocd/slack-token) through a write-only argument,
+# OpenTofu from Secrets Manager (rl/aws/argocd/slack-bot-token) through a write-only argument,
 # so the chart still does not create it (notifications.secret.create: false, on premises).
 #
 # Each message to #rl-deploys starts with [aws], and so does its attachment's title, so a
