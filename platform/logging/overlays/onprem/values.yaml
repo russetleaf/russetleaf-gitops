@@ -10,9 +10,27 @@ loki:
   # with the chart (renovate.json).
   image:
     tag: 3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
-  # Tenants come from the X-Scope-OrgID header: Alloy sends apps or security per line,
-  # Grafana reads one per data source (ADR 1035).
+  # Tenants come from the X-Scope-OrgID header, which Loki trusts as sent. Clients reach
+  # Loki only through the gateway below, which sets the header from the Basic Auth user
+  # (spec 6.3, decision 7B; ADR 1035): Alloy writes as apps or security per line,
+  # Grafana reads as one tenant per data source.
   auth_enabled: true
+  # The gateway's users, one per tenant. With loki.tenants set, the chart's nginx
+  # configuration uses the Basic Auth user name as the tenant (map $remote_user
+  # $loki_gateway_orgid, default $remote_user) and gateway.nginxConfig.locationSnippet
+  # sets X-Scope-OrgID from it in every location, replacing any header the client sent.
+  # Do not remove this list: it looks unused, since it holds no passwords, but with it
+  # empty the chart passes the client's own X-Scope-OrgID through (its map defaults to
+  # $http_x_scope_orgid and the locationSnippet is not rendered), so any client could
+  # choose its tenant again. tools/check_loki_gateway_tenants.py fails CI if the gateway
+  # is enabled and this list is empty.
+  # No passwords here: the users file comes from gateway.basicAuth.existingSecret, so
+  # the chart's own htpasswd template, the only place it reads them, is not rendered.
+  # Every user in that file becomes a tenant of its own name, so it holds only apps and
+  # security (base/gateway-externalsecret.yaml).
+  tenants:
+    - name: apps
+    - name: security
   commonConfig:
     # One replica: the chart requires a replication factor of 1 for it.
     replication_factor: 1
@@ -116,11 +134,75 @@ write:
 backend:
   replicas: 0
 
-# Grafana, Alloy and the ruler use the Service logging-loki.logging.svc:3100 directly;
-# the gateway, the canary, the Helm test pod and the memcached caches would each need
-# memory and a network-policy rule for nothing on one replica.
+# The authenticating reverse proxy Loki's documentation asks for ("Grafana Loki does not
+# come with any included authentication layer"; spec 6.3, decision 7B): the chart's
+# nginx gateway (gateway.type nginx; its Envoy implementation is experimental), with
+# Basic Auth per tenant. Grafana and Alloy use logging-loki-gateway.logging.svc:80; the
+# network policy (base/networkpolicy.yaml) admits only the gateway, Prometheus (for
+# /metrics), Loki itself and the node to Loki's port 3100. The ruler runs inside Loki
+# and needs no change: "By default, the ruler component embeds a query engine to
+# evaluate rules" (Loki, Scalability), and it reads its rules from local files.
 gateway:
-  enabled: false
+  enabled: true
+  type: nginx
+  replicas: 1
+  # The chart's own image and tag, with the tag's index digest (read from Docker Hub on
+  # 2026-12-28), as for the other images; the registry and repository are written out
+  # so Renovate's Helm values manager finds the image and moves it with the chart
+  # (renovate.json). The image's publisher, NGINX (F5, Inc.), is new to the cluster;
+  # whether it needs a row in the supplier register is PENDING the operator (spec 6.3,
+  # decision 15).
+  image:
+    registry: docker.io
+    repository: nginx/nginx-unprivileged
+    tag: 1.31.11-alpine3.24@sha256:91ef99031c8597c197829080207d8c44cf057ec0f9bbd3b1bfe5824281b4900c
+  # Only errors and refusals in the access log: every 2xx push from Alloy would
+  # otherwise be a line, sent back to Loki by Alloy.
+  verboseLogging: false
+  basicAuth:
+    enabled: true
+    # The users file (.htpasswd, bcrypt), rendered by External Secrets from the
+    # Secrets Manager entry rl/onprem/logging/loki-gateway-credentials
+    # (base/gateway-externalsecret.yaml).
+    existingSecret: logging-loki-gateway-htpasswd
+  # The image's own UID and GID, 101, which are also the chart's defaults: the image's
+  # README says to rebuild the image with other build arguments to run as a different
+  # user ("rebuild the image using the following Docker build arguments"), so the
+  # vendor's documented user is kept rather than a high UID of our own. Checkov's
+  # CKV_K8S_40 ("Containers should run as a high UID to avoid host conflict", UID
+  # 10000 or more) fails on it; whether to run as a high UID, baseline the finding or
+  # set hostUsers: false is PENDING the operator (spec 6.3, decision 14), so CI's
+  # Checkov job fails until it is answered.
+  podSecurityContext:
+    fsGroup: 101
+    runAsGroup: 101
+    runAsNonRoot: true
+    runAsUser: 101
+    seccompProfile:
+      type: RuntimeDefault
+  # Liveness on /livez, which nginx answers itself without Basic Auth; readiness stays
+  # the chart's / probe.
+  livenessProbe:
+    httpGet:
+      path: /livez
+      port: http
+    periodSeconds: 30
+    failureThreshold: 3
+  # bcrypt is checked on every request (about 3 pushes a second from the three Alloy
+  # pods); the limit is set from the week of measurements (I1-39), as for Loki's.
+  # Whether bcrypt stays is pending the operator (spec 6.3, decision 11).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
+  # No access-log exporter sidecar (a further image, ghcr.io/jkroepke/access-log-exporter,
+  # with no ServiceMonitor or alert to use it): Alloy's loki_write_* metrics, which
+  # LokiIngestionErrors reads, already show refused and failed pushes.
+  metrics:
+    enabled: false
 lokiCanary:
   enabled: false
 test:

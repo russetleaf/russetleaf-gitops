@@ -1,5 +1,6 @@
 # Alloy on rl-onprem (step 4.6; russetleaf-docs spec 4.6, ADR 1005): a DaemonSet on the
-# three nodes that sends to Loki (logging-loki.logging.svc:3100)
+# three nodes that sends to Loki through its gateway (logging-loki-gateway.logging.svc,
+# Basic Auth per tenant; spec 6.3, decision 7B)
 # - every container's logs, from /var/log/pods, to the tenant apps, and Argo CD's API
 #   server's to security as job=argocd-audit;
 # - the API server's audit log, from /var/log/audit/kube/, to the tenant security as
@@ -41,6 +42,9 @@ alloy:
     extra:
       - name: storage
         mountPath: /var/lib/alloy
+      - name: loki-gateway
+        mountPath: /etc/alloy/loki-gateway
+        readOnly: true
   extraEnv:
     - name: NODE_NAME
       valueFrom:
@@ -155,14 +159,12 @@ alloy:
         stage.cri {}
 
         // Argo CD's API server: who synced, changed or deleted what (job=argocd-audit),
-        // to the security tenant; everything else to apps.
+        // to the security tenant (loki.relabel "pods_security" below); everything else
+        // to apps.
         stage.match {
           selector = "{namespace=\"argocd\", container=\"argocd-server\"}"
           stage.static_labels {
             values = { job = "argocd-audit" }
-          }
-          stage.tenant {
-            value = "security"
           }
         }
 
@@ -205,7 +207,28 @@ alloy:
           values = ["filename"]
         }
 
-        forward_to = [loki.write.loki.receiver]
+        forward_to = [loki.relabel.pods_security.receiver, loki.relabel.pods_apps.receiver]
+      }
+
+      // The gateway takes the tenant from the Basic Auth user, one per loki.write, so
+      // the container logs are split by job: Argo CD's audit lines to security, the
+      // rest to apps.
+      loki.relabel "pods_security" {
+        forward_to = [loki.write.security.receiver]
+        rule {
+          action        = "keep"
+          source_labels = ["job"]
+          regex         = "argocd-audit"
+        }
+      }
+
+      loki.relabel "pods_apps" {
+        forward_to = [loki.write.apps.receiver]
+        rule {
+          action        = "drop"
+          source_labels = ["job"]
+          regex         = "argocd-audit"
+        }
       }
 
       // The API server's audit log on the control-plane nodes (all three), written by
@@ -223,9 +246,6 @@ alloy:
       }
 
       loki.process "kube_audit" {
-        stage.tenant {
-          value = "security"
-        }
         // The event's own time, not the time Alloy read it (after downtime, these differ).
         stage.json {
           expressions = { received = "requestReceivedTimestamp" }
@@ -244,7 +264,7 @@ alloy:
         stage.label_drop {
           values = ["filename"]
         }
-        forward_to = [loki.write.loki.receiver]
+        forward_to = [loki.write.security.receiver]
       }
 
       // Talos's own services (machined, kubelet, etcd and the others) as JSON lines on
@@ -281,7 +301,7 @@ alloy:
         stage.structured_metadata {
           values = { node = "" }
         }
-        forward_to = [loki.write.loki.receiver]
+        forward_to = [loki.write.apps.receiver]
       }
 
       // Traces (step 7.4): OTLP from the pods on this node, through the Service with
@@ -364,11 +384,46 @@ alloy:
         }
       }
 
-      loki.write "loki" {
+      // The gateway's passwords, from the Secret logging-alloy-loki-gateway
+      // (base/alloy-externalsecret.yaml); local.file reads each file when it changes,
+      // rather than on every request as basic_auth's password_file would.
+      local.file "loki_gateway_apps" {
+        filename  = "/etc/alloy/loki-gateway/apps"
+        is_secret = true
+      }
+
+      local.file "loki_gateway_security" {
+        filename  = "/etc/alloy/loki-gateway/security"
+        is_secret = true
+      }
+
+      // One writer per tenant, each with its own Basic Auth user, since the gateway
+      // sets X-Scope-OrgID from the user and replaces the header Alloy sends;
+      // tenant_id names the same tenant. Both writers send Basic Auth over plain HTTP
+      // inside the cluster, PENDING the operator (P1 6.3 spec, decision 12).
+      loki.write "apps" {
         endpoint {
-          url       = "http://logging-loki.logging.svc:3100/loki/api/v1/push"
-          // The default tenant; stage.tenant sets security for the audit streams.
+          url       = "http://logging-loki-gateway.logging.svc/loki/api/v1/push"
           tenant_id = "apps"
+          basic_auth {
+            username = "apps"
+            password = local.file.loki_gateway_apps.content
+          }
+        }
+        external_labels = {
+          site    = "dev",
+          cluster = "rl-onprem",
+        }
+      }
+
+      loki.write "security" {
+        endpoint {
+          url       = "http://logging-loki-gateway.logging.svc/loki/api/v1/push"
+          tenant_id = "security"
+          basic_auth {
+            username = "security"
+            password = local.file.loki_gateway_security.content
+          }
         }
         external_labels = {
           site    = "dev",
@@ -385,6 +440,10 @@ controller:
         hostPath:
           path: /var/lib/alloy
           type: DirectoryOrCreate
+      # The gateway's passwords (base/alloy-externalsecret.yaml).
+      - name: loki-gateway
+        secret:
+          secretName: logging-alloy-loki-gateway
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists

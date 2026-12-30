@@ -68,26 +68,54 @@ class EnsureOrg(unittest.TestCase):
         self.assertEqual(fake.requests[0][3]['Authorization'], 'Basic YWRtaW46cHc=')
 
 
+DS = '/api/datasources/uid/loki-security'
+
+
 class EnsureDatasource(unittest.TestCase):
     def test_missing_datasource_is_created_in_the_organization(self):
         fake = FakeGrafana({('POST', '/api/datasources'): (200, {})})
-        self.assertEqual(gso.ensure_datasource(client(fake), 4), 'created')
+        self.assertEqual(gso.ensure_datasource(client(fake), 4, 'lokipw'), 'created')
         method, _, body, headers = fake.requests[1]
         self.assertEqual(method, 'POST')
         self.assertEqual(headers['X-grafana-org-id'], '4')
-        self.assertEqual(body['secureJsonData'], {'httpHeaderValue1': 'security'})
+        self.assertEqual(body['secureJsonData'], {'basicAuthPassword': 'lokipw'})
 
-    def test_matching_datasource_is_left_alone(self):
-        fake = FakeGrafana({('GET', '/api/datasources/uid/loki-security'): (200, SAME)})
-        self.assertEqual(gso.ensure_datasource(client(fake), 4), 'present')
-        self.assertEqual(len(fake.requests), 1)
+    def test_datasource_goes_through_the_gateway_as_security(self):
+        self.assertEqual(gso.DATASOURCE['url'], 'http://logging-loki-gateway.logging.svc')
+        self.assertIs(gso.DATASOURCE['basicAuth'], True)
+        self.assertEqual(gso.DATASOURCE['basicAuthUser'], 'security')
+        self.assertNotIn('httpHeaderName1', gso.DATASOURCE['jsonData'])
+        self.assertNotIn('secureJsonData', gso.DATASOURCE)
+
+    def test_matching_healthy_datasource_is_left_alone(self):
+        fake = FakeGrafana({('GET', DS): (200, SAME),
+                            ('GET', DS + '/health'): (200, {'status': 'OK'})})
+        self.assertEqual(gso.ensure_datasource(client(fake), 4, 'lokipw'), 'present')
+        self.assertEqual(fake.methods(), [('GET', DS), ('GET', DS + '/health')])
+
+    def test_matching_datasource_failing_its_health_check_gets_the_password(self):
+        fake = FakeGrafana({('GET', DS): (200, SAME),
+                            ('GET', DS + '/health'): (200, {'status': 'ERROR'}),
+                            ('PUT', DS): (200, {})})
+        self.assertEqual(gso.ensure_datasource(client(fake), 4, 'lokipw'), 'updated')
+        self.assertEqual(fake.requests[2][2]['secureJsonData'], {'basicAuthPassword': 'lokipw'})
+
+    def test_health_check_http_error_counts_as_failing(self):
+        fake = FakeGrafana({('GET', DS): (200, SAME), ('PUT', DS): (200, {})})
+        original = fake.__call__
+
+        def opener(request, timeout):
+            if request.full_url.endswith('/health'):
+                raise urllib.error.HTTPError(request.full_url, 400, 'Bad Request', {}, None)
+            return original(request, timeout)
+        grafana = gso.Grafana('http://grafana', 'admin', 'pw', opener=opener)
+        self.assertEqual(gso.ensure_datasource(grafana, 4, 'lokipw'), 'updated')
 
     def test_differing_datasource_is_updated(self):
-        changed = dict(SAME, url='http://elsewhere:3100')
-        fake = FakeGrafana({('GET', '/api/datasources/uid/loki-security'): (200, changed),
-                            ('PUT', '/api/datasources/uid/loki-security'): (200, {})})
-        self.assertEqual(gso.ensure_datasource(client(fake), 4), 'updated')
-        self.assertEqual(fake.methods()[1], ('PUT', '/api/datasources/uid/loki-security'))
+        changed = dict(SAME, url='http://logging-loki.logging.svc:3100')
+        fake = FakeGrafana({('GET', DS): (200, changed), ('PUT', DS): (200, {})})
+        self.assertEqual(gso.ensure_datasource(client(fake), 4, 'lokipw'), 'updated')
+        self.assertEqual(fake.methods()[1], ('PUT', DS))
 
 
 class Main(unittest.TestCase):
@@ -104,6 +132,23 @@ class Main(unittest.TestCase):
         with unittest.mock.patch.dict('os.environ', {'GRAFANA_CREDENTIALS_DIR': self.folder.name},
                                       clear=True):
             self.assertEqual(gso.main(), 64)
+
+    def test_missing_gateway_password_keeps_the_organization_and_exits_64(self):
+        Path(self.folder.name, 'admin-user').write_text('admin')
+        Path(self.folder.name, 'admin-password').write_text('pw')
+        loki = tempfile.TemporaryDirectory()
+        self.addCleanup(loki.cleanup)
+        env = {'GRAFANA_CREDENTIALS_DIR': self.folder.name, 'LOKI_CREDENTIALS_DIR': loki.name}
+        with unittest.mock.patch.dict('os.environ', env, clear=True), \
+                unittest.mock.patch.object(gso, 'ensure_org', return_value=4) as ensure_org, \
+                unittest.mock.patch.object(gso, 'ensure_datasource') as ensure_datasource:
+            self.assertEqual(gso.main(), 64)
+        ensure_org.assert_called_once()
+        ensure_datasource.assert_not_called()
+
+    def test_gateway_password_comes_from_its_secrets_file(self):
+        Path(self.folder.name, 'security').write_text('lokipw\n')
+        self.assertEqual(gso.read_loki_password(self.folder.name), 'lokipw')
 
     def test_unreachable_grafana_exits_1(self):
         Path(self.folder.name, 'admin-user').write_text('admin')
