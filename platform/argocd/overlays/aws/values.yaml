@@ -36,7 +36,8 @@ configs:
 # (decision 1, pending); option A of that decision would make it http://localhost:8080.
 #
 # The orphaned-resource warnings of I1-62 (the trigger on-orphaned-resources and its
-# subscription to #rl-security) come from ../onprem/values.yaml unchanged, since the
+# subscription to #rl-security; PENDING the operator (step 4.7 decision 25): the
+# #rl-security subscription is not accepted by merging this) come from ../onprem/values.yaml unchanged, since the
 # AppProjects platform and apps of bootstrap/aws warn about orphaned resources too; the
 # template below gives them the [aws] prefix, so a warning from the demo stack is never
 # mistaken for one from rl-onprem. Until I1-62's change is on main, the template is unused.
