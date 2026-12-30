@@ -49,7 +49,7 @@ Both go into the baseline when the Application moves to `bootstrap/onprem/`.
 
 ## Pending decisions
 
-Each is marked `PENDING` in the manifests, with values set to the spec's recommended option:
+Each is marked `PENDING` in the manifests. Decisions 1 to 3 are built as the spec's recommended option; decision 4 is not: it is built as option C (a metrics key), while the spec recommends option A, as its entry below says.
 
 - **Decision 1, how LiteLLM is taken in as a supplier:** option A. The image is LiteLLM's published proxy image only, pinned by digest: `v1.115.1`, released on 2026-12-25, four days before this draft; outside the vulnerable ranges of every LiteLLM GitHub security advisory read on 2026-12-29; its keyless cosign signature verified against `https://github.com/BerriAI/project-releaser/.github/workflows/release.yml@refs/heads/main` (issuer `https://token.actions.githubusercontent.com`). Renovate's rule has no auto-merge, a label for the waiting period and the checks in its pull request's body. The Kyverno `verifyImages` rule with LiteLLM's identity is step 5.1's. Options B and C replace the image.
 - **Decision 2, where LiteLLM keeps its keys and spend:** option A, the CloudNativePG cluster `llm-gateway-db`, one instance, TLS required (`hostnossl all all all reject`), the server's certificate from the internal CA and verified by the client (`sslmode=require&sslcert=/etc/internal-ca/ca.crt&sslaccept=strict` in `DATABASE_URL`, `Prisma`'s form, since it has no `verify-full`), no backup. Under option B, `base/database.yaml`, the network policy `llm-gateway-db`, its egress rule, `DB_URI` and `DATABASE_URL` in the Deployment and `database_url` in `base/config.yaml` are removed, and a second Deployment serves staging.

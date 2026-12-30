@@ -1,7 +1,8 @@
 # The LiteLLM gateway (Phase 2 step 2.2; ADR 2002 in russetleaf-docs). DRAFT: no
-# Application syncs this folder until the step is built (README.md); decisions 1 to 3
-# of the step's spec are PENDING the operator, and the values default to their
-# recommended options.
+# Application syncs this folder until the step is built (README.md); decisions 1 to 4
+# of the step's spec are PENDING the operator. Decisions 1 to 3 default to their
+# recommended options; decision 4 is built as option C (a metrics key for Prometheus),
+# while the spec recommends option A (the metrics port, no credential).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: llm-gateway
