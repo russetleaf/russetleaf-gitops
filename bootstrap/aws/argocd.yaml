@@ -4,6 +4,12 @@
 # notification triggers and the Application health check the waves rely on), then the AWS
 # ones on top ([aws] in the messages, the cluster label). Argo CD requires server-side sync
 # when it manages itself, as on premises.
+#
+# PENDING: the entries for this Application's render, /rendered/aws/argocd.yaml, in
+# .checkov-manifests.baseline (CKV2_K8S_6 on the ApplicationSet controller's and the Redis
+# secret job's pods) are row F1 of the statement of applicability, the on-premises row A12
+# on rl-use1, pending the operator under the chart baseline deviations spec; merging does
+# not accept them. Their reasons are in bootstrap/aws/README.md.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
