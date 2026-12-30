@@ -1,0 +1,27 @@
+# The local model's alert (Phase 2 step 3.2): llama.cpp's server, scraped by its
+# ServiceMonitor as job llama-cpp (step 3.1), down or not scraped for 5 minutes.
+# Summaries keep flowing through Bedrock while it fires, so it is a warning about a
+# missing fallback, not a page: team=mlops routes it to #rl-mlops by Alertmanager's
+# routes (platform/monitoring/overlays/onprem/values.yaml). Unit tests in
+# tests/llama-cpp.yaml.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: llama-cpp
+spec:
+  groups:
+    - name: llama-cpp
+      rules:
+        - alert: LlamaCppDown
+          expr: |
+            max by (namespace) (up{job="llama-cpp", namespace="llm-serving"}) == 0
+            or
+            max by (namespace) (absent(up{job="llama-cpp", namespace="llm-serving"}))
+          for: 5m
+          labels:
+            severity: warning
+            team: mlops
+          annotations:
+            summary: llama.cpp in llm-serving is down
+            description: Prometheus cannot scrape llama.cpp's server, or finds no target, for 5 minutes; the gateway has no local model to fall back to, and summaries go to Bedrock only.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/LlamaCppDown.md
