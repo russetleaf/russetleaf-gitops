@@ -7,7 +7,7 @@
 # DRAFT: no Application syncs this folder (README.md). On the build, the file moves to
 # apps/wordpress/base/ beside the chart's values.
 #
-# PENDING the operator: the name. The naming standard names a CiliumNetworkPolicy
+# PENDING the operator, step 5.1 spec decision 4: the name. The naming standard names a CiliumNetworkPolicy
 # after the component it selects (wordpress), which the chart's policy already uses in
 # this namespace, and has no rule for a second policy on the same component; the
 # proposed rule, <component>-<peer>, gives wordpress-post-summarizer.

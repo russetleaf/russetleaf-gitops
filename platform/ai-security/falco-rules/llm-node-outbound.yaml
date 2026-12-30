@@ -22,9 +22,15 @@
 #   * the evaluation runners (Phase 2 step 4.2, namespace
 #     actions-runner-controller-runners), to GitHub on 443; they run under gVisor
 #     (Phase 1 step 6.5), whose system calls the node's Falco sees only if step 7.1's
-#     decision 1 (the gVisor runner pods, pending) makes it so;
+#     decision 1 (the gVisor runner pods, pending) makes it so. PENDING the operator,
+#     step 5.1 spec decision 6: the exception admits any address on 443, where the
+#     spec names GitHub's documented addresses and the gateway (in-cluster, never
+#     matched); option C (recommended) removes the line while the runners run under
+#     gVisor;
 #   * Falco's falcoctl containers, to ghcr.io on 443, while step 7.1's decision 2
-#     (pending) keeps falcoctl following the upstream rules.
+#     (pending) keeps falcoctl following the upstream rules. PENDING the operator,
+#     step 5.1 spec decision 7: the spec does not list this exception; option A
+#     (recommended) keeps it while step 7.1's decision 2 keeps falcoctl.
 # - PENDING the build: the node's first day of events is read before the rule is
 #   trusted (the containers of the control plane and of the node's DaemonSets, such as
 #   the API server calling an outside OIDC issuer); an expected connection found there
