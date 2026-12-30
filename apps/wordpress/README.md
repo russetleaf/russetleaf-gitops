@@ -40,12 +40,11 @@ The required check `promotion-paths` (`.github/workflows/promotion-paths.yml`, i
 
 The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-rotation/README.md)) restarts the Deployment `wordpress` after each change of the database user or Valkey's passwords, and regenerates `wordpress-salts` through its force-sync annotation, which signs everyone out. The Application ignores the restart annotation and the force-sync annotation, so a sync never undoes a rotation.
 
-## Decisions still open
+## Decisions answered
 
-These are built as recommended and marked `PENDING` in the files, until the operator answers them in the spec:
+Decision 4, user namespaces, was answered 4A on 2026-12-27 (test them now): `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
-- **The administrator's user name** `rl-admin`, from the proposed naming rule for WordPress users (`rl-<role>`).
-- **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
+The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.
 
 Decision 8, personal-data exports, is answered (option A, 2026-12-29): the image's must-use plugin `privacy-exports` always writes the exports to the media bucket's root, `wp-personal-data-exports/`, outside `uploads/*`, and the `privacyExports` value is removed from the chart by decision 8A, so the overlay sets none. This depends on `russetleaf-wordpress` pull request [#40](https://github.com/russetleaf/russetleaf-wordpress/pull/40) (`agent/5.2-wordpress-deploy-fix`) merging first: until it does, the chart on the `russetleaf-wordpress` prep branches still requires `privacyExports.location`.
 

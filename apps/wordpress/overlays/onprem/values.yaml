@@ -17,7 +17,7 @@ site:
   title: RussetLeaf
 
 install:
-  # PENDING: the WordPress user naming rule (rl-<role>), proposed to the operator.
+  # The naming standard's rule for WordPress users, rl-<role> (decided 2026-12-27).
   adminUser: rl-admin
   # A Google group (step 5.2; named as step 5.12's decision on group names settles).
   adminEmail: russetleaf-wordpress-admin@russetleaf.dev
@@ -53,7 +53,7 @@ placement:
 apache:
   maxRequestWorkers: 10
 
-# Decision 4A: set to false once a test pod runs with user namespaces on the nodes.
+# Decision 4A (answered 2026-12-27): set to false once a test pod runs with user namespaces on the nodes.
 hostUsers: null
 
 exporter:
