@@ -43,6 +43,19 @@ class Plan(unittest.TestCase):
         self.assertEqual(th.resource('', 'Namespace', 'argocd'), 'Namespace/argocd')
         self.assertEqual(th.resource('apps', 'Deployment', 'x'), 'Deployment.apps/x')
 
+    def test_colon_in_rbac_name(self):
+        # metrics-server's and the approver's RBAC objects (improvement I1-107).
+        self.assertEqual(th.parse_key('_system__metrics-server_rbac.authorization.k8s.io_ClusterRole'),
+                         ('', 'system:metrics-server', 'rbac.authorization.k8s.io', 'ClusterRole'))
+        self.assertEqual(
+            th.parse_key('default_events__kubelet-serving-cert-approver_rbac.authorization.k8s.io_RoleBinding'),
+            ('default', 'events:kubelet-serving-cert-approver', 'rbac.authorization.k8s.io', 'RoleBinding'))
+        objects = th.pruned_objects([' < Pruned ClusterRoleBinding/metrics-server:system:auth-delegator'])
+        keys = ['_metrics-server__system__auth-delegator_rbac.authorization.k8s.io_ClusterRoleBinding']
+        found, targets, missing = th.plan(objects, keys)
+        self.assertEqual(found, keys)
+        self.assertEqual(missing, [])
+
     def test_rejects_unexpected_keys(self):
         with self.assertRaises(ValueError):
             th.parse_key('not-a-key')

@@ -40,11 +40,17 @@ def pruned_objects(lines):
 
 
 def parse_key(key):
-    """An inventory key, `<namespace>_<name>_<group>_<Kind>`, as (namespace, name, group, kind)."""
+    """An inventory key, `<namespace>_<name>_<group>_<Kind>`, as (namespace, name, group, kind).
+
+    The inventory (cli-utils, which Talos's server-side apply uses) writes a colon in an
+    RBAC object's name as a double underscore, since a ConfigMap key cannot hold one
+    (`system:metrics-server` is `system__metrics-server`); it is read back as a colon,
+    as cli-utils's ParseObjMetadata does, so the key matches the dry run's name.
+    """
     parts = key.split('_')
     if len(parts) < 4:
         raise ValueError(f'unexpected inventory key: {key}')
-    return parts[0], '_'.join(parts[1:-2]), parts[-2], parts[-1]
+    return parts[0], '_'.join(parts[1:-2]).replace('__', ':'), parts[-2], parts[-1]
 
 
 def plan(objects, inventory_keys):

@@ -1,0 +1,14 @@
+# The kubelet serving-certificate approver (step 2.2), adopted from Talos's inline
+# manifest (improvement I1-107 in russetleaf-docs): it approves the kubelets' serving
+# certificate requests, so the cluster's CA signs them and metrics-server and the API
+# server verify the kubelets. Upstream publishes plain manifests, not a chart; this is
+# the release's own file, the one russetleaf-infra/envs/onprem applied, pinned to its
+# tag, with the image pinned by digest. Renovate moves the tag in the address and the
+# image together.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://raw.githubusercontent.com/alex1989hu/kubelet-serving-cert-approver/v0.12.1/deploy/standalone-install.yaml
+images:
+  - name: ghcr.io/alex1989hu/kubelet-serving-cert-approver
+    newTag: 0.12.1@sha256:445a8e5584f659701092d2ec8b625da8929dc75fe4d45274333bd9fe6db8fb75

@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # metrics-server, adopted from Talos (improvement I1-107).
+    - https://kubernetes-sigs.github.io/metrics-server/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,14 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # The kubelet serving-certificate approver, adopted from Talos (improvement
+    # I1-107), and the RoleBinding in default its upstream manifest keeps, which lets
+    # it record events about certificate requests, a cluster-wide kind whose events go
+    # to default.
+    - server: https://kubernetes.default.svc
+      namespace: kubelet-serving-cert-approver
+    - server: https://kubernetes.default.svc
+      namespace: default
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"
