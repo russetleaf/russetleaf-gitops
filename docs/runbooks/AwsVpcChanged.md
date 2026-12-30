@@ -82,7 +82,7 @@ Queries run in Grafana's organization **Security**, signed in as [`aws-procedure
 
     Repeat the `delete-route` line for each route listed. **Expected:** `True`, nothing from each `delete-route`, then `deleted` (or `deleting`).
 
-    **A VPC created by hand:** AWS deletes a VPC only once its subnets, internet gateways, security groups other than the default, route tables other than the main one and network ACLs other than the default are gone; the default ones go with the VPC (AWS's [VPC deletion procedure for the command line](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html#delete-vpc-cli)). First what it holds (read-only):
+    **A VPC created by hand:** AWS deletes a VPC only once its security groups other than the default, network ACLs other than the default, subnets, route tables other than the main one, internet gateways and egress-only internet gateways are gone; the default ones go with the VPC. AWS's [VPC deletion procedure for the command line](https://docs.aws.amazon.com/vpc/latest/userguide/delete-vpc.html#delete-vpc-cli) gives the order: "You must use these commands in this order". First what it holds (read-only):
 
     ```bash
     ro=rl-onprem-readonly
@@ -91,51 +91,58 @@ Queries run in Grafana's organization **Security**, signed in as [`aws-procedure
     aws ec2 describe-vpcs --profile "${ro}" --region "${r}" --vpc-ids "${vpc}" --query 'Vpcs[].[CidrBlock,IsDefault,State]' --output text
     aws ec2 describe-network-interfaces --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
       --query 'NetworkInterfaces[].[NetworkInterfaceId,InterfaceType,Description]' --output text
-    aws ec2 describe-subnets --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
-      --query 'Subnets[].SubnetId' --output text
-    aws ec2 describe-internet-gateways --profile "${ro}" --region "${r}" --filters Name=attachment.vpc-id,Values="${vpc}" \
-      --query 'InternetGateways[].InternetGatewayId' --output text
     aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
       --query "SecurityGroups[?GroupName!='default'].GroupId" --output text
-    aws ec2 describe-route-tables --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
-      --query 'RouteTables[?length(Associations[?Main]) == `0`].RouteTableId' --output text
     aws ec2 describe-network-acls --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
       --query 'NetworkAcls[?!IsDefault].NetworkAclId' --output text
+    aws ec2 describe-subnets --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
+      --query 'Subnets[].SubnetId' --output text
+    aws ec2 describe-route-tables --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
+      --query 'RouteTables[?length(Associations[?Main]) == `0`].RouteTableId' --output text
+    aws ec2 describe-internet-gateways --profile "${ro}" --region "${r}" --filters Name=attachment.vpc-id,Values="${vpc}" \
+      --query 'InternetGateways[].InternetGatewayId' --output text
+    aws ec2 describe-egress-only-internet-gateways --profile "${ro}" --region "${r}" \
+      --query "EgressOnlyInternetGateways[?Attachments[?VpcId=='${vpc}']].EgressOnlyInternetGatewayId" --output text
     ```
 
-    **Expected:** the VPC's range, `False` and `available`; then **no network interface**: one means something runs in the VPC (an instance, an endpoint, a load balancer), which is evidence: stop, record it and bring it to the operator before deleting anything; then the subnets, internet gateways, security groups, route tables and network ACLs to delete, each line empty when there are none. Then delete them in that order, and the VPC:
+    **Expected:** the VPC's range, `False` and `available`; then **no network interface**: one means something runs in the VPC (an instance, an endpoint, a load balancer), which is evidence: stop, record it and bring it to the operator before deleting anything; then the security groups, network ACLs, subnets, route tables, internet gateways and egress-only internet gateways (`eigw-...`) to delete, each line empty when there are none. Then delete them in that order, and the VPC:
 
     ```bash
     p=rl-onprem-admin
     ro=rl-onprem-readonly
     r=us-east-1
     vpc='<VPC ID>'
+    for sg in $(aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
+      --query "SecurityGroups[?GroupName!='default'].GroupId" --output text); do
+      aws ec2 delete-security-group --profile "${p}" --region "${r}" --group-id "${sg}" >/dev/null && echo "deleted ${sg}"
+    done
+    for a in $(aws ec2 describe-network-acls --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
+      --query 'NetworkAcls[?!IsDefault].NetworkAclId' --output text); do
+      aws ec2 delete-network-acl --profile "${p}" --region "${r}" --network-acl-id "${a}" && echo "deleted ${a}"
+    done
     for s in $(aws ec2 describe-subnets --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
       --query 'Subnets[].SubnetId' --output text); do
       aws ec2 delete-subnet --profile "${p}" --region "${r}" --subnet-id "${s}" && echo "deleted ${s}"
+    done
+    for t in $(aws ec2 describe-route-tables --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
+      --query 'RouteTables[?length(Associations[?Main]) == `0`].RouteTableId' --output text); do
+      aws ec2 delete-route-table --profile "${p}" --region "${r}" --route-table-id "${t}" && echo "deleted ${t}"
     done
     for g in $(aws ec2 describe-internet-gateways --profile "${ro}" --region "${r}" --filters Name=attachment.vpc-id,Values="${vpc}" \
       --query 'InternetGateways[].InternetGatewayId' --output text); do
       aws ec2 detach-internet-gateway --profile "${p}" --region "${r}" --internet-gateway-id "${g}" --vpc-id "${vpc}" &&
         aws ec2 delete-internet-gateway --profile "${p}" --region "${r}" --internet-gateway-id "${g}" && echo "deleted ${g}"
     done
-    for sg in $(aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
-      --query "SecurityGroups[?GroupName!='default'].GroupId" --output text); do
-      aws ec2 delete-security-group --profile "${p}" --region "${r}" --group-id "${sg}" >/dev/null && echo "deleted ${sg}"
-    done
-    for t in $(aws ec2 describe-route-tables --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
-      --query 'RouteTables[?length(Associations[?Main]) == `0`].RouteTableId' --output text); do
-      aws ec2 delete-route-table --profile "${p}" --region "${r}" --route-table-id "${t}" && echo "deleted ${t}"
-    done
-    for a in $(aws ec2 describe-network-acls --profile "${ro}" --region "${r}" --filters Name=vpc-id,Values="${vpc}" \
-      --query 'NetworkAcls[?!IsDefault].NetworkAclId' --output text); do
-      aws ec2 delete-network-acl --profile "${p}" --region "${r}" --network-acl-id "${a}" && echo "deleted ${a}"
+    for e in $(aws ec2 describe-egress-only-internet-gateways --profile "${ro}" --region "${r}" \
+      --query "EgressOnlyInternetGateways[?Attachments[?VpcId=='${vpc}']].EgressOnlyInternetGatewayId" --output text); do
+      aws ec2 delete-egress-only-internet-gateway --profile "${p}" --region "${r}" --egress-only-internet-gateway-id "${e}" \
+        --query ReturnCode --output text >/dev/null && echo "deleted ${e}"
     done
     aws ec2 delete-vpc --profile "${p}" --region "${r}" --vpc-id "${vpc}" && echo "deleted ${vpc}"
     aws ec2 describe-vpcs --profile "${ro}" --region "${r}" --vpc-ids "${vpc}"
     ```
 
-    **Expected:** a `deleted subnet-...` line for each subnet, `deleted igw-...` for each internet gateway, `deleted sg-...` for each security group, `deleted rtb-...` for each route table and `deleted acl-...` for each network ACL the checks listed; then `deleted vpc-...`; then `InvalidVpcID.NotFound`. A `DependencyViolation` names what still holds the resource: a security group that another group's rule refers to goes once that rule is revoked (`aws ec2 revoke-security-group-ingress --profile "${p}" --region "${r}" --group-id <referring group ID> --security-group-rule-ids <rule ID>`, which prints `True` with `--query Return --output text`), and an internet gateway with a public address still mapped is brought to the operator; then run the block again.
+    **Expected:** a `deleted sg-...` line for each security group, `deleted acl-...` for each network ACL, `deleted subnet-...` for each subnet, `deleted rtb-...` for each route table, `deleted igw-...` for each internet gateway and `deleted eigw-...` for each egress-only internet gateway the checks listed ([delete-egress-only-internet-gateway](https://docs.aws.amazon.com/cli/latest/reference/ec2/delete-egress-only-internet-gateway.html) returns `ReturnCode` `true` on success); then `deleted vpc-...`; then `InvalidVpcID.NotFound`. A `DependencyViolation` names what still holds the resource: a security group that another group's rule refers to goes once that rule is revoked (`aws ec2 revoke-security-group-ingress --profile "${p}" --region "${r}" --group-id <referring group ID> --security-group-rule-ids <rule ID>`, which prints `True` with `--query Return --output text`), and an internet gateway with a public address still mapped is brought to the operator; then run the block again.
 
     **A default VPC created again by hand** (`CreateDefaultVpc`): delete it with the project's script from the `russetleaf-infra` clone, which deletes its subnets, then detaches and deletes its internet gateway, then deletes the VPC, and leaves alone a default VPC with a network interface (exit code `65`). First its dry run, which only reports:
 
@@ -277,7 +284,7 @@ Queries run in Grafana's organization **Security**, signed in as [`aws-procedure
     - **`Root`** (risk high, the steps are reversible except a deletion the attacker made; console steps, root only, since none of them can be done as an IAM role), for the management account's root user, in this order:
         1. **Sign in as root:** open `https://console.aws.amazon.com/`, choose **Root user**, enter the **Username** of the Bitwarden item `AWS russetleaf-management - root login` under **Root user email address**, choose **Next**, enter the item's **Password** and choose **Sign in**, then touch the YubiKey the browser asks for (`yubikey-primary` or `yubikey-backup`). **Expected:** the console opens, and the account menu at the top right shows `russetleaf-management` and the root user. If the password is refused, the attacker has changed it: on the sign-in page, choose **Forgot password?** and reset it from the root email address ([Reset a lost or forgotten root user password](https://docs.aws.amazon.com/IAM/latest/UserGuide/reset-root-password.html)), then go on. If MFA is refused (the attacker has removed both YubiKeys from the account, or both are lost), recover with the alternative factors, as the [AWS management account setup guide](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/aws-management-account/#if-something-goes-wrong) ("Lost both YubiKeys") sets them out: on the root sign-in page, choose **Troubleshoot MFA**, then **Sign in using alternative factors**. AWS sends a link to the root email address, then calls the phone number on the account. There are no recovery codes, which is why the root email address and the phone number are kept current in the break-glass kit. **Expected:** the email from AWS in the root email group's mailbox (the operator's Workspace mailbox), whose link leads to the call to the account's phone number, and then the console, signed in as root. If neither the email nor the call works (an attacker may have changed both), contact AWS Support, and declare the incident SEV1 at once.
         2. **Change the root password** ([Change the password for the AWS account root user](https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-password.html)): choose the account name in the upper right corner, then **Security Credentials**; on the **Account** page, next to **Account settings**, choose **Edit** (the console asks to sign in again); on the **Update account settings** page, under **Password**, choose **Edit**; on the **Update your password** page, fill in **Current password**, **New password** and **Confirm new password**, the new one an [account password](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#generated-passwords-and-passphrases) (24 characters: `A-Z`, `a-z`, `0-9` and `!@#$%^&*`) generated in the Bitwarden item `AWS russetleaf-management - root login` and saved there first; choose **Save changes**. **Expected:** the account settings again, with no error. Then **check the item** ([check of a new Bitwarden item](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/account-sign-in/#checking-a-new-bitwarden-item)): searching Bitwarden for `AWS russetleaf-management - root login` finds exactly one item, its **Username** and **Password** filled, nothing revealed; it **works** when a sign-out and a root sign-in with the password copied from the item, and a YubiKey, succeed; and the **old password is refused**: a sign-in with it (the item's **Password history**) fails. <!-- style: allow -->
-        3. **Remove the attacker's MFA devices** ([Deactivate an MFA device](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_disable.html)): choose the account name, then **Security credentials**; in the **Multi-factor authentication (MFA)** section, for each device other than `yubikey-primary` and `yubikey-backup`, choose the radio button next to it and choose **Remove**, then **Remove**. **Expected:** only `yubikey-primary` and `yubikey-backup` are listed, and the root email address receives AWS's message that a device was deactivated, from `@amazon.com` or `@aws.amazon.com`, for each one removed.
+        3. **Remove the attacker's MFA devices** ([Deactivate an MFA device](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa_disable.html)): choose the account name, then **Security credentials**; if necessary, choose **Continue to Security credentials**; in the **Multi-factor authentication (MFA)** section, for each device other than `yubikey-primary` and `yubikey-backup`, choose the radio button next to it and choose **Remove**, then **Remove**. **Expected:** only `yubikey-primary` and `yubikey-backup` are listed, and the root email address receives AWS's message that a device was deactivated, from `@amazon.com` or `@aws.amazon.com`, for each one removed.
         4. **Delete any root access key** ([Delete access keys for the root user](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user_manage_delete-key.html)): on the same page, in the **Access keys** section, select the key, choose **Actions**, then **Delete**; in the **Delete <access key ID>** dialog box, choose **Deactivate**, enter the access key ID, and choose **Delete**. **Expected:** the **Access keys** section is empty, as the account always keeps it.
         5. **Check the alternate contacts and the root email address** on the **Account** page (choose the account name, then **Account**): the email address, the phone number and the **Alternate contacts** are still the operator's and the account's group address. **Expected:** unchanged; a change is the attacker's, and is put back with **Edit** and **Update** (the contacts are managed by `envs/org`, whose next plan shows any difference).
         6. Follow [`incident-response.md`](incident-response.md). For a member account's root user, these steps do not apply as written: how its root is reached and secured is brought to the operator during the incident.
