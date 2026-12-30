@@ -1,0 +1,46 @@
+# The Application argo-workflows (Phase 2 step 4.6): the Argo project's chart with the
+# workflow controller only (no Argo Server), its values in overlays/onprem/values.yaml,
+# and platform/argo-workflows's own objects (the namespace online-eval, the runner's
+# service account and Role, the network policies, the alerts).
+#
+# DRAFT, NOT SYNCED: this file is kept in the component's folder, where neither the
+# root Application (which syncs bootstrap/onprem/ only) nor any other Application
+# reads it, and the folder's kustomization.yaml does not list it. The step moves it to
+# bootstrap/onprem/argo-workflows.yaml, and adds the AppProject platform's destination
+# for the namespace online-eval, once the README's "To sync" list is done.
+#
+# The chart's CRDs are cluster-scoped, so the sync needs Argo CD's cluster-admin rights
+# (the AppProject platform allows every cluster kind). Wave 3: under decision 2's option
+# A, its ExternalSecret uses the ClusterSecretStore external-secrets-aws (wave 1).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-workflows
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-workflows
+      targetRevision: 2.0.23
+      helm:
+        releaseName: argo-workflows
+        valueFiles:
+          - $values/platform/argo-workflows/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/argo-workflows/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: online-eval
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

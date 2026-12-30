@@ -1,0 +1,156 @@
+# Argo Workflows' values on rl-onprem (Phase 2 step 4.6; ADR 2001 in russetleaf-docs):
+# the Argo project's chart, the workflow controller only, installed in the namespace
+# online-eval, where the daily CronWorkflow online-eval-daily runs.
+#
+# - Namespace install: singleNamespace makes the chart add --namespaced to the controller
+#   and write its Role and RoleBinding in the release namespace, online-eval, instead of
+#   a ClusterRole; the controller sees workflows there only. PENDING the operator: the
+#   spec (Approach, "Controller") puts the controller in a namespace of its own,
+#   argo-workflows, separate from the managed namespace, as Argo's security page says
+#   ("In a namespace-install the managed namespace should therefore not be the
+#   controller's namespace."); this build follows the chart's supported install, with
+#   the controller and the workflows in one namespace, which is a departure from the
+#   spec and that sentence until the operator decides it.
+# - No Argo Server: decision 1 (PENDING the operator) covers only the server, and its
+#   option A, recommended, deploys none.
+# - No workflow archive: persistence is left unset, so nothing is archived; MLflow
+#   keeps each run's record (spec, Approach).
+# - The workflow pods' service account, online-eval-runner, and its Role are in
+#   platform/argo-workflows/base/runner.yaml, so the chart creates neither.
+# - CRDs: the chart's minimal CRDs, rendered as plain objects, which Argo CD applies with
+#   its own cluster-admin rights; the full CRDs would need the chart's pre-install Job,
+#   another image and a ClusterRole that writes CRDs.
+#
+# Images carry their digest in the tag, which the chart prints after the repository.
+
+images:
+  pullPolicy: IfNotPresent
+
+crds:
+  install: true
+  full: false
+  keep: true
+  # Deleting a CRD deletes every object of its kind, the CronWorkflow among them.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+# The aggregated ClusterRoles would widen the cluster's built-in view, edit and admin
+# roles to Argo's kinds; nobody here uses those roles for workflows.
+createAggregateRoles: false
+
+singleNamespace: true
+
+commonLabels:
+  env: prod
+
+workflow:
+  serviceAccount:
+    create: false
+  rbac:
+    create: false
+
+controller:
+  image:
+    registry: quay.io
+    repository: argoproj/workflow-controller
+    # v4.1.8, the chart's appVersion; the multi-architecture index digest, read from
+    # quay.io on 2026-12-30.
+    tag: "v4.1.8@sha256:87c01c73eb277bc16cf84ce24e3acbbbbaa16aa32be614ecad4bc2f8de803e51"
+  workflowNamespaces: []
+  clusterWorkflowTemplates:
+    enabled: false
+  # The pod's labels: the chart's app.kubernetes.io/name and part-of, and env from
+  # commonLabels, which Kyverno's require-labels asks for.
+  # The restricted Pod Security profile at the pod level, as UID 65532 (Checkov's
+  # high-UID check), as Valkey does; the image runs as any user.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+  # PENDING measurement on the cluster: placeholders until the first runs, then set from
+  # kubectl top and checked against rl-onprem-cp03's memory budget (Phase 2 design,
+  # "Memory budget"; spec, Approach, "Controller").
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  # rl-onprem-cp03 (role=main), as the spec and the memory budget place it.
+  nodeSelector:
+    kubernetes.io/os: linux
+    role: main
+  # Every workflow runs as online-eval-runner, on rl-onprem-cp03, with the restricted
+  # profile and the labels Kyverno's require-labels asks for. A finished workflow and
+  # its pods are kept for a while to read their logs with kubectl, then deleted.
+  workflowDefaults:
+    metadata:
+      labels:
+        app.kubernetes.io/name: online-eval
+        app.kubernetes.io/part-of: argo-workflows
+        env: prod
+    spec:
+      serviceAccountName: online-eval-runner
+      nodeSelector:
+        kubernetes.io/os: linux
+        role: main
+      podMetadata:
+        labels:
+          app.kubernetes.io/name: online-eval
+          app.kubernetes.io/part-of: argo-workflows
+          env: prod
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      ttlStrategy:
+        secondsAfterSuccess: 259200
+        secondsAfterFailure: 604800
+      podGC:
+        strategy: OnWorkflowCompletion
+
+# The workflow pods' wait container (the executor) and main containers.
+executor:
+  image:
+    registry: quay.io
+    repository: argoproj/argoexec
+    # v4.1.8; the multi-architecture index digest, read from quay.io on 2026-12-30.
+    tag: "v4.1.8@sha256:b041871f5110d3233f95ccb5e69b3226e19cfad99f7e7d8745285a331efc29ee"
+  # PENDING measurement on the cluster, as the controller's.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+  securityContext:
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+mainContainer:
+  securityContext:
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+
+server:
+  enabled: false

@@ -1,0 +1,98 @@
+# The online evaluation's network policies (Phase 2 step 4.6 spec, Approach, "Network
+# policy": "the workflow pods reach the gateway, MLflow, WordPress's in-cluster Service
+# (decision 2) and the Prometheus endpoint chosen above, and nothing else; the controller
+# reaches the API server only"). One CiliumNetworkPolicy per component, named after it.
+# Nothing reaches either pod: nothing scrapes the controller (no ServiceMonitor), and the
+# kubelet's probes come from the node, which Cilium admits by default.
+#
+# The controller: out, the API server only (it finds it by the Service IP in its
+# environment, so it needs no DNS).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: argo-workflows-controller
+  namespace: online-eval
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: argo-workflows-workflow-controller
+  # Nothing comes in: an empty rule, as Cilium's ingress default-deny example has it.
+  ingress:
+    - {}
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+---
+# The workflow pods: every pod the controller starts carries the label
+# workflows.argoproj.io/workflow. Out: DNS; the API server, where the executor writes its
+# WorkflowTaskResults; the gateway (litellm.llm-gateway:4000, step 2.2); MLflow's tracking
+# server (mlflow-server:5000, step 4.4); and WordPress (decision 2).
+#
+# Not yet here: the Prometheus endpoint, which the build chooses (the Pushgateway, if
+# the cluster has one, or the ConfigMap exporter; spec, Approach, "Metrics to
+# Prometheus"); its rule comes with it. The gateway's and MLflow's own policies admit
+# online-eval when their steps add it (their policies name this step as a later caller).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: online-eval-runner
+  namespace: online-eval
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: workflows.argoproj.io/workflow
+        operator: Exists
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: llm-gateway
+            app.kubernetes.io/name: litellm
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mlflow
+            app.kubernetes.io/name: mlflow-server
+      toPorts:
+        - ports:
+            - port: "5000"
+              protocol: TCP
+    # PENDING decision 2 (the operator): option A, recommended, reads summaries through
+    # WordPress's in-cluster Service (wordpress.wordpress, port 80 to the pods' 8080);
+    # option C, WP-CLI through kubectl exec, would replace this rule with the API
+    # server's, which is already above. WordPress's own policy admits online-eval once
+    # the decision is answered.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: wordpress
+            app.kubernetes.io/name: wordpress
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

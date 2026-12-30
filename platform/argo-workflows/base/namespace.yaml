@@ -1,0 +1,16 @@
+# online-eval (Phase 2 step 4.6 spec, Scope): the workflow controller and the daily
+# online evaluation's workflow pods.
+#
+# - The restricted Pod Security profile: every pod here meets it.
+# - env: prod, as Kyverno's namespace-required-labels asks.
+# - PENDING decision 2 (the operator): its option A adds the label
+#   russetleaf.dev/external-secrets, for the ExternalSecret of the WordPress reader's
+#   application password.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: online-eval
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    env: prod
