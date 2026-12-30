@@ -14,7 +14,10 @@
 # behind its stream's newest entry ("Logs older than half of `max_chunk_age` from the
 # newest entry are rejected", Loki's "Troubleshoot log ingestion", out_of_order /
 # too_far_behind, not retryable), so three nodes sharing one stream would lose the
-# lagging node's lines. KubeAuditLogMissing also needs it to see one silent node. It reads
+# lagging node's lines. KubeAuditLogMissing also needs it to see one silent node.
+# PENDING the operator: the node label is a departure from ADR 1005, decision 11 of
+# the step 4.6 spec (russetleaf-docs #521); until it is answered, merging this branch
+# accepts nothing, and its other option keeps the node in structured metadata. It reads
 # host paths and listens on a host port, so it runs in the privileged namespace
 # logging-host (spec 4.6, decision 1), as root with only DAC_READ_SEARCH: the audit
 # log's directory belongs to nobody (65534) with mode 0700, and /var/log/audit to root.

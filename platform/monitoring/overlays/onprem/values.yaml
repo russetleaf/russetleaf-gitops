@@ -108,6 +108,9 @@ alertmanager:
         # a team's critical alert also reaches #rl-critical and a warning
         # #rl-onprem-alerts (the design's channels; Alertmanager: "If continue is set
         # to false, it stops after the first matching child").
+        # PENDING the operator: whether team alerts continue to the severity routes
+        # (continue: true below) is decision 13 of the step 4.6 spec
+        # (russetleaf-docs #521), not yet answered.
         - receiver: security
           matchers: ['team = "security"']
           continue: true
@@ -130,6 +133,9 @@ alertmanager:
     inhibit_rules:
       # A site that is down silences its own downstream warnings, except security's:
       # an attack can be what took the site down, and its signals must still arrive.
+      # PENDING the operator: leaving security's warnings out of SiteDown's
+      # inhibition (team != "security") is decision 12 of the step 4.6 spec
+      # (russetleaf-docs #521), not yet answered.
       - source_matchers: ['alertname = "SiteDown"']
         target_matchers: ['severity = "warning"', 'team != "security"']
         equal: [site]
