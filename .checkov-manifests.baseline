@@ -414,6 +414,38 @@
             ]
         },
         {
+            "file": "/rendered/kube-bench.yaml",
+            "findings": [
+                {
+                    "resource": "CronJob.kube-bench.kube-bench-rl-onprem-cp01",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_17",
+                        "CKV_K8S_23",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "CronJob.kube-bench.kube-bench-rl-onprem-cp02",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_17",
+                        "CKV_K8S_23",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "CronJob.kube-bench.kube-bench-rl-onprem-cp03",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_17",
+                        "CKV_K8S_23",
+                        "CKV_K8S_40"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/mariadb-operator.yaml",
             "findings": [
                 {
@@ -655,6 +687,24 @@
                 },
                 {
                     "resource": "Pod.local-path-storage.local-path-provisioner.app-local-path-provisioner",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/rendered/trivy-operator.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.trivy-operator.trivy-operator",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.trivy-operator.trivy-operator.app.kubernetes.io/name-trivy-operator.app.kubernetes.io/instance-trivy-operator",
                     "check_ids": [
                         "CKV2_K8S_6"
                     ]

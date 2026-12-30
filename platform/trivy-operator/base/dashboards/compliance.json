@@ -1,0 +1,171 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Cluster compliance (step 7.2, spec decision 3, option A): Trivy Operator's NSA and Pod Security Standards reports, kube-bench's CIS 1.10 counts from Loki, and Trivy's vulnerability counts. The cluster variable matches every cluster, including series with no cluster label, until Phase 3 adds EKS.",
+  "editable": false,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "title": "ComplianceFailuresIncreased runbook",
+      "type": "link",
+      "url": "https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ComplianceFailuresIncreased.md"
+    }
+  ],
+  "panels": [
+    {
+      "type": "row",
+      "title": "Trivy Operator compliance (every 6 hours)",
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 0},
+      "id": 1,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Failing controls by specification",
+      "description": "trivy_cluster_compliance{status=\"Fail\"}: the number of controls each ClusterComplianceReport fails.",
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "gridPos": {"h": 6, "w": 12, "x": 0, "y": 1},
+      "id": 2,
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "orange", "value": 1}]}
+        },
+        "overrides": []
+      },
+      "options": {"colorMode": "background", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (title) (trivy_cluster_compliance{status=\"Fail\", cluster=~\"$cluster\"})",
+          "legendFormat": "{{title}}"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Passing controls by specification",
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "gridPos": {"h": 6, "w": 12, "x": 12, "y": 1},
+      "id": 3,
+      "fieldConfig": {"defaults": {"unit": "none", "color": {"mode": "fixed", "fixedColor": "green"}}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (title) (trivy_cluster_compliance{status=\"Pass\", cluster=~\"$cluster\"})",
+          "legendFormat": "{{title}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Failing controls over time",
+      "description": "The series ComplianceFailuresIncreased compares with its value 24 hours earlier.",
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 7},
+      "id": 4,
+      "fieldConfig": {"defaults": {"unit": "none", "custom": {"lineInterpolation": "stepAfter"}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (title) (trivy_cluster_compliance{status=\"Fail\", cluster=~\"$cluster\"})",
+          "legendFormat": "{{title}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "kube-bench, CIS 1.10 with Sidero Labs' skip list (monthly, from Loki)",
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 15},
+      "id": 5,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "kube-bench totals, worst node in the last 35 days",
+      "description": "The highest pass, fail and warn counts of any node's run in the last 35 days, from the JSON each kube-bench CronJob writes to its log. Failures are compared with docs/security/kube-bench-accepted.yaml (onprem).",
+      "datasource": {"type": "loki", "uid": "${loki}"},
+      "gridPos": {"h": 6, "w": 24, "x": 0, "y": 16},
+      "id": 6,
+      "fieldConfig": {"defaults": {"unit": "none"}, "overrides": [{"matcher": {"id": "byName", "options": "fail"}, "properties": [{"id": "thresholds", "value": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}}, {"id": "color", "value": {"mode": "thresholds"}}]}]},
+      "options": {"colorMode": "value", "graphMode": "none", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "value_and_name"},
+      "targets": [
+        {"refId": "A", "queryType": "instant", "expr": "max(max_over_time({namespace=\"kube-bench\", container=\"kube-bench\", cluster=~\"$cluster\"} | json | unwrap Totals_total_pass [35d]))", "legendFormat": "pass"},
+        {"refId": "B", "queryType": "instant", "expr": "max(max_over_time({namespace=\"kube-bench\", container=\"kube-bench\", cluster=~\"$cluster\"} | json | unwrap Totals_total_fail [35d]))", "legendFormat": "fail"},
+        {"refId": "C", "queryType": "instant", "expr": "max(max_over_time({namespace=\"kube-bench\", container=\"kube-bench\", cluster=~\"$cluster\"} | json | unwrap Totals_total_warn [35d]))", "legendFormat": "warn"}
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Trivy Operator vulnerabilities",
+      "collapsed": false,
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 22},
+      "id": 7,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Image vulnerabilities by severity",
+      "description": "trivy_image_vulnerabilities summed over every scanned image.",
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "gridPos": {"h": 6, "w": 24, "x": 0, "y": 23},
+      "id": 8,
+      "fieldConfig": {"defaults": {"unit": "none"}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "area", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "textMode": "value_and_name"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (severity) (trivy_image_vulnerabilities{cluster=~\"$cluster\"})",
+          "legendFormat": "{{severity}}"
+        }
+      ]
+    }
+  ],
+  "refresh": "5m",
+  "schemaVersion": 39,
+  "tags": ["compliance", "security"],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {"text": "prometheus", "value": "prometheus"},
+        "hide": 0
+      },
+      {
+        "name": "loki",
+        "label": "Loki",
+        "type": "datasource",
+        "query": "loki",
+        "current": {"text": "Loki", "value": "loki"},
+        "hide": 0
+      },
+      {
+        "name": "cluster",
+        "label": "Cluster",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "${datasource}"},
+        "definition": "label_values(trivy_cluster_compliance, cluster)",
+        "query": {"query": "label_values(trivy_cluster_compliance, cluster)", "refId": "cluster"},
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "current": {"text": "All", "value": "$__all"},
+        "refresh": 2,
+        "hide": 0
+      }
+    ]
+  },
+  "time": {"from": "now-7d", "to": "now"},
+  "timezone": "America/New_York",
+  "title": "Compliance",
+  "uid": "rl-compliance",
+  "version": 1
+}

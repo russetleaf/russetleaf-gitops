@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # Trivy Operator (step 7.2).
+    - https://aquasecurity.github.io/helm-charts/
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,11 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Trivy Operator, and kube-bench's privileged namespace (step 7.2).
+    - server: https://kubernetes.default.svc
+      namespace: trivy-operator
+    - server: https://kubernetes.default.svc
+      namespace: kube-bench
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

@@ -1,0 +1,18 @@
+# kube-bench (step 7.2; ADR 3001): its privileged namespace and the three monthly
+# CronJobs, one per node (README).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kube-bench
+labels:
+  - pairs:
+      app.kubernetes.io/name: kube-bench
+      app.kubernetes.io/part-of: kube-bench
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - cronjobs.yaml
+# The image by tag and digest; Renovate updates both.
+images:
+  - name: docker.io/aquasec/kube-bench
+    newTag: v0.17.0@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea

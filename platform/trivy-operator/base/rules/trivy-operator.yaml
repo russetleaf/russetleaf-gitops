@@ -1,0 +1,37 @@
+# Trivy Operator's compliance alert (step 7.2, spec decision 3, option A), to
+# #rl-security by team: security (platform/monitoring/overlays/onprem/values.yaml).
+# Unit tests in tests/trivy-operator.yaml.
+#
+# trivy_cluster_compliance is a gauge per ClusterComplianceReport and status, with the
+# labels title (the report's spec.compliance.title, such as "National Security Agency -
+# Kubernetes Hardening Guidance v1.0"), description and status (Fail or Pass); its value
+# is the number of controls with that status (Trivy Operator 0.37.0,
+# pkg/metrics/collector.go). The reports are rebuilt every 6 hours (compliance.cron), so
+# the count moves in steps.
+#
+# ComplianceFailuresIncreased: a specification has more failing controls than 24 hours
+# earlier. It resolves when the count is back at or under the earlier one, or 24 hours
+# after the rise, when the earlier count catches up; a failure that is still there by
+# then stays on the Compliance dashboard. 15 minutes rides out a scrape gap. A
+# specification with no sample 24 hours earlier (a new one, or the first day) is not
+# compared.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trivy-operator
+spec:
+  groups:
+    - name: trivy-operator
+      rules:
+        - alert: ComplianceFailuresIncreased
+          expr: |
+            max by (title) (trivy_cluster_compliance{status="Fail"})
+            > max by (title) (trivy_cluster_compliance{status="Fail"} offset 24h)
+          for: 15m
+          labels:
+            severity: warning
+            team: security
+          annotations:
+            summary: 'More compliance controls are failing than a day ago: {{ $labels.title }}'
+            description: Trivy Operator's compliance report "{{ $labels.title }}" has {{ $value }} failing controls, more than 24 hours earlier.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ComplianceFailuresIncreased.md

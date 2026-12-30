@@ -1,0 +1,45 @@
+# Unit tests for rules/trivy-operator.yaml (tools/test_alert_rules.py). Samples every
+# 5 minutes, within Prometheus' 5-minute lookback. The NSA report has 10 failing
+# controls for 30 hours, then 12 (a non-compliant workload added) for 10 hours, then 10
+# again (the workload deleted); the Pod Security restricted report stays at 5, and the
+# passing counts do not count.
+rule_files:
+  - trivy-operator.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 5m
+    input_series:
+      - series: 'trivy_cluster_compliance{title="National Security Agency - Kubernetes Hardening Guidance v1.0", description="National Security Agency - Kubernetes Hardening Guidance", status="Fail", job="trivy-operator"}'
+        values: '10x360 12x120 10x120'
+      - series: 'trivy_cluster_compliance{title="National Security Agency - Kubernetes Hardening Guidance v1.0", description="National Security Agency - Kubernetes Hardening Guidance", status="Pass", job="trivy-operator"}'
+        values: '15x360 13x120 15x120'
+      - series: 'trivy_cluster_compliance{title="Kubernetes Pod Security Standards - Restricted", description="Kubernetes Pod Security Standards - Restricted", status="Fail", job="trivy-operator"}'
+        values: '5x600'
+    alert_rule_test:
+      # No sample 24 hours earlier: nothing is compared.
+      - eval_time: 20h
+        alertname: ComplianceFailuresIncreased
+        exp_alerts: []
+      # A day of data, no change.
+      - eval_time: 29h
+        alertname: ComplianceFailuresIncreased
+        exp_alerts: []
+      # The count rose at 30h05m; still inside the rule's 15 minutes at 30h15m.
+      - eval_time: 30h15m
+        alertname: ComplianceFailuresIncreased
+        exp_alerts: []
+      - eval_time: 31h
+        alertname: ComplianceFailuresIncreased
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              title: National Security Agency - Kubernetes Hardening Guidance v1.0
+            exp_annotations:
+              summary: 'More compliance controls are failing than a day ago: National Security Agency - Kubernetes Hardening Guidance v1.0'
+              description: Trivy Operator's compliance report "National Security Agency - Kubernetes Hardening Guidance v1.0" has 12 failing controls, more than 24 hours earlier.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/ComplianceFailuresIncreased.md
+      # The workload deleted: back to 10, resolved.
+      - eval_time: 41h
+        alertname: ComplianceFailuresIncreased
+        exp_alerts: []

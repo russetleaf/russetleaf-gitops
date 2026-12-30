@@ -1,0 +1,121 @@
+# Trivy Operator's values on rl-onprem (step 7.2): vulnerability, configuration, RBAC and
+# exposed-secret reports for every workload, and the cluster compliance reports as
+# Prometheus metrics. The chart is aquasecurity/trivy-operator 0.39.0 (Trivy Operator
+# 0.37.0); keys as in its values.yaml.
+#
+# - Compliance (spec decision 3, option A): the NSA and the two Pod Security Standards
+#   specifications only. The chart's older CIS specification (k8s-cis-1.23) is left out,
+#   since kube-bench runs CIS 1.10 by Sidero Labs' method (platform/kube-bench/), so the
+#   Compliance dashboard shows one CIS number. trivy_cluster_compliance needs no flag;
+#   metricsClusterComplianceInfo (trivy_compliance_info, the per-control metric the
+#   chart warns raises cardinality) stays off.
+#   PENDING 7.2 decision 3 (which benchmark drives the Compliance dashboard and its
+#   alert, a security control, pending the operator in the step 7.2 spec): built as its
+#   recommended option A until it is answered.
+# - Scan Jobs: at most two at once, each held to the chart's Trivy memory limit of
+#   500M, so scans take at most about 1 GB of a node's memory; both the operator and its
+#   scan Jobs stay off rl-onprem-cp02, which becomes the LLM node in Phase 2.
+# - No CPU limits (ADR 1026): the operator has none, and the chart's 500m CPU limit on
+#   the scan Jobs is removed (null), leaving their CPU request and memory limit.
+# - The infrastructure assessment is off: its node-collector Job mounts the nodes'
+#   /etc, /var/lib and /lib/systemd, which the restricted namespace refuses and which
+#   kube-bench's Sidero Labs skip list shows Talos does not have where the collector
+#   looks. Turning it on is decision 6 of the step 7.2 spec (on russetleaf-docs main
+#   since #740), pending (PENDING the operator).
+# - Every pod runs as UID 65534 within the restricted Pod Security profile, with images
+#   pinned by tag and digest; Renovate updates them with the chart's version. The images
+#   come from Docker Hub (docker.io/aquasec), already the source of Falco's and other
+#   images, rather than the chart's default mirror.gcr.io; the digests are the same on
+#   both. The scan Jobs still download Trivy's vulnerability databases from the chart's
+#   default, mirror.gcr.io/aquasec/trivy-db and trivy-java-db: where they come from is
+#   decision 7 of the step 7.2 spec (on russetleaf-docs main since #740), pending
+#   (PENDING the operator; Docker Hub's anonymous pull limit against a new registry).
+operator:
+  # The chart's default (true) adds three rules to the operator's ClusterRole
+  # (templates/rbac/clusterrole.yaml): create, get and update on every Secret in the
+  # cluster, get on every ServiceAccount (serviceaccounts) and get on nodes/proxy, so
+  # that scan Jobs can use a workload's image pull secrets, found through its
+  # ServiceAccount, for private registries. Every image here is public (no workload has
+  # imagePullSecrets), so the rules are not granted; the operator keeps its Role for
+  # Secrets in its own namespace.
+  # PENDING (decision 8 of the step 7.2 spec, Trivy Operator's cluster-wide rights on
+  # Secrets, ServiceAccounts and nodes/proxy): a change to a credential's permissions,
+  # the operator's decision; built as false until it is answered.
+  accessGlobalSecretsAndServiceAccount: false
+  scanJobsConcurrentLimit: 2
+  infraAssessmentScannerEnabled: false
+  clusterComplianceEnabled: true
+  metricsClusterComplianceInfo: false
+  # The report kinds' own metrics stay at the chart's defaults (findings on, the
+  # high-cardinality per-ID metrics off).
+
+image:
+  registry: docker.io
+  repository: aquasec/trivy-operator
+  tag: 0.37.0@sha256:4dfe61ed257069e865b695f4bf9b7a03c858507aa14a281358902c7716048a46
+
+trivy:
+  image:
+    registry: docker.io
+    repository: aquasec/trivy
+    tag: 0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  # The chart's scan Job resources without its 500m CPU limit (ADR 1026); Helm merges
+  # these into the chart's, and null removes the key.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 100M
+    limits:
+      cpu: null
+      memory: 500M
+
+trivyOperator:
+  scanJobAffinity: &off-cp02
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: NotIn
+                values:
+                  - rl-onprem-cp02
+  scanJobPodTemplatePodSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  scanJobPodTemplateContainerSecurityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    privileged: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+
+compliance:
+  specs:
+    - k8s-nsa-1.0
+    - k8s-pss-baseline-0.1
+    - k8s-pss-restricted-0.1
+
+serviceMonitor:
+  enabled: true
+
+affinity: *off-cp02
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+# No CPU limit (ADR 1026); a memory limit.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
