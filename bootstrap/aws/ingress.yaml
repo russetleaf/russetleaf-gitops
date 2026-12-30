@@ -7,6 +7,10 @@
 # Without cert-manager, the chart generates the webhook's certificate and CA at each
 # render, so every render differs from the cluster; Argo CD ignores those fields and, with
 # RespectIgnoreDifferences, keeps the ones created together at the first sync.
+# PENDING: the webhook's certificate is a use of cryptography, the operator's decision 1 of
+# the Phase 3 step 2.2 spec, pending, in russetleaf-docs pull request #636 (option A,
+# recommended, is this chart-generated pair until step 2.4). Until it is answered, the
+# ignoreDifferences entries below stay as first built.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -34,6 +38,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system
+  # PENDING: decision 1 of the Phase 3 step 2.2 spec (the webhook certificate), above.
   ignoreDifferences:
     - kind: Secret
       name: aws-load-balancer-tls

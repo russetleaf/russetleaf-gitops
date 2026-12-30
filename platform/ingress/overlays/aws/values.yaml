@@ -7,8 +7,10 @@
 # kube-system/aws-load-balancer-controller and its role rl-aws-lb-controller-alb are in
 # russetleaf-infra/envs/aws (Phase 3 step 1.7); Pod Identity is one of the two methods the
 # controller's installation guide marks as recommended, and needs no service account
-# annotation. The role's policy must be the controller's v3.8.0 iam_policy.json, which
-# includes ec2:DescribeVpcs for the VPC lookup by tag below.
+# annotation. The role's policy waits on decision 8 of the Phase 3 step 1.7 spec, pending
+# the operator (recommended: B, a policy narrowed to the project's use of the controller's
+# v3.8.0 iam_policy.json); either policy keeps ec2:DescribeVpcs for the VPC lookup by tag
+# below.
 #
 # The chart has no digest value, so the image's tag carries the digest; Renovate updates
 # it with the chart's version.
