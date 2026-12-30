@@ -25,6 +25,7 @@ The same for `rl-onprem-cp02` and `rl-onprem-cp03`. **Expected:** `total_fail` i
 
 ## Not yet here
 
+- **The benchmark version** (pending): `--benchmark cis-1.10` is the step 7.2 spec's decision 5, pending the operator (CIS 1.10, or the newer 2.1.0 that meets [ADR 3001](https://docs.russetleaf.dev/phase-3-aws-russetleaf-dev/adr/3001-kube-bench-eks-only/)'s revisit trigger); each CronJob carries a `PENDING` comment, and the version stays 1.10 until the decision is answered.
 - **The Kyverno exception** `kube-bench-host-access` (`hostPID: true` and the root user, for the pods of these three CronJobs only): step 6.1's policies are on russetleaf-gitops pull request #48, not merged, which already lists `kube-bench` among the namespaces allowed `privileged`; the exception and `docker.io/aquasec/kube-bench` in the allowed registries are added there, or in this folder once Kyverno is on `main`.
 - **The counts in `#rl-security`** with the failures not in the accepted-findings file flagged: the JSON reaches Loki through step 4.6's Alloy; how the counts are posted (a Loki rule, or a step in the Job with the Slack webhook) is built with step 4.6's Loki.
 - **The accepted-findings file,** `docs/security/kube-bench-accepted.yaml` (`onprem`), which needs the step 7.2 spec's decision 1 for the CIS manual items, and the first results, `docs/security/kube-bench-onprem-<date>.md`, from the first run.

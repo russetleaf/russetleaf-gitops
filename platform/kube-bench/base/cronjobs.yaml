@@ -70,6 +70,9 @@ spec:
                 - run
                 - --targets
                 - master,node
+                # PENDING: the benchmark version is the step 7.2 spec's decision 5
+                # (pending the operator: CIS 1.10 or the newer 2.1.0, ADR 3001's
+                # revisit trigger); cis-1.10 stays until it is answered.
                 - --benchmark
                 - cis-1.10
                 - --skip
@@ -137,6 +140,9 @@ spec:
                 - run
                 - --targets
                 - master,node
+                # PENDING: the benchmark version is the step 7.2 spec's decision 5
+                # (pending the operator: CIS 1.10 or the newer 2.1.0, ADR 3001's
+                # revisit trigger); cis-1.10 stays until it is answered.
                 - --benchmark
                 - cis-1.10
                 - --skip
@@ -204,6 +210,9 @@ spec:
                 - run
                 - --targets
                 - master,node
+                # PENDING: the benchmark version is the step 7.2 spec's decision 5
+                # (pending the operator: CIS 1.10 or the newer 2.1.0, ADR 3001's
+                # revisit trigger); cis-1.10 stays until it is answered.
                 - --benchmark
                 - cis-1.10
                 - --skip

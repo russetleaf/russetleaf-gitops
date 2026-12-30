@@ -17,14 +17,15 @@
 # - The infrastructure assessment is off: its node-collector Job mounts the nodes'
 #   /etc, /var/lib and /lib/systemd, which the restricted namespace refuses and which
 #   kube-bench's Sidero Labs skip list shows Talos does not have where the collector
-#   looks. Turning it on is the step 7.2 spec's pending decision 5.
+#   looks. Turning it on is pending decision 6 in docs #756 (the step 7.2 spec's
+#   draft; not yet merged).
 # - Every pod runs as UID 65534 within the restricted Pod Security profile, with images
 #   pinned by tag and digest; Renovate updates them with the chart's version. The images
 #   come from Docker Hub (docker.io/aquasec), already the source of Falco's and other
 #   images, rather than the chart's default mirror.gcr.io; the digests are the same on
 #   both. The scan Jobs still download Trivy's vulnerability databases from the chart's
 #   default, mirror.gcr.io/aquasec/trivy-db and trivy-java-db: where they come from is
-#   the step 7.2 spec's pending decision 6 (Docker Hub's anonymous pull limit against a
+#   pending decision 7 in docs #756 (Docker Hub's anonymous pull limit against a
 #   new registry).
 operator:
   # The chart's default (true) adds three rules to the operator's ClusterRole
