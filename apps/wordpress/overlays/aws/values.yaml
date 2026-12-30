@@ -88,16 +88,32 @@ mail:
 # Three replicas, the HorizontalPodAutoscaler in this folder (hpa.yaml) scales 3 to 10.
 replicaCount: 3
 
-# Step 1.4 decision 2 (answered C; record pending in russetleaf-docs
-# agent/p3-1.4-d2-record): a dedicated Karpenter pool rl-use1-web with a
-# taint only WordPress tolerates. The chart's placement selects nodes by one
-# label and spreads the pods over that label's values with DoNotSchedule; on AWS the
-# spread is over zones with ScheduleAnyway, and the pool's taint needs a toleration
-# (chart extension 4 below), so the node selection is off here until step 1.4
-# decision 2's record merges.
+# Step 1.4 decision 2 (decided 2026-12-29: C; russetleaf-docs
+# docs/specs/phase-3/1.4-eks-cluster.md): WordPress runs on a dedicated, tainted
+# Karpenter node pool (host pinning by sensitivity, NIST SP 800-190 4.3.4), with a node
+# affinity and a toleration here; no isolated pods. Step 2.3 builds the pool, whose
+# nodes carry the label workload=wordpress and the taint dedicated=wordpress:NoSchedule;
+# the pool's name and limits stay pending under step 2.3 decisions 3 and 4.
+#
+# The node affinity: the chart renders placement as a required nodeAffinity,
+# workload In [wordpress]. It also spreads the pods over the same label with
+# DoNotSchedule, which with one value is a single domain and spreads nothing; the
+# spread by zone is chart extension 4 below.
 placement:
-  nodeLabel: karpenter.sh/nodepool
-  nodeLabelValues: []
+  nodeLabel: workload
+  nodeLabelValues:
+    - wordpress
+# The toleration: the chart's schema has no tolerations key and refuses unknown keys,
+# so it is set here once chart extension 4 adds the key, as:
+#
+# tolerations:
+#   - key: dedicated
+#     operator: Equal
+#     value: wordpress
+#     effect: NoSchedule
+#
+# Until then no pod tolerates the pool's taint and the pods stay Pending; the chart's
+# digest is pending too (bootstrap/aws/wordpress.yaml), so nothing syncs before both.
 
 apache:
   # PENDING with chart extension 1: 10 workers x 10 pods at the HPA's maximum is 100
@@ -136,7 +152,9 @@ podDisruptionBudget:
 #    (Pod Identity) when no secretName is given.
 # 3. mail through the SES API with Pod Identity, under step 1.7 decision 1 A.
 # 4. placement by zone: topologySpreadConstraints on topology.kubernetes.io/zone with
-#    whenUnsatisfiable ScheduleAnyway, and tolerations for the rl-use1-web pool's taint.
+#    whenUnsatisfiable ScheduleAnyway, kept apart from the node affinity's label, and a
+#    tolerations key for the pool's taint dedicated=wordpress:NoSchedule (step 1.4
+#    decision 2 C), set as shown under placement above.
 # 5. cache.tls: Valkey over TLS (ElastiCache requires it), verified against the system
 #    CAs; the object-cache drop-in's scheme tls://.
 # 6. A TLS port on the pods (8443, a cert-manager certificate from the internal CA) and a
