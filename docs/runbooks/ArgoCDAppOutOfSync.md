@@ -68,7 +68,7 @@ kubectl config set-context --current --namespace=argocd
 
     **Expected:** once Argo CD has applied the revert, Check 1 shows `Synced` and `Healthy` and an empty diff.
 
-- **An emergency change outside Git:** open the pull request that records or reverts it (the 24-hour rule in [`incident-response.md`](incident-response.md)).
+- **An emergency change outside Git:** open the pull request that records or reverts it, then turn auto-sync back on (the 24-hour rule in [`incident-response.md`](incident-response.md), and steps 4 and 5 of [`emergency-change.md`](emergency-change.md)).
 
     **Expected:** once it is merged and applied, Check 1 shows `Synced` and `Healthy` and an empty diff, and the alert resolves.
 
