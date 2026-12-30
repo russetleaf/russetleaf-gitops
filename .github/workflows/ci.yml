@@ -44,12 +44,22 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
-          install_args: uv helm kustomize kubeconform pipx:checkov aqua:prometheus/prometheus
+          install_args: uv helm kustomize kubeconform pipx:checkov aqua:prometheus/prometheus aqua:slok/sloth
+      - name: Validate the SLO specs and check the generated rules
+        # Sloth's specs (step 8.1) validated, then generated again over the 28-day
+        # window; a generated rule edited by hand, or a spec changed without
+        # regenerating, differs from the committed rules and fails the build.
+        run: |
+          sloth validate --default-slo-period=28d -i platform/sloth/specs
+          generated="$(mktemp -d)"
+          sloth generate --default-slo-period=28d -i platform/sloth/specs -o "${generated}"
+          diff -r --exclude=tests "${generated}" platform/sloth/base/rules
       - name: Check and test the alert rules
         # promtool check rules and promtool test rules on every PrometheusRule and its
         # unit tests (step 4.4); a broken rule or a failed test fails the build.
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/test_alert_rules.py
-      - name: Test the render tool
+      - name: Test the tools
+        # The render tool's and tools/error_budget.py's unit tests (step 8.1)
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/render_manifests.py --out rendered

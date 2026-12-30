@@ -1,0 +1,14 @@
+# Windows left out of the SLOs' error budgets (step 8.1): documented external incidents
+# that the cluster cannot fix, such as an outage of the internet connection or of a
+# supplier. Each is added in a pull request, with the SLO's Sloth ID
+# (<service>-<slo name>, such as site-availability), the start and end in UTC (ISO 8601,
+# ending in Z) and the link to the incident record. tools/error_budget.py leaves each
+# window out of the budget the error-budget check reads; the burn-rate alerts are not
+# changed, since they describe the burn now, not the budget left.
+#
+# exclusions:
+#   - slo: site-availability
+#     start: "2027-01-10T14:00:00Z"
+#     end: "2027-01-10T15:30:00Z"
+#     incident: <link to the incident record>
+exclusions: []

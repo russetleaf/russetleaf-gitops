@@ -1,0 +1,298 @@
+# Unit tests for rules/site.yaml (tools/test_alert_rules.py), the rules Sloth generates
+# from platform/sloth/specs/site.yaml over a 28-day window (step 8.1). The burn-rate
+# factors of the 28-day catalog are 13.44 (2% of the budget in 1 hour), 5.6 (5% in 6
+# hours), 2.8 (10% in 1 day) and about 0.933 (10% in 3 days). Each test feeds steady
+# counters for 80 minutes, so every window's error ratio equals the counters' ratio, and
+# checks each alert on both sides of its threshold. With every window equal, each alert
+# fires at the lower of its two pairs' thresholds (the 6-hour pair for the page, the
+# 3-day pair for the ticket):
+#
+# - availability (budget 0.005): page above 5.6 * 0.005 = 0.028, ticket above
+#   0.933 * 0.005 = 0.00467;
+# - latency (budget 0.05): page above 5.6 * 0.05 = 0.28, ticket above
+#   0.933 * 0.05 = 0.0467;
+# - the exhausted-budget alerts when the 28-day ratio reaches the budget (remaining
+#   budget at or below zero).
+rule_files:
+  - site.rules.yaml
+evaluation_interval: 1m
+
+tests:
+  # Availability: 7% errors (14 of 200 a minute), above the page threshold.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="2"}'
+        values: '0+186x80'
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}'
+        values: '0+14x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: critical
+              sloth_severity: page
+            exp_annotations: &availability_page_annotations
+              summary: The site's availability is burning its 28-day error budget too fast
+              description: Non-5xx responses for WordPress at the gateway are failing fast enough to spend the 99.5% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetBurn.md
+              title: (page) site availability SLO error budget burn rate is too fast.
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: &availability_ticket_annotations
+              summary: The site's availability is burning its 28-day error budget too fast
+              description: Non-5xx responses for WordPress at the gateway are failing fast enough to spend the 99.5% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetBurn.md
+              title: (ticket) site availability SLO error budget burn rate is too fast.
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetExhausted
+        exp_alerts:
+          - exp_labels: &availability_exhausted_labels
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              sloth_window: 4w
+              severity: notice
+              team: deploys
+            exp_annotations: &availability_exhausted_annotations
+              summary: The site's availability budget looks exhausted; the error-budget check on the production pull request decides
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteAvailabilityBudgetExhausted.md
+
+  # Availability: 2.9% errors (5.8 of 200), just above the page threshold.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="2"}'
+        values: '0+194.2x80'
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}'
+        values: '0+5.8x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: critical
+              sloth_severity: page
+            exp_annotations: *availability_page_annotations
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *availability_ticket_annotations
+
+  # Availability: 2.7% errors (5.4 of 200), just below the page threshold, above the
+  # ticket's.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="2"}'
+        values: '0+194.6x80'
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}'
+        values: '0+5.4x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *availability_ticket_annotations
+
+  # Availability: 0.55% errors (1.1 of 200), above the ticket threshold and the budget.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="2"}'
+        values: '0+198.9x80'
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}'
+        values: '0+1.1x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-availability
+              sloth_service: site
+              sloth_slo: availability
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *availability_ticket_annotations
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetExhausted
+        exp_alerts:
+          - exp_labels: *availability_exhausted_labels
+            exp_annotations: *availability_exhausted_annotations
+
+  # Availability: 0.45% errors (0.9 of 200), below the ticket threshold and inside the
+  # budget: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="2"}'
+        values: '0+199.1x80'
+      - series: 'envoy_cluster_upstream_rq_xx{envoy_cluster_name="wordpress:wordpress:80", envoy_response_code_class="5"}'
+        values: '0+0.9x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetBurn
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: SiteAvailabilityBudgetExhausted
+        exp_alerts: []
+
+  # Latency: 70% of requests over 1 second (30 of 100 under), above the page threshold.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}'
+        values: '0+100x80'
+      - series: 'envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}'
+        values: '0+30x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: critical
+              sloth_severity: page
+            exp_annotations: &latency_page_annotations
+              summary: The site's latency is burning its 28-day error budget too fast
+              description: Requests over 1 second are spending the 95% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteLatencyBudgetBurn.md
+              title: (page) site latency SLO error budget burn rate is too fast.
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: &latency_ticket_annotations
+              summary: The site's latency is burning its 28-day error budget too fast
+              description: Requests over 1 second are spending the 95% objective's budget early; the page fires at 2% of the budget in 1 hour or 5% in 6 hours, the ticket at 10% in 1 or 3 days.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteLatencyBudgetBurn.md
+              title: (ticket) site latency SLO error budget burn rate is too fast.
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetExhausted
+        exp_alerts:
+          - exp_labels: &latency_exhausted_labels
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              sloth_window: 4w
+              severity: notice
+              team: deploys
+            exp_annotations: &latency_exhausted_annotations
+              summary: The site's latency budget looks exhausted; the error-budget check on the production pull request decides
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SiteLatencyBudgetExhausted.md
+
+  # Latency: 29% over 1 second, just above the page threshold.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}'
+        values: '0+100x80'
+      - series: 'envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}'
+        values: '0+71x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: critical
+              sloth_severity: page
+            exp_annotations: *latency_page_annotations
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *latency_ticket_annotations
+
+  # Latency: 27% over 1 second, just below the page threshold, above the ticket's.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}'
+        values: '0+100x80'
+      - series: 'envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}'
+        values: '0+73x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *latency_ticket_annotations
+
+  # Latency: 5.5% over 1 second, above the ticket threshold and the budget.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}'
+        values: '0+100x80'
+      - series: 'envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}'
+        values: '0+94.5x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              site: dev
+              sloth_id: site-latency
+              sloth_service: site
+              sloth_slo: latency
+              severity: warning
+              sloth_severity: ticket
+            exp_annotations: *latency_ticket_annotations
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetExhausted
+        exp_alerts:
+          - exp_labels: *latency_exhausted_labels
+            exp_annotations: *latency_exhausted_annotations
+
+  # Latency: 4% over 1 second, below the ticket threshold and inside the budget: nothing
+  # fires.
+  - interval: 1m
+    input_series:
+      - series: 'envoy_cluster_upstream_rq_time_count{envoy_cluster_name="wordpress:wordpress:80"}'
+        values: '0+100x80'
+      - series: 'envoy_cluster_upstream_rq_time_bucket{envoy_cluster_name="wordpress:wordpress:80", le="1000"}'
+        values: '0+96x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetBurn
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: SiteLatencyBudgetExhausted
+        exp_alerts: []
