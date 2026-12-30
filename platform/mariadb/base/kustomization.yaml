@@ -1,5 +1,6 @@
 # The russetleaf.dev database (step 4.5): WordPress's namespace, the MariaDB with its
-# database, users and generated passwords, the backup and its AWS key, and the alerts
+# database, users and generated passwords, the backup and its AWS key, the replica
+# recovery's PhysicalBackup template and its AWS key, and the alerts
 # (their promtool tests are in rules/tests/). ../tests/ holds the acceptance tests'
 # manifests, applied by hand and not part of this build (README).
 #
@@ -21,4 +22,5 @@ resources:
   - database.yaml
   - externalsecrets.yaml
   - backup.yaml
+  - physicalbackup.yaml
   - rules/mariadb.yaml
