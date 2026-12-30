@@ -191,6 +191,12 @@ lapi:
       cpu: 100m
       memory: 256Mi
     limits:
+      # PENDING THE OPERATOR: the CPU limit departs from ADR 1026 (no CPU limits
+      # by default; only to protect a specific neighbor, and it names none for
+      # the Local API).
+      # It is improvement I1-211, settled with decision 3 of the Phase 3 step 2.2 spec
+      # (russetleaf-docs pull request #636): removed, with Checkov's CKV_K8S_11 recorded
+      # in the baseline, or kept under an update to the ADR. Until then it stays as built.
       cpu: 500m
       memory: 500Mi
   # Both volumes kept: with the configuration on a volume the chart needs no Job (with
@@ -253,6 +259,12 @@ agent:
       cpu: 100m
       memory: 128Mi
     limits:
+      # PENDING THE OPERATOR: the CPU limit departs from ADR 1026 (no CPU limits
+      # by default; only to protect a specific neighbor, and it names none for
+      # the agent).
+      # It is improvement I1-211, settled with decision 3 of the Phase 3 step 2.2 spec
+      # (russetleaf-docs pull request #636): removed, with Checkov's CKV_K8S_11 recorded
+      # in the baseline, or kept under an update to the ADR. Until then it stays as built.
       cpu: 500m
       memory: 250Mi
   metrics:
