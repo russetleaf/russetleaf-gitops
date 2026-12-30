@@ -8,7 +8,7 @@ The Jobs of Phase 2 [step 2.6](https://docs.russetleaf.dev/specs/phase-2/2.6-bur
 - `kustomization.yaml`: the script as the ConfigMap `burst-posts`, and the network policies.
 - `networkpolicy.yaml`: the `CiliumNetworkPolicy`s `burst-posts`, `burst-send` and `burst-posts-mariadb` ("Network flows", below).
 - `posts-job.yaml`: the Job `burst-posts-<action>`, WP-CLI in staging WordPress's own image, built as the staging scrub's Job (step 5.6): the database user from `wordpress-db-active`, throwaway keys and salts, no Valkey.
-- `send-job.yaml`: the Job `burst-send-<run>`, `perf/burst.py` in the summarizer's image, with the staging WordPress credential's send-only key as files. Its Secret's name and keys and the script's path in the image are placeholders until step 1.2's decision 6, step 1.4's decision 2 and step 2.4's `Dockerfile` settle them (the comment at the top of the file).
+- `send-job.yaml`: the Job `burst-send-<run>`, `perf/burst.py` in the summarizer's image, with the staging WordPress credential's send-only key as files. Its Secret's name and keys are placeholders until step 1.2's decision 6 and step 1.4's decision 2 settle them. Its image and the script's path in it are **pending Phase 2 step 2.6's decision 1** (which image runs the burst sender), since step 2.4's `Dockerfile` copies only `src/` and `prompts/`, not `perf/` (the comment at the top of the file).
 
 The posts are 500 published posts titled `Burst test post 001` to `500`, each six of twelve paragraphs written for the test, tagged `burst-test`.
 
