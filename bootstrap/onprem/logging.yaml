@@ -14,7 +14,7 @@
 # Helm repository (I1-165). The charts are signed with GnuPG (a Helm provenance file
 # beside each chart; key fingerprint 84275654C470636BB88BDCD1C0EA64E52D7A0D41), not with
 # cosign, and CI's render (tools/render_manifests.py) verifies this version's signature.
-# PENDING (I1-165, a control, the operator's): Argo CD checks no Helm chart signature
+# PENDING (P1 7.4 decision 7, a control, the operator's): Argo CD checks no Helm chart signature
 # (its source integrity covers Git commits only), so the chart Argo CD pulls is matched
 # to the verified one only by its version tag; whether to add an in-cluster check, or
 # to accept CI's, waits for the operator's decision.
