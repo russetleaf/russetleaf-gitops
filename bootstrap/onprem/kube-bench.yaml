@@ -2,8 +2,8 @@
 # after every upgrade, by Sidero Labs' method for Talos, in its own privileged namespace
 # (platform/kube-bench/README.md). It needs nothing from another Application, so wave 0.
 #
-# PENDING (step 7.2's decisions 1, 2, 4 and 5, and 6 and 7, proposed in russetleaf-docs
-# #756, pending; the operator's): manual sync, with no syncPolicy, until they are
+# PENDING (step 7.2's decisions 1, 2 and 4 to 8, on russetleaf-docs main since #740,
+# pending; the operator's): manual sync, with no syncPolicy, until they are
 # answered.
 # The root Application syncs this folder, so an automated policy would deploy the
 # privileged CronJobs as soon as this file reached main. Once they are answered, a
