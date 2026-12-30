@@ -54,9 +54,14 @@ alloy:
     requests:
       cpu: 20m
       memory: 64Mi
-    # No CPU limit (ADR 1026: CPU limits only to protect a specific neighbor); the CPU
-    # request weights this pod under contention, and the memory limit stays.
+    # A CPU limit, as ADR 1026 allows where a specific neighbor needs protecting: this is
+    # the cluster's only public endpoint whose callers are machines (threat model B15),
+    # so a flood of requests from the internet must not take the CPU that etcd and the
+    # platform need on the same node. The threat model's B15 denial-of-service row counts
+    # Alloy's CPU and memory limits. Half a core is the agent's choice (reversible): far
+    # above Firehose's steady load, and a cap on a flood; the memory limit stays.
     limits:
+      cpu: 500m
       memory: 256Mi
   configMap:
     content: |
