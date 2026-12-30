@@ -1,0 +1,790 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "name": "New model or prompt version",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "expr": "count by (model, prompt_version) (summarizer_online_eval_sample_size) unless count by (model, prompt_version) (summarizer_online_eval_sample_size offset 1h)",
+        "step": "1h",
+        "titleFormat": "New in online evaluation",
+        "textFormat": "{{model}} {{prompt_version}}",
+        "useValueForTime": false
+      }
+    ]
+  },
+  "description": "The daily online evaluation (Phase 2 step 4.6): the gate's rules and judge on a sample of the day's summaries, per model and prompt version, and Evidently's input drift against the evaluation set. The annotation marks the first run that scored a model or prompt version, which follows a routing or prompt change. The same figures, with the scored sample and the drift reports, are in MLflow's experiment post-summarizer-online-evaluation.",
+  "editable": false,
+  "graphTooltip": 1,
+  "links": [],
+  "panels": [
+    {
+      "type": "row",
+      "title": "Freshness",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Time since the last successful run",
+      "description": "time() minus summarizer_online_eval_last_success_timestamp_seconds. OnlineEvalStale fires after 36 hours; the run is daily at 02:00 New York time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 2,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 93600
+              },
+              {
+                "color": "red",
+                "value": 129600
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "time() - max(summarizer_online_eval_last_success_timestamp_seconds)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Input drift share (last run)",
+      "description": "summarizer_input_drift_share: the share of descriptor columns Evidently found drifted from the evaluation set. Dataset drift is Evidently's default, at least 50% of columns.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 3,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max(summarizer_input_drift_share)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "Summaries scored (last run)",
+      "description": "summarizer_online_eval_sample_size, summed over the selected models and prompt versions.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 4,
+      "gridPos": {
+        "h": 4,
+        "w": 8,
+        "x": 16,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "auto",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum(max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Quality per model and prompt version",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "id": 5,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Pass ratio (daily run)",
+      "description": "summarizer_online_eval_pass_ratio: the share of the day's sampled summaries that passed the gate's rules and judge floor. The dashed line is the SLO's 95% target.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 6,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (model, prompt_version) (summarizer_online_eval_pass_ratio{model=~\"$model\", prompt_version=~\"$prompt_version\"})",
+          "legendFormat": "{{model}} {{prompt_version}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Pass ratio, 3 days weighted by sample size",
+      "description": "What SummaryQualityDegraded (reason pass_ratio) compares with 0.95: hourly steps of the pass ratio times the sample size, summed over 3 days and divided by the summed sample sizes. The alert also needs at least 10 samples in the 3 days.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum_over_time((max by (model, prompt_version) (summarizer_online_eval_pass_ratio{model=~\"$model\", prompt_version=~\"$prompt_version\"}) * on (model, prompt_version) max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[3d:1h]) / sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[3d:1h])",
+          "legendFormat": "{{model}} {{prompt_version}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Judge score, mean and minimum (daily run)",
+      "description": "summarizer_online_eval_judge_score: the gate's judge's faithfulness score, 1 to 5, of the day's sample (stat mean and min).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 1,
+          "max": 5
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (model, prompt_version, stat) (summarizer_online_eval_judge_score{model=~\"$model\", prompt_version=~\"$prompt_version\"})",
+          "legendFormat": "{{model}} {{prompt_version}} {{stat}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Judge mean, 3 days against its longer average",
+      "description": "What SummaryQualityDegraded (reason judge_score) compares: the 3-day weighted judge mean (A) and its average over 28 days (B); the alert fires when A is more than 0.5 below B. PENDING decision 5 of the step 4.6 spec: Prometheus keeps 15 days, so B averages only the days Prometheus still holds until the retention is decided.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 9,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter"
+          },
+          "min": 1,
+          "max": 5
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "sum_over_time((max by (model, prompt_version) (summarizer_online_eval_judge_score{model=~\"$model\", prompt_version=~\"$prompt_version\", stat=\"mean\"}) * on (model, prompt_version) max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[3d:1h]) / sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[3d:1h])",
+          "legendFormat": "3 days {{model}} {{prompt_version}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "B",
+          "expr": "sum_over_time((max by (model, prompt_version) (summarizer_online_eval_judge_score{model=~\"$model\", prompt_version=~\"$prompt_version\", stat=\"mean\"}) * on (model, prompt_version) max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[28d:1h]) / sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"}))[28d:1h])",
+          "legendFormat": "28 days {{model}} {{prompt_version}}"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Sample size (daily run)",
+      "description": "summarizer_online_eval_sample_size: the summaries sampled and scored per model and prompt version. The quality alert needs at least 10 in 3 days.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 10,
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "bars",
+            "lineInterpolation": "stepAfter"
+          },
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (model, prompt_version) (summarizer_online_eval_sample_size{model=~\"$model\", prompt_version=~\"$prompt_version\"})",
+          "legendFormat": "{{model}} {{prompt_version}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Input drift against the evaluation set",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "id": 11,
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Drift share",
+      "description": "summarizer_input_drift_share: the share of descriptor columns that drifted. InputDriftDetected fires when it is at least 0.5 on 3 runs in a row.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 12,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 31
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max(summarizer_input_drift_share)",
+          "legendFormat": "drift share"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Drift score per descriptor",
+      "description": "summarizer_input_drift_score: Evidently's score per descriptor, a p-value or a distance depending on the method it chose for the column type, so compare a descriptor with its own history rather than with the others.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "id": 13,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 31
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "min",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "A",
+          "expr": "max by (descriptor) (summarizer_input_drift_score)",
+          "legendFormat": "{{descriptor}}"
+        }
+      ]
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "mlops",
+    "online-evaluation",
+    "summarizer"
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "label": "Data source",
+        "type": "datasource",
+        "query": "prometheus",
+        "current": {
+          "selected": false,
+          "text": "default",
+          "value": "default"
+        },
+        "hide": 0,
+        "refresh": 1
+      },
+      {
+        "name": "model",
+        "label": "Model",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(summarizer_online_eval_sample_size, model)",
+        "query": {
+          "query": "label_values(summarizer_online_eval_sample_size, model)",
+          "refId": "model"
+        },
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {}
+      },
+      {
+        "name": "prompt_version",
+        "label": "Prompt version",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "definition": "label_values(summarizer_online_eval_sample_size{model=~\"$model\"}, prompt_version)",
+        "query": {
+          "query": "label_values(summarizer_online_eval_sample_size{model=~\"$model\"}, prompt_version)",
+          "refId": "prompt_version"
+        },
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "refresh": 2,
+        "sort": 1,
+        "current": {}
+      }
+    ]
+  },
+  "time": {
+    "from": "now-14d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Online evaluation",
+  "uid": "rl-online-evaluation",
+  "version": 1
+}

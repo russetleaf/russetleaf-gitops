@@ -1,0 +1,176 @@
+# The online evaluation's metrics path to Prometheus (Phase 2 step 4.6; russetleaf-docs
+# spec docs/specs/phase-2/4.6-online-evaluation-and-drift.md, "Metrics to Prometheus").
+# The cluster has no Pushgateway, so the spec's other path is used: a batch job's gauges
+# vanish with its pod, so the daily CronWorkflow online-eval-daily writes the run's
+# metrics.prom (russetleaf-llm-summarizer online-eval/, written last and only when the
+# run succeeded) to the ConfigMap online-eval-metrics, and this exporter serves that file
+# at /metrics, where the ServiceMonitor below scrapes it. Each figure keeps the last
+# successful run's value until the next run replaces it, which is what the alert rules in
+# rules/online-eval.yaml expect.
+#
+# The exporter is nginx's unprivileged image, the one the smoke page already runs
+# (apps/smoke/base), started without its entrypoint scripts, which would write to its
+# read-only configuration; /tmp holds its pid file and caches. It serves one file and
+# needs no Kubernetes API access: the ConfigMap is mounted as a volume, which the kubelet
+# refreshes in place (not with subPath, which would never refresh) within about a
+# minute of the workflow's update.
+#
+# Not here, since they come with the CronWorkflow and the controller: the namespace
+# online-eval, the ConfigMap online-eval-metrics itself (written by the workflow, so
+# Argo CD does not manage its data), the workflow's Role to update it, and the
+# network policies (spec, Network policy; Prometheus reaches this exporter's port).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: online-eval-exporter-config
+  namespace: online-eval
+  labels:
+    app.kubernetes.io/name: online-eval-exporter
+data:
+  # /metrics: the workflow's file, or an empty exposition until the first successful run
+  # writes the ConfigMap, so the target stays up (an empty scrape is valid) and
+  # OnlineEvalStale, not a scrape failure, reports a run that never succeeded. The
+  # Content-Type is the text format's, which Prometheus 3 requires of a scrape.
+  default.conf: |
+    server {
+      listen 8080;
+      server_tokens off;
+      location = /metrics {
+        root /srv;
+        default_type "text/plain; version=0.0.4; charset=utf-8";
+        try_files /metrics/metrics.prom /fallback/empty.prom =404;
+      }
+      location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+      }
+      location / {
+        return 404;
+      }
+    }
+  empty.prom: ""
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: online-eval-exporter
+  namespace: online-eval
+  labels:
+    app.kubernetes.io/name: online-eval-exporter
+spec:
+  # One replica: the figures change once a day and a short gap in scrapes changes no
+  # alert (each rule reads hourly steps over days).
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: online-eval-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: online-eval-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10101
+        runAsGroup: 10101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: docker.io/nginxinc/nginx-unprivileged
+          imagePullPolicy: IfNotPresent
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - name: metrics
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: metrics
+              mountPath: /srv/metrics
+              readOnly: true
+            - name: fallback
+              mountPath: /srv/fallback
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: online-eval-exporter-config
+            items:
+              - key: default.conf
+                path: default.conf
+        # optional: the pod starts before the first run has written the ConfigMap.
+        - name: metrics
+          configMap:
+            name: online-eval-metrics
+            optional: true
+        - name: fallback
+          configMap:
+            name: online-eval-exporter-config
+            items:
+              - key: empty.prom
+                path: empty.prom
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: online-eval-exporter
+  namespace: online-eval
+  labels:
+    app.kubernetes.io/name: online-eval-exporter
+spec:
+  selector:
+    app.kubernetes.io/name: online-eval-exporter
+  ports:
+    - name: metrics
+      port: 8080
+      targetPort: metrics
+---
+# In the monitoring namespace with the platform's other ServiceMonitors
+# (platform/monitoring/base/servicemonitors.yaml), selecting the Service across
+# namespaces the same way.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: online-eval-exporter
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [online-eval]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: online-eval-exporter
+  endpoints:
+    - port: metrics
+      path: /metrics
+      # The figures change once a day; a minute matches the ConfigMap's refresh.
+      interval: 60s

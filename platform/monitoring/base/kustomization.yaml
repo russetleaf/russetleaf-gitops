@@ -1,7 +1,8 @@
 # platform/monitoring's own objects (step 4.4), beside the kube-prometheus-stack and
 # blackbox exporter charts in the same Application: the privileged namespace for host access, the
 # control-plane Prometheus agent, the ServiceMonitors of the platform's components, the alert rules (their promtool tests
-# are in rules/tests/), the blackbox probe, and Cilium's and Hubble's dashboards.
+# are in rules/tests/), the blackbox probe, and the dashboards (Cilium's, Hubble's, the
+# database's and cache's, and the online evaluation's).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -43,6 +44,19 @@ configMapGenerator:
     files:
       - dashboards/mariadb.json
       - dashboards/valkey.json
+  # The online evaluation's dashboard (Phase 2 step 4.6), UID rl-online-evaluation: the
+  # daily run's pass ratio, judge score and sample size per model and prompt version,
+  # and the input drift share and per-descriptor scores, as the step's spec sets; in
+  # Grafana's folder Applications (the naming standard's folders by area), which takes
+  # effect once the sidecar reads the grafana_folder annotation (step 5.9's
+  # folderAnnotation, russetleaf-gitops pull request #103).
+  - name: online-evaluation-dashboards
+    namespace: monitoring
+    files:
+      - dashboards/online-evaluation.json
+    options:
+      annotations:
+        grafana_folder: Applications
 generatorOptions:
   disableNameSuffixHash: true
   labels:
