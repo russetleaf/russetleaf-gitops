@@ -1,6 +1,14 @@
 # kube-bench (step 7.2; ADR 3001): the CIS 1.10 benchmark on each node, monthly and
 # after every upgrade, by Sidero Labs' method for Talos, in its own privileged namespace
 # (platform/kube-bench/README.md). It needs nothing from another Application, so wave 0.
+#
+# PENDING (step 7.2's decisions 1, 2, 4 and 5, and 6 and 7, proposed in russetleaf-docs
+# #756, pending; the operator's): manual sync, with no syncPolicy, until they are
+# answered.
+# The root Application syncs this folder, so an automated policy would deploy the
+# privileged CronJobs as soon as this file reached main. Once they are answered, a
+# separate change adds automated sync (prune, selfHeal) like the other platform
+# Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -19,7 +27,3 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-bench
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
