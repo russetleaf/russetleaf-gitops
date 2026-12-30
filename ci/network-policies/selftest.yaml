@@ -1,0 +1,22 @@
+# The network-policies job's self-test (tools/kind_network_policies.py): a policy that
+# lets only the pod labelled app.kubernetes.io/name: client reach the server on 8080.
+# Its cases (tests/selftest.yaml) run first on every cluster the job creates, so a
+# cluster where Cilium does not enforce policies, or where no traffic passes at all,
+# fails before any of the repository's own policies are judged by it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: selftest
+  namespace: rl-ci-selftest
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: server
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: client
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

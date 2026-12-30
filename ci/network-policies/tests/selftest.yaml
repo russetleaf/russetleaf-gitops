@@ -1,0 +1,32 @@
+# Connectivity cases for ../selftest.yaml, in the form every policy's test file uses
+# (tools/kind_network_policies.py): the pods to start, then each connection and whether
+# the policy allows or denies it.
+pods:
+  server:
+    namespace: rl-ci-selftest
+    labels:
+      app.kubernetes.io/name: server
+    ports:
+      - 8080
+      - 9090
+  client:
+    namespace: rl-ci-selftest
+    labels:
+      app.kubernetes.io/name: client
+  intruder:
+    namespace: rl-ci-selftest
+    labels:
+      app.kubernetes.io/name: intruder
+cases:
+  - from: client
+    to: server
+    port: 8080
+    expect: allow
+  - from: client
+    to: server
+    port: 9090
+    expect: deny
+  - from: intruder
+    to: server
+    port: 8080
+    expect: deny

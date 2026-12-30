@@ -37,3 +37,13 @@ Licensed under the GNU General Public License v3.0: see [`LICENSE`](LICENSE). Th
 ## Alert rules
 
 Alert rules are `PrometheusRule` objects in `platform/<component>/base/rules/`, each alert with `severity`, `summary`, `description` and a `runbook_url` to `docs/runbooks/<alert>.md`. Their unit tests are in `rules/tests/`; `tools/test_alert_rules.py` runs `promtool check rules` and `promtool test rules` on them, locally (`mise exec aqua:prometheus/prometheus@3.17.0 -- python3 tools/test_alert_rules.py`, since the tool runs `promtool` from a temporary folder, outside this repository's `.mise.toml`) and in CI, where a broken rule or a failed test fails the build (step 4.4).
+
+## Network policies
+
+A `CiliumNetworkPolicy` or `CiliumClusterwideNetworkPolicy` file has its connectivity cases in a `tests/` folder beside it, under the same file name. Requiring them for every policy is proposed; the scope is [step 6.3's decision 8](https://docs.russetleaf.dev/specs/phase-1/6.3-network-policies/#decisions), pending the operator. A test file holds the pods to start, each with the labels of the component it stands in for, and each connection with `expect: allow` or `expect: deny`, at least one of each (the format is in the docstring of `tools/kind_network_policies.py`; `ci/network-policies/tests/selftest.yaml` is an example). On a pull request that changes a policy or its cases, CI's `network-policies` job creates a kind cluster, `rl-ci`, installs Cilium at the chart version in `bootstrap/onprem/cilium.yaml`, applies the cluster-wide policies in `platform/network-policies/` and each changed policy, and runs the cases. An allowed connection that fails, or a denied one that does not time out (or, for a DNS name, is not refused by Cilium's DNS proxy), fails the build (improvement I1-53, step 6.3). A policy drop is silent, so a timeout is taken as the drop; the tool does not read Cilium's own drop verdict (Hubble), so a timeout from another cause passes as a drop. To run the same test locally, on a machine where the user can run Docker:
+
+```bash
+kind create cluster --config ci/network-policies/kind.yaml
+uv run --no-project --with 'pyyaml==6.0.5' python3 tools/kind_network_policies.py run --all
+kind delete cluster --name rl-ci
+```

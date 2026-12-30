@@ -1,0 +1,21 @@
+# The throwaway CI cluster of the network-policies job (improvement I1-53; Phase 1
+# step 6.3, ADR 1033's "tested in CI"): one node on Kubernetes 1.36, production's minor
+# version (rl-onprem runs 1.36.8; kind v0.33.0's image for 1.36 is 1.36.4), with kind's
+# own network plugin turned off so that Cilium is installed instead, as Cilium's kind
+# guide does ("disableDefaultCNI: true"; https://docs.cilium.io/en/stable/installation/kind/).
+# kind's release notes: "You must use the @sha256 digest to guarantee an image built for
+# this release", so the image is pinned by digest and changes with the kind version in
+# .mise.toml. Named rl-ci by the naming standard (a throwaway CI cluster belongs to no
+# site).
+#
+#   kind create cluster --config ci/network-policies/kind.yaml
+#   tools/kind_network_policies.py run --all
+#   kind delete cluster --name rl-ci
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: rl-ci
+networking:
+  disableDefaultCNI: true
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
