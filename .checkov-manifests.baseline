@@ -464,6 +464,12 @@
             "file": "/rendered/logging.yaml",
             "findings": [
                 {
+                    "resource": "Pod.logging.logging-loki-gateway.app.kubernetes.io/name-loki.app.kubernetes.io/instance-logging.app.kubernetes.io/component-gateway",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
                     "resource": "Pod.logging.logging-loki.app.kubernetes.io/name-loki.app.kubernetes.io/instance-logging.app.kubernetes.io/component-single-binary.app.kubernetes.io/part-of-memberlist",
                     "check_ids": [
                         "CKV2_K8S_6"

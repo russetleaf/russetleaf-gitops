@@ -3,7 +3,11 @@
 # grafana-security-org/grafana_security_org.py every 5 minutes: Grafana has no
 # persistent volume (step 4.4), so after a restart the organization comes back within
 # 5 minutes. In monitoring, since it reads Grafana's admin Secret
-# monitoring-grafana-admin; its pods need no Kubernetes API access.
+# monitoring-grafana-admin; its pods need no Kubernetes API access. The data source
+# reads Loki through its gateway as the user security (spec 6.3, decision 7B), with the
+# password from the Secret monitoring-grafana-security-org-loki
+# (grafana-externalsecret.yaml; PENDING the operator), and is given it again whenever
+# Grafana's health check of the data source fails, as after a rotation.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -56,6 +60,10 @@ spec:
                 # The admin account's name and password, read from the Secret's files.
                 - name: GRAFANA_CREDENTIALS_DIR
                   value: /etc/grafana-admin
+                # The Loki gateway's password for the user security (spec 6.3,
+                # decision 7B), which the data source signs in with.
+                - name: LOKI_CREDENTIALS_DIR
+                  value: /etc/loki-gateway
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
               securityContext:
@@ -77,6 +85,9 @@ spec:
                 - name: grafana-admin
                   mountPath: /etc/grafana-admin
                   readOnly: true
+                - name: loki-gateway
+                  mountPath: /etc/loki-gateway
+                  readOnly: true
           volumes:
             - name: script
               configMap:
@@ -84,3 +95,11 @@ spec:
             - name: grafana-admin
               secret:
                 secretName: monitoring-grafana-admin
+            # Optional, so the organization is still kept before the Secret exists
+            # (PENDING the operator: grafana-externalsecret.yaml); the script then
+            # exits 64 after the organization, so the missing password shows as a
+            # failed Job.
+            - name: loki-gateway
+              secret:
+                secretName: monitoring-grafana-security-org-loki
+                optional: true

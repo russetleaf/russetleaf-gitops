@@ -206,6 +206,18 @@ grafana:
   # No test pod (the chart's helm test).
   testFramework:
     enabled: false
+  # The Loki gateway's password for the tenant apps (spec 6.3, decision 7B), which the
+  # main organization's Loki data source names as $LOKI_APPS_PASSWORD
+  # (platform/logging/base/grafana-datasource.yaml), from the Secret
+  # logging-grafana-loki-gateway (platform/logging/base/grafana-externalsecret.yaml).
+  # Optional, so on a fresh bootstrap Grafana starts before the Secret exists; the data
+  # source then fails to authenticate until Grafana is restarted once the Secret exists.
+  envValueFrom:
+    LOKI_APPS_PASSWORD:
+      secretKeyRef:
+        name: logging-grafana-loki-gateway
+        key: apps
+        optional: true
   grafana.ini:
     server:
       root_url: https://monitoring.russetleaf.dev

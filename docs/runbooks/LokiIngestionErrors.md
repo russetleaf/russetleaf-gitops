@@ -2,7 +2,7 @@
 
 - **Alert:** `LokiIngestionErrors`
 - **Severity:** warning
-- **Components:** Loki (`logging`), Alloy (`logging-host`), the logs bucket `rl-onprem-logs-<suffix>`
+- **Components:** Loki (`logging`), its gateway `logging-loki-gateway` (`logging`), Alloy (`logging-host`), the logs bucket `rl-onprem-logs-<suffix>`
 - **Related decisions:** [ADR 1005](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1005-loki-alloy-for-logs/); the [step 4.6 spec](https://docs.russetleaf.dev/specs/phase-1/4.6-logging/)
 
 ## Summary
@@ -35,11 +35,25 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     kubectl -n logging-host logs daemonset/logging-host-alloy -c alloy --all-pods=true --tail=100 | grep -iE 'loki.write|error'
     ```
 
+    `401` means the gateway refused Alloy's password (step 4); `502` or `504`, that the gateway could not reach Loki (step 1).
+4. **The gateway** (Alloy and Grafana reach Loki only through it, with Basic Auth per tenant; step 6.3, decision 7B):
+
+    ```bash
+    kubectl -n logging get pods -l app.kubernetes.io/component=gateway -o wide
+    kubectl -n logging logs deployment/logging-loki-gateway --tail=100 | grep -E '\] +(401|5[0-9][0-9]) "'
+    kubectl -n logging get externalsecret logging-loki-gateway-htpasswd
+    kubectl -n logging-host get externalsecret logging-alloy-loki-gateway
+    kubectl -n monitoring get externalsecret logging-grafana-loki-gateway monitoring-grafana-security-org-loki
+    ```
+
+    Expected: the gateway's pod `1/1` `Running`; no lines with `401` or a `5xx` status; the four ExternalSecrets `SecretSynced`, `True`. `monitoring-grafana-security-org-loki` does not sync until its Secrets Manager key exists (PENDING the operator, a new decision for spec 6.3).
+
 ## Likely causes
 
 - Loki restarting for lack of memory (the audit log's volume, decision 10 of the spec).
 - Loki's S3 key refused (rotated or revoked), so it cannot flush.
 - Loki's ingestion limits exceeded by a noisy workload.
+- The gateway down, or its users file and Alloy's passwords out of step after a rotation (one of the two Secrets not yet refreshed, or the gateway or Alloy not restarted).
 
 ## Fixes
 
@@ -54,6 +68,45 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
     ```
 
     Expected: `annotated`, `restarted`, `statefulset rolling update complete`, then `0`.
+- **The gateway refuses Alloy or Grafana** (risk low, reversible, command), for example after a rotation: have External Secrets read the four entries again, then restart the gateway, Alloy and Grafana, so every side holds the passwords now in Secrets Manager (Grafana reads its `apps` password from `envValueFrom` only when it starts):
+
+    ```bash
+    kubectl -n logging annotate externalsecret logging-loki-gateway-htpasswd force-sync="$(date +%s)" --overwrite
+    kubectl -n logging-host annotate externalsecret logging-alloy-loki-gateway force-sync="$(date +%s)" --overwrite
+    kubectl -n monitoring annotate externalsecret logging-grafana-loki-gateway force-sync="$(date +%s)" --overwrite
+    kubectl -n monitoring annotate externalsecret monitoring-grafana-security-org-loki force-sync="$(date +%s)" --overwrite
+    kubectl -n logging rollout restart deployment/logging-loki-gateway
+    kubectl -n logging-host rollout restart daemonset/logging-host-alloy
+    kubectl -n monitoring rollout restart deployment/monitoring-grafana
+    kubectl -n logging rollout status deployment/logging-loki-gateway --timeout=180s
+    kubectl -n logging-host rollout status daemonset/logging-host-alloy --timeout=300s
+    kubectl -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
+    kubectl -n logging logs deployment/logging-loki-gateway --since=2m | grep -cE '\] +401 "'
+    ```
+
+    Expected: `annotated` four times, `restarted` three times, the three rollouts complete, then `0`.
+
+    The organization **Security**'s data source **Loki** signs in as `security` with the password from the Secret `monitoring-grafana-security-org-loki` (PENDING the operator: a new decision for spec 6.3, since the Secret needs the key `security` in the Secrets Manager entry `rl/onprem/monitoring/loki-gateway-credentials`). The CronJob `monitoring-grafana-security-org` recreates the organization and the data source after Grafana's restart, and gives the data source the password again whenever Grafana's health check of it fails, as after a rotation, so both are back within 5 minutes. To have it run at once rather than wait, start its job by hand and read its output:
+
+    ```bash
+    kubectl -n monitoring create job grafana-security-org-manual-"$(date +%s)" --from=cronjob/monitoring-grafana-security-org
+    sleep 60
+    kubectl -n monitoring logs -l app.kubernetes.io/name=monitoring-grafana-security-org --tail=5 --prefix=true
+    ```
+
+    Expected: `job.batch/grafana-security-org-manual-<number> created`; then, from the new job's pod, `organization Security: present (id <n>)` or `created`, and `data source Loki (loki-security): created`, `updated` or `present`. `error: cannot read the gateway password` means the Secret `monitoring-grafana-security-org-loki` is missing: check its ExternalSecret first (step 4 of the checks). Delete the job made by hand once read, with `kubectl -n monitoring delete job grafana-security-org-manual-<number>`.
+
+    Then check the data source in Grafana. Open `https://monitoring.russetleaf.dev`. The prompts come in this order:
+
+    1. **Cloudflare Access** (its sign-in page at `russetleaf.cloudflareaccess.com`) offers two login methods; use either:
+        - **Google:** select the option that names Google (Cloudflare's documentation does not give its label). Google asks for the Workspace account, `<name>@russetleaf.dev`, its user name and password in the Bitwarden item `Google Workspace russetleaf - operator login` (if Google is not already signed in with it), then a touch of a YubiKey, the account's enforced security key.
+        - **One-time PIN:** enter the Workspace address, `<name>@russetleaf.dev` (the username of the Bitwarden item `Google Workspace russetleaf - operator login`), and select **Send login code**; the page says "A code has been emailed to you"; read the code from that mailbox, paste it, and select **Sign in** ([Cloudflare: One-time PIN login](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)).
+    2. **Grafana**, until step 4.7: the user name `admin` and its password, from the Bitwarden item `rl-onprem - Grafana admin login`. From step 4.7 on, Grafana's own sign-in goes through Dex with Google sign-in, as a member of the platform-admin group; the label of that sign-in button and the Dex prompts are not documented yet (step 4.7 documents them).
+
+    Switch to the organization **Security** if it is not the current one: the user icon in the top right corner > **Profile**, scroll to the **Organizations** section (Grafana's [user preferences](https://grafana.com/docs/grafana/latest/administration/user-management/user-preferences/): "Click the user icon in the top right corner of the page and select Profile", "Scroll down to the Organizations section"), and the button **Select organization** in the row **Security**, after which the row shows **Current** (Grafana v13.4.0 source, [`UserOrganizations.tsx`](https://raw.githubusercontent.com/grafana/grafana/v13.4.0/public/app/features/profile/UserOrganizations.tsx); Grafana's documentation calls the button **Select**). Then **Explore** (left-side menu); in the data source picker at the upper left, **Loki**; in the query editor, the **Code** tab; the query `{job="kube-audit"}`; in the time picker, **Last 15 minutes**; then **Run query** at the upper right. The labels follow Grafana's documentation ([Get started with Explore](https://grafana.com/docs/grafana/latest/visualizations/explore/get-started-with-explore/): "Click on **Explore** in the left side menu", "Select a data source from the drop-down in the upper left", "Click **Run query** in the upper right to run your query"; [Loki query editor](https://grafana.com/docs/grafana/latest/datasources/loki/query-editor/): "select the corresponding **Builder** and **Code** tabs"; the time range **Last 15 minutes** is from Grafana's source, [`options.ts`](https://github.com/grafana/grafana/blob/v13.4.0/packages/grafana-ui/src/components/DateTimePickers/options.ts) in `@grafana/ui`, v13.4.0); where the screen differs, follow the screen and fix this runbook.
+
+    Expected: audit events timestamped after the rotation, and no error from the data source. The old password cannot be shown refused, as a changed credential usually is: a rotation with `tofu apply -replace` on `random_password.loki_gateway` (in `russetleaf-infra/envs/onprem`) leaves no copy of the old value, in Secrets Manager or in the state, to try.
+
 - **A noisy workload** (risk low, reversible, Git): drop its lines in Alloy (`stage.drop` in `platform/logging-host/overlays/onprem/values.yaml`).
 
 ## Escalation

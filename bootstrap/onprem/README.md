@@ -46,3 +46,15 @@ bw lock
 ```
 
 Expected: `Syncing complete.`; `namespace/monitoring serverside-applied`; `secret/monitoring-slack-token created` with `Slack token saved`, and the same pair for the heartbeat URL and Grafana's admin; the three Secrets listed as `Opaque` with `DATA` 1, 1 and 2; and `Your vault is locked.` The namespace is applied server-side because Argo CD adopts it at the Application's first sync, and its `managedNamespaceMetadata` can manage labels on an adopted namespace only if it was not applied client-side. After that sync, `kubectl get namespace monitoring --show-labels` includes `pod-security.kubernetes.io/enforce=restricted`. A leaked value is replaced as the credential leak runbook describes (`https://docs.russetleaf.dev/runbooks/credential-leak/`).
+
+## Grafana's Loki password on a fresh build
+
+Grafana's main organization reads Loki through the gateway as the user `apps` (step 6.3, decision 7B), with the password from the Secret `logging-grafana-loki-gateway`, which an `ExternalSecret` in `monitoring` fills. Grafana reads it through `envValueFrom` only when it starts, and the variable is optional, so on a fresh build Grafana (an earlier wave) starts before the Secret exists and its data source has an empty password until it is restarted. Once the `logging` Application is `Healthy`, from the operator's terminal with the WireGuard tunnel up and the operator's kubeconfig:
+
+```bash
+kubectl -n monitoring get secret logging-grafana-loki-gateway
+kubectl -n monitoring rollout restart deployment/monitoring-grafana
+kubectl -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
+```
+
+Expected: the Secret listed as `Opaque` with `DATA` 1; `deployment.apps/monitoring-grafana restarted`; `deployment "monitoring-grafana" successfully rolled out`. Then, in Grafana's main organization, **Explore** with the data source **Loki** shows application logs. If the Secret is not found, the `ExternalSecret` has not synced: check `kubectl -n monitoring get externalsecret logging-grafana-loki-gateway` for `SecretSynced` first. The organization **Security** and its data source need no step: the CronJob `monitoring-grafana-security-org` recreates both within 5 minutes of Grafana's restart, with the `security` password from the Secret `monitoring-grafana-security-org-loki` (PENDING the operator: a new decision for spec 6.3, since that Secret needs the key `security` in the Secrets Manager entry `rl/onprem/monitoring/loki-gateway-credentials`).
