@@ -6,8 +6,11 @@
 # by; the ServiceMonitor and PrometheusRule kinds come from prometheus-operator-crds
 # (wave -6).
 #
-# PENDING (step 7.1's decisions 1 to 6 and row J9, the operator's): manual sync, with no
-# syncPolicy.automated, until they are answered. The root Application syncs this
+# PENDING (step 7.1's decisions 1 to 8, decisions 7 and 8 being rows J1 and J5 of the
+# statement of applicability, and row J9, the operator's): manual sync, with no
+# syncPolicy.automated, until they are answered; decision 7's recommended option B
+# also holds the first sync until step 6.1's Kyverno exception falco-host-access is on
+# main and enforcing. The root Application syncs this
 # folder, so an automated policy would deploy Falco, with kernel access on every node,
 # as soon as this file reached main. Once they are answered, a separate change adds
 # automated sync (prune, selfHeal) like the other platform Applications.

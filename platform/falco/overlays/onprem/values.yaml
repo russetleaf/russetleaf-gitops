@@ -20,7 +20,10 @@ driver:
   kind: modern_ebpf
   modernEbpf:
     # The chart's four capabilities (BPF, SYS_RESOURCE, PERFMON, SYS_PTRACE) instead of
-    # a privileged container. With leastPrivileged, the chart also sets the AppArmor
+    # a privileged container. PENDING the operator: the four capabilities are row J1 of
+    # the statement of applicability, step 7.1's decision 7 (recommended: B, accepted,
+    # with Falco synced only once step 6.1's Kyverno exception falco-host-access is
+    # enforcing). With leastPrivileged, the chart also sets the AppArmor
     # profile unconfined on the falco container (the annotation
     # container.apparmor.security.beta.kubernetes.io/falco in templates/pod-template.tpl,
     # chart 9.2.2). That the modern eBPF probe needs it under Talos is unverified:
@@ -121,6 +124,11 @@ falco:
   # replaces #586), built as its option A, recommended.
   rule_matching: all
 
+# PENDING the operator: the Falcosidekick chart passes this configuration to its
+# container as environment variables from the Secret falco-falcosidekick (envFrom,
+# with no value to mount it as a file; Checkov's CKV_K8S_35, CIS 5.4.1), row J5 of the
+# statement of applicability, step 7.1's decision 8 (recommended: C, accepted now,
+# with a move to a file before the first credential). The Secret holds no credential.
 falcosidekick:
   enabled: true
   image:
