@@ -37,9 +37,8 @@ spec:
         # 2, A); its egress rule to Loki is in platform/crowdsec/base/networkpolicy.yaml.
         # PENDING the operator: it still reaches Loki directly and chooses its own
         # X-Scope-OrgID, outside decision 7B's gateway, until it is moved behind the
-        # gateway with a Basic Auth user (which tenant it reads and its credential; P1
-        # 6.3 spec, pending decisions (docs PR on agent/p1-6.3-loki-gateway-docs), and
-        # spec 7.9).
+        # gateway with a Basic Auth user (which tenant it reads and its credential;
+        # PENDING P1 6.3 decision 20, and spec 7.9).
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: crowdsec
             app.kubernetes.io/name: crowdsec
