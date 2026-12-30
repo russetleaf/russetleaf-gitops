@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # CrowdSec (step 7.9).
+    - https://crowdsecurity.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # CrowdSec's Local API and agent (step 7.9).
+    - server: https://kubernetes.default.svc
+      namespace: crowdsec
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

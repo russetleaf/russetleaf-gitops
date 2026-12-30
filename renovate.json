@@ -134,6 +134,15 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "CrowdSec's chart and the image its values pin, in one pull request (step 7.9).",
+      "matchPackageNames": [
+        "crowdsec",
+        "docker.io/crowdsecurity/crowdsec",
+        "docker.io/library/busybox"
+      ],
+      "groupName": "crowdsec"
     }
   ]
 }

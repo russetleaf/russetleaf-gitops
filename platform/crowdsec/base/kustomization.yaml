@@ -1,0 +1,16 @@
+# CrowdSec's own objects beside its chart (step 7.9): the namespace, the Local API's
+# generated credentials and the Slack webhook (External Secrets), and the network
+# policies.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: crowdsec
+labels:
+  - pairs:
+      app.kubernetes.io/name: crowdsec
+      app.kubernetes.io/part-of: crowdsec
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - externalsecret.yaml
+  - networkpolicy.yaml
