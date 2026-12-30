@@ -93,7 +93,8 @@ replicaCount: 3
 # taint only WordPress tolerates. The chart's placement selects nodes by one
 # label and spreads the pods over that label's values with DoNotSchedule; on AWS the
 # spread is over zones with ScheduleAnyway, and the pool's taint needs a toleration
-# (chart extension 4 below), so the node selection is off here until then.
+# (chart extension 4 below), so the node selection is off here until step 1.4
+# decision 2's record merges.
 placement:
   nodeLabel: karpenter.sh/nodepool
   nodeLabelValues: []
