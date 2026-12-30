@@ -53,8 +53,8 @@ LOGQL = textwrap.dedent("""\
     alert: KubeAuditLogMissing
     expr: absent_over_time({job="kube-audit"}[15m])
     tags:
-      - attack.defense-evasion
-      - attack.t1562
+      - attack.defense-impairment
+      - attack.t1685
     """)
 
 FALCO = textwrap.dedent("""\
@@ -112,7 +112,7 @@ class Collect(unittest.TestCase):
         found = {(e.technique, e.detection, e.source) for e in entries}
         self.assertIn(('T1098.006', 'KubeRBACChangedOutsideArgoCD', 'Sigma'), found)
         self.assertIn(('T1613', 'KubeAnonymousOrForbiddenSpike', 'Sigma'), found)
-        self.assertIn(('T1562', 'KubeAuditLogMissing', 'LogQL'), found)
+        self.assertIn(('T1685', 'KubeAuditLogMissing', 'LogQL'), found)
         self.assertIn(('T1059', 'Terminal shell in container', 'Falco'), found)
         self.assertIn(('T1613', 'Discovery:Kubernetes/MaliciousIPCaller', 'GuardDuty'), found)
         # Only the correlation document of a correlation rule is the alert.
