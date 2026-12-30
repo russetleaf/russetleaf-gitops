@@ -38,9 +38,13 @@ spec:
         app.kubernetes.io/name: llama-cpp
     spec:
       # hostUsers: decision 4 of the step 3.1 spec (whether the pod runs in a user
-      # namespace), PENDING the operator. Not set here: its recommended option A sets
-      # hostUsers: false once step 5.2's user-namespace test passes on the nodes, which
-      # today keep user.max_user_namespaces at 0, so the pod could not start with it.
+      # namespace), PENDING the operator. Not set here. The spec recommends A
+      # (hostUsers: false, once step 5.2's user-namespace test passes) only if Phase 1
+      # step 6.5 places gVisor on rl-onprem-cp02, which raises user.max_user_namespaces
+      # there anyway; otherwise B (left unset) until step 6.5's decisions are answered,
+      # since A alone would raise it on a control-plane node for this one pod, a departure
+      # from the KSPP setting user.max_user_namespaces = 0 (step 6.5, decision 3). The
+      # nodes keep 0 today, so the pod could not start with it.
       automountServiceAccountToken: false
       enableServiceLinks: false
       nodeSelector:
