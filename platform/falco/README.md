@@ -6,8 +6,8 @@ Falco on every node of `rl-onprem` (Phase 1 [step 7.1](https://docs.russetleaf.d
 
 - `overlays/onprem/values.yaml`: the chart's values:
     - the modern eBPF probe, embedded in Falco, so nothing is built against Talos's signed kernel, in least-privileged mode: the capabilities `BPF`, `SYS_RESOURCE`, `PERFMON` and `SYS_PTRACE` instead of a privileged container;
-    - the container plugin reading Talos's CRI socket only, so `/run/containerd` is the only runtime folder mounted from the host;
-    - `rule_matching: all`, so every matching rule fires;
+    - the container plugin reading Talos's CRI socket only, so `/run/containerd` is the only runtime folder mounted from the host (**PENDING the operator:** the narrowing is step 7.1's decision 5, and the writable `/run/containerd` mount and the AppArmor profile `unconfined` the chart sets are row J9 of the statement of applicability, decision 6 of the chart baseline deviations spec, both in [russetleaf-docs pull request #750](https://github.com/russetleaf/russetleaf-docs/pull/750), which replaces #586);
+    - `rule_matching: all`, so every matching rule fires (**PENDING the operator:** step 7.1's decision 4, in [russetleaf-docs pull request #750](https://github.com/russetleaf/russetleaf-docs/pull/750), built as its option A, recommended);
     - Falco's metrics and its ServiceMonitor;
     - Falcosidekick sending events at `warning` and above to Alertmanager, labeled `team=security`, and every event to Loki's `security` tenant;
     - images by digest;
@@ -41,7 +41,7 @@ Falco reloads when a rules file changes (`watch_config_files`, on by default), s
 |---|---|---|
 | A custom rule (priority `WARNING` or `ERROR`) | `#rl-security`, through the route `team = "security"` | Yes, kept 90 days |
 | An upstream rule at `WARNING` or above | `#rl-security` | Yes |
-| Any rule at `CRITICAL` or above (Alertmanager severity `critical`) | `#rl-security`, `#rl-critical` and `#rl-onprem-alerts`, through the security route's two child routes (`platform/monitoring/overlays/onprem/values.yaml`) | Yes |
+| Any rule at `CRITICAL` or above (Alertmanager severity `critical`) | `#rl-security`, `#rl-critical` and `#rl-onprem-alerts`, through the security route's two child routes (`platform/monitoring/overlays/onprem/values.yaml`; **PENDING the operator** in place of the spec's `continue: true`, step 7.1's decision 6, [russetleaf-docs pull request #782](https://github.com/russetleaf/russetleaf-docs/pull/782), into #750) | Yes |
 | An event below `WARNING` | No | Yes |
 
 Falcosidekick names each alert after its rule (`alertname`), with the labels `rule`, `priority`, `source`, `tags` and the event's Kubernetes fields.

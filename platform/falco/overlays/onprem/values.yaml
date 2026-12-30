@@ -26,7 +26,10 @@ driver:
     # chart 9.2.2). That the modern eBPF probe needs it under Talos is unverified:
     # Falco's container setup page (https://falco.org/docs/setup/container/) asks for
     # apparmor:unconfined only in the kernel module's least-privileged mode, and no
-    # Talos page on it was found; step 7.1's first rollout confirms it.
+    # Talos page on it was found; step 7.1's first rollout confirms it. PENDING the
+    # operator: the AppArmor profile unconfined is row J9 of the statement of
+    # applicability, decision 6 of the chart baseline deviations spec
+    # (russetleaf-docs pull request #750, which replaces #586).
     leastPrivileged: true
 
 # All three nodes, the control plane's included (the chart's default tolerations).
@@ -46,7 +49,11 @@ resources:
 # The container plugin reads the pods' metadata from the container runtime. Talos
 # runs one, containerd's CRI, at /run/containerd/containerd.sock; the chart's other
 # engines are off, so the only runtime folder mounted from the host is /run/containerd
-# (by default the chart mounts six, /var/run among them).
+# (by default the chart mounts six, /var/run among them). PENDING the operator: the
+# narrowing is step 7.1's decision 5, and the mount is writable (the CRI socket needs
+# write permission to connect), row J9 of the statement of applicability, decision 6
+# of the chart baseline deviations spec (russetleaf-docs pull request #750, which
+# replaces #586).
 collectors:
   containerEngine:
     engines:
@@ -99,7 +106,9 @@ serviceMonitor:
 falco:
   # Every matching rule fires, not only the first (the default, "first"): an
   # interactive shell in WordPress matches Falco's own "Terminal shell in container"
-  # (NOTICE) before this repo's shell rule, which must alert as well.
+  # (NOTICE) before this repo's shell rule, which must alert as well. PENDING the
+  # operator: step 7.1's decision 4 (russetleaf-docs pull request #750, which
+  # replaces #586), built as its option A, recommended.
   rule_matching: all
 
 falcosidekick:

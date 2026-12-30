@@ -109,6 +109,9 @@ alertmanager:
         # receiver. The two child routes do it: the first sends to security and
         # continues, the second sends to critical. A continue on the security route
         # itself would also let warnings fall through to the warning route below.
+        # PENDING the operator: the step 7.1 spec says continue: true on the route;
+        # the child routes are its decision 6 (russetleaf-docs pull request #782,
+        # into #750), built as its option A, recommended.
         - receiver: security
           matchers: ['team = "security"']
           routes:
