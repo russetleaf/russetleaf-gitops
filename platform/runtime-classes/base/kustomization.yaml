@@ -1,0 +1,10 @@
+# The cluster's RuntimeClasses (step 6.5): gvisor only, so far.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: runtime-classes
+      app.kubernetes.io/part-of: platform
+    includeSelectors: false
+resources:
+  - runtimeclass-gvisor.yaml
