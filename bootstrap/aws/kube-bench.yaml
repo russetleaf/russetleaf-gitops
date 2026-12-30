@@ -3,12 +3,11 @@
 # and by demo-up (platform/kube-bench/overlays/aws/jobs), never synced. The root
 # Application and the AppProjects of bootstrap/aws/, and the final sync waves, come from
 # Phase 3 step 2.1; until then this file is rendered and checked by CI only. Wave 0,
-# after Kyverno (step 2.4), whose PolicyException kind the exception needs.
-#
-# PENDING (Phase 3 step 2.1, its spec's wave table): the table in Approach 4 lists no
-# kube-bench Application, so it gives this one no wave. Wave 0 is this build's choice
-# (after Kyverno at -2 and the -1 platform tools, before WordPress at 1) until the
-# step 2.1 spec adds kube-bench to its table.
+# after Kyverno (step 2.4), whose PolicyException kind the exception needs. The wave is
+# the agent's choice, as the step 2.1 spec makes every wave (its Approach 4): after
+# Kyverno at -2 and the -1 platform tools, before WordPress at 1. Built on step 2.5's
+# decisions still pending the operator, so it has no automated sync: it is synced by
+# hand until the operator answers.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -27,7 +26,3 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-bench
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
