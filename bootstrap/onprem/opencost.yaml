@@ -11,8 +11,8 @@
 # (tools/check_manual_app_waves.py). The UI and the API are reached with kubectl
 # port-forward only.
 #
-# PENDING (step 7.3's MCP server, rows O1 to O5 of the chart baseline and decision 2,
-# the operator's): manual sync, with no syncPolicy.automated, until they are answered.
+# PENDING (step 7.3's MCP server, rows O1 to O5 of the chart baseline, decision 1 and
+# decision 2, the operator's): manual sync, with no syncPolicy.automated, until they are answered.
 # The root Application syncs this folder, so an automated policy would deploy OpenCost
 # as soon as this file reached main. Once they are answered, a separate change adds
 # automated sync (prune, selfHeal) like the other platform Applications.
