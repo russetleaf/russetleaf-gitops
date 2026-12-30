@@ -1,0 +1,70 @@
+# The admin Ingress of aws.russetleaf.dev (Phase 3 step 3.1, spec approach 7): in the
+# same IngressGroup as the public Ingress, so on the same ALB and listener, a rule for
+# /wp-admin and /wp-login.php that signs the visitor in with Google at the ALB
+# (authenticate-oidc) before WordPress's own Google sign-in. The load balancer's own
+# settings are on the public Ingress only; this one sets the listener port it uses
+# (listen-ports is merged across the group, and an Ingress without it would get HTTP 80)
+# and its own rule's conditions, actions and backend.
+#
+# - The client is aws.russetleaf.dev's own Google OAuth client (step 1.7,
+#   rl/aws/wordpress/google-oauth-client), its ID and secret synced by External Secrets
+#   into the Secret wordpress-alb-oidc (externalsecrets.yaml), with the keys clientID and
+#   clientSecret the controller reads. The only redirect URL registered in the client is
+#   https://aws.russetleaf.dev/oauth2/idpresponse: the ALB sees the viewer's Host,
+#   aws.russetleaf.dev, which CloudFront forwards (ingress-public.yaml). PENDING step
+#   1.2 spec decision 11: option B reverts the host to origin.aws.russetleaf.dev and
+#   removes this Ingress's sign-in.
+# - /wp-admin/admin-ajax.php is not signed in here: the admin-ajax Ingress
+#   (ingress-admin-ajax.yaml, order 5) matches it first and forwards it, since WordPress
+#   sends every AJAX request, visitors' included, to that address.
+# - The same X-Origin-Verify condition as the public rule, so the admin paths are not a
+#   way round it (PENDING value, as there).
+# - Session timeout: 4 hours (14400 seconds), decision 4 of the step 3.1 spec's
+#   recommendation A (PENDING the operator; option B is the default, 7 days, by
+#   removing the annotation).
+# - The backend protocol and health check follow decision 3's recommendation A
+#   (PENDING), as on the public Ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wordpress-admin
+  annotations:
+    alb.ingress.kubernetes.io/group.name: rl-aws-wordpress
+    alb.ingress.kubernetes.io/group.order: "10"
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/backend-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/conditions.wordpress: >-
+      [{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["PENDING-origin-verify-value"]}}]
+    alb.ingress.kubernetes.io/auth-type: oidc
+    alb.ingress.kubernetes.io/auth-idp-oidc: >-
+      {"issuer":"https://accounts.google.com","authorizationEndpoint":"https://accounts.google.com/o/oauth2/v2/auth","tokenEndpoint":"https://oauth2.googleapis.com/token","userInfoEndpoint":"https://openidconnect.googleapis.com/v1/userinfo","secretName":"wordpress-alb-oidc"}
+    alb.ingress.kubernetes.io/auth-scope: openid email
+    alb.ingress.kubernetes.io/auth-on-unauthenticated-request: authenticate
+    alb.ingress.kubernetes.io/auth-session-timeout: "14400"
+spec:
+  ingressClassName: alb
+  tls:
+    - hosts:
+        - aws.russetleaf.dev
+  rules:
+    - host: aws.russetleaf.dev
+      http:
+        paths:
+          - path: /wp-login.php
+            pathType: Exact
+            backend:
+              service:
+                name: wordpress
+                port:
+                  name: https
+          - path: /wp-admin
+            pathType: Prefix
+            backend:
+              service:
+                name: wordpress
+                port:
+                  name: https

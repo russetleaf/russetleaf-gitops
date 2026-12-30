@@ -1,0 +1,110 @@
+# The public Ingress of aws.russetleaf.dev (Phase 3 step 3.1, spec approach 6): the
+# Application Load Balancer that only CloudFront reaches, made by the AWS Load Balancer
+# Controller (v3.8.0, Phase 3 step 2.2) for the IngressGroup rl-aws-wordpress, which it
+# shares with the admin Ingress (ingress-admin.yaml). The annotations that apply to the
+# whole load balancer are set here only; the controller fails the whole group if two
+# Ingresses in it set an exclusive annotation to different values.
+#
+# - Host aws.russetleaf.dev: CloudFront connects to its origin, origin.aws.russetleaf.dev,
+#   and its default behavior must forward every viewer header including Host, every
+#   cookie and every query string (AWS's "Prepare to use Amazon CloudFront" for the ALB's
+#   sign-in; the step 1.2 spec's task), so the ALB sees the viewer's name and builds the
+#   sign-in's redirect on it. The origin record origin.aws.russetleaf.dev comes from
+#   ExternalDNS's hostname annotation below, the only source of names it reads here
+#   (annotation-only), so it never writes a record for aws.russetleaf.dev, CloudFront's.
+# - HTTPS on 443 only, end to end: CloudFront connects to the origin with HTTPS only on
+#   443, so no HTTP listener exists (Security Hub ELB.1 does not apply). The certificate
+#   is found by the controller's certificate discovery from the tls host below (step
+#   1.2's ACM certificate for aws.russetleaf.dev, in us-east-1 with the ALB), so no ARN,
+#   which carries the account ID, is written here; CloudFront accepts it, since the
+#   origin's certificate "must include a domain name that matches either the Origin
+#   Domain ... or the Host header of the origin request".
+# PENDING (operator, step 1.2 spec decision 11, recommended A): the host and tls host
+#   aws.russetleaf.dev in all three Ingresses, and the two ExternalDNS annotations below,
+#   rest on CloudFront forwarding the viewer's Host, a departure from ADR 3009's
+#   AllViewerExceptHostHeader. Option B keeps Host from being forwarded and drops the
+#   ALB's sign-in, which reverts them: host and tls host origin.aws.russetleaf.dev (its
+#   own certificate), and neither ExternalDNS annotation.
+# - TLS policy ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09, one of ELB.17's recommended
+#   policies, TLS 1.2 and 1.3 only.
+# - The web ACL rl-aws-alb (step 1.7) by name, which needs wafv2:ListWebACLs in the
+#   controller's role rl-aws-lb-controller-alb (ELB.16). PENDING (operator, step 3.1
+#   spec decision 6, recommended C): by name, since the ARN carries the account ID;
+#   option A sets wafv2-acl-arn at demo-up outside Git, option B writes the ARN here.
+# - Load balancer attributes: invalid header fields dropped (ELB.4); desync mitigation
+#   defensive, the default, set explicitly (ELB.12); access logs off and deletion
+#   protection off, as decisions 1 and 2 of the step 3.1 spec stand (PENDING, below).
+# - The security group the controller creates admits 443 only from
+#   com.amazonaws.global.cloudfront.origin-facing, AWS's managed prefix list for
+#   CloudFront's origin-facing servers (pl-3b927c52 in us-east-1).
+# - The site's rule forwards only requests that carry the X-Origin-Verify header's value
+#   (boundary B12 of the threat model); every other request gets the listener's default
+#   action, a fixed 403.
+#
+# PENDING (operator, step 3.1 spec decision 1, recommended A): access logs to
+# rl-aws-alb-logs-<suffix> in envs/aws-edge, which would add
+# access_logs.s3.enabled=true,access_logs.s3.bucket=<bucket> to the attributes. Until it
+# is answered, the attributes say access_logs.s3.enabled=false, which is the default.
+# PENDING (operator, step 3.1 spec decision 2, recommended A): deletion protection off,
+# as a controlled deviation from ELB.6; option B sets deletion_protection.enabled=true
+# and a demo-down step that turns it off first.
+# PENDING (operator, step 3.1 spec decision 3, recommended A): HTTPS from the ALB to the
+# pods, on the Service port https that chart extension 6 adds; the backend protocol and
+# the health check below follow the recommendation. Under option B, both become HTTP
+# and the port http.
+# PENDING (operator, step 3.1 spec decision 5, recommended A): how the X-Origin-Verify
+# value reaches the ALB. The controller takes the value only as literal text in the
+# annotation, and the repository is public, so the value cannot be written here. The
+# placeholder never matches a real request, so every request gets 403 until this is
+# settled: the safe failure. Under option A the check moves to a rule
+# rl-aws-origin-verify in the web ACL rl-aws-alb and the condition below is removed.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wordpress-public
+  annotations:
+    external-dns.kubernetes.io/hostname: origin.aws.russetleaf.dev
+    external-dns.kubernetes.io/ingress-hostname-source: annotation-only
+    alb.ingress.kubernetes.io/group.name: rl-aws-wordpress
+    # After the admin-ajax (order 5) and admin (order 10) Ingresses, so their paths are
+    # matched first.
+    alb.ingress.kubernetes.io/group.order: "20"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/ip-address-type: ipv4
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+    alb.ingress.kubernetes.io/wafv2-acl-name: rl-aws-alb
+    alb.ingress.kubernetes.io/load-balancer-attributes: >-
+      routing.http.drop_invalid_header_fields.enabled=true,routing.http.desync_mitigation_mode=defensive,access_logs.s3.enabled=false,deletion_protection.enabled=false
+    alb.ingress.kubernetes.io/security-group-prefix-lists: pl-3b927c52
+    alb.ingress.kubernetes.io/backend-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-protocol: HTTPS
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/conditions.wordpress: >-
+      [{"field":"http-header","httpHeaderConfig":{"httpHeaderName":"X-Origin-Verify","values":["PENDING-origin-verify-value"]}}]
+    alb.ingress.kubernetes.io/actions.response-403: >-
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"403","messageBody":"Forbidden"}}
+spec:
+  ingressClassName: alb
+  # The listener's default action: requests without the header, or for another host.
+  defaultBackend:
+    service:
+      name: response-403
+      port:
+        name: use-annotation
+  tls:
+    - hosts:
+        - aws.russetleaf.dev
+  rules:
+    - host: aws.russetleaf.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: wordpress
+                port:
+                  name: https
