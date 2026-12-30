@@ -250,8 +250,8 @@ spec:
             sizeLimit: 16Mi
 ---
 # kube-bench-web: Karpenter's NodePool web, WordPress's dedicated nodes (step 2.3; step 1.4
-# spec, decision 2, answered C by the operator on 2026-12-29 (record on branch
-# agent/p3-1.4-d2-record, PR not yet opened); the name web is PENDING the operator as
+# spec, decision 2, answered C; record pending in russetleaf-docs
+# agent/p3-1.4-d2-record (not yet merged); the name web is PENDING the operator as
 # the step 2.3 spec's decision 4, russetleaf-docs pull request #781). It tolerates only
 # the pool's taint dedicated=wordpress, so a node still carrying Cilium's startup taint
 # is not chosen, as for general.
