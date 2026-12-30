@@ -55,7 +55,8 @@ spec:
         - name: get-credentials
           # jq comes with the image: its Dockerfile (aws/aws-cli, docker/Dockerfile at
           # tag 2.44.10) installs it with dnf. Check again when Renovate bumps the tag.
-          image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          # Tag and digest: the images list in kustomization.yaml.
+          image: docker.io/amazon/aws-cli
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
@@ -102,7 +103,7 @@ spec:
               mountPath: /tmp
       containers:
         - name: setup
-          image: docker.io/library/mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+          image: docker.io/library/mariadb
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash

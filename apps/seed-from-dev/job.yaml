@@ -73,8 +73,9 @@ spec:
       initContainers:
         - name: fetch
           # The same image and digest as apps/db-setup; jq comes with it (its Dockerfile
-          # at tag 2.44.10 installs it with dnf).
-          image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          # at tag 2.44.10 installs it with dnf). Tag and digest: the images list in
+          # kustomization.yaml.
+          image: docker.io/amazon/aws-cli
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
@@ -141,7 +142,7 @@ spec:
           # PENDING (step 1.6's spike): if the spike takes the plan's fallback, the
           # import signs in with the synced password of rl/aws/wordpress/db-wordpress
           # instead, and this container is replaced by that Secret's mount.
-          image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          image: docker.io/amazon/aws-cli
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
@@ -187,7 +188,7 @@ spec:
           # token in clear text over the TLS connection when the server asks for it, as
           # IAM authentication requires; whether this client needs an option for it is
           # for the verifier (README.md).
-          image: docker.io/library/mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+          image: docker.io/library/mariadb
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash

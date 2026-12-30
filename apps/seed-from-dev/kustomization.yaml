@@ -19,6 +19,12 @@ resources:
   - serviceaccount.yaml
   - networkpolicy.yaml
   - job.yaml
+# The same tags and digests as apps/db-setup/kustomization.yaml.
+images:
+  - name: docker.io/amazon/aws-cli
+    newTag: 2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+  - name: docker.io/library/mariadb
+    newTag: 11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:
