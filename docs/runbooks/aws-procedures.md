@@ -19,7 +19,7 @@ None of its own; each alert's runbook sets the incident's severity (SEV1, SEV2 o
 
 ## Checks
 
-### Sign in to Grafana
+### Grafana sign-in
 
 1. Open `https://monitoring.russetleaf.dev` in Firefox. Cloudflare Access asks for an email address: enter the operator's Workspace address, the **Username** of the Bitwarden item `Google Workspace russetleaf - operator login`, and choose **Send login code**.
 
