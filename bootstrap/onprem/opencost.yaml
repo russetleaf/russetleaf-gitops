@@ -5,6 +5,12 @@
 # existing Prometheus and is scraped through the chart's ServiceMonitor, so it syncs
 # after monitoring (wave -1), which installs both. The UI and the API are reached with
 # kubectl port-forward only.
+#
+# PENDING (step 7.3's MCP server, rows O1 to O5 of the chart baseline and decision 2,
+# the operator's): manual sync, with no syncPolicy.automated, until they are answered.
+# The root Application syncs this folder, so an automated policy would deploy OpenCost
+# as soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -32,9 +38,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: opencost
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
