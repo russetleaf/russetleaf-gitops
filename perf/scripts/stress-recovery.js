@@ -25,6 +25,7 @@ import {
   options as runOptions,
   stagedScenario,
   summary,
+  vusPerScenario,
 } from './lib-common.js';
 import { home } from './home.js';
 import { posts } from './posts.js';
@@ -58,13 +59,22 @@ function seconds(duration) {
   return total;
 }
 
+// 150 VUs in all, as breakpoint.js allows: about 750 MiB at 5 MB a VU, inside the
+// runner's 1 GiB limit (perf/aws-stress), until a run measures the real use per VU
+// (lib-common.js). The recovery scenarios' VUs are taken out of that total first, since
+// the ramp's graceful stop can overlap their start; the ramp's scenarios share the rest.
 const journeys = mixJourneys();
-const built = runOptions(journeys, (journey, exec) => stagedScenario(journey, exec, [[RAMP, MULTIPLE], [DROP, 1]], 2000));
+const recovery = Object.fromEntries(
+  Object.entries(journeys).map(([journey, exec]) => [journey, arrivalScenario(journey, exec, RECOVERY)]),
+);
+const recoveryVUs = Object.values(recovery).reduce((sum, s) => sum + s.maxVUs, 0);
+const RAMP_VUS = Math.max(1, vusPerScenario(150, journeys) - Math.ceil(recoveryVUs / Object.keys(journeys).length));
+const built = runOptions(journeys, (journey, exec) => stagedScenario(journey, exec, [[RAMP, MULTIPLE], [DROP, 1]], RAMP_VUS));
 
 const recoveryStart = `${seconds(RAMP) + seconds(DROP)}s`;
-for (const [journey, exec] of Object.entries(journeys)) {
+for (const journey of Object.keys(journeys)) {
   const name = `${journey}_recovery`;
-  built.scenarios[name] = Object.assign(arrivalScenario(journey, exec, RECOVERY), { startTime: recoveryStart });
+  built.scenarios[name] = Object.assign(recovery[journey], { startTime: recoveryStart });
   built.thresholds[`http_req_duration{scenario:${name}}`] = [`p(95)<${LATENCY_P95_MS}`];
   built.thresholds[`http_req_failed{scenario:${name}}`] = [`rate<${ERROR_RATE}`];
 }

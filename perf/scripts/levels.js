@@ -9,7 +9,7 @@
 // change. The thresholds are recorded, not used to stop the test: each level's figures
 // are read from the rl-k6 dashboard by time, and the summary gives the whole run's.
 
-import { discover, mixJourneys, options as runOptions, stagedScenario, summary } from './lib-common.js';
+import { discover, mixJourneys, options as runOptions, stagedScenario, summary, vusPerScenario } from './lib-common.js';
 import { home } from './home.js';
 import { posts } from './posts.js';
 import { search } from './search.js';
@@ -30,10 +30,12 @@ const STAGES = LEVELS.flatMap((multiple) => [
   [LEVEL_DURATION, multiple],
 ]);
 
-// Enough virtual users for the highest level, as spike.js allows 400 for 10 times.
-const MAX_VUS = Math.max(100, Math.ceil(40 * Math.max(...LEVELS)));
+// 80 VUs in all, as spike.js allows: about 400 MiB at 5 MB a VU, inside the runner's
+// 512 MiB limit (perf/base), until a run measures the real use per VU (lib-common.js).
+const JOURNEYS = mixJourneys();
+const MAX_VUS = vusPerScenario(80, JOURNEYS);
 
-export const options = runOptions(mixJourneys(), (journey, exec) => stagedScenario(journey, exec, STAGES, MAX_VUS));
+export const options = runOptions(JOURNEYS, (journey, exec) => stagedScenario(journey, exec, STAGES, MAX_VUS));
 
 export function setup() {
   return discover();
