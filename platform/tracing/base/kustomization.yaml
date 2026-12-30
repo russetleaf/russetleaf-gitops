@@ -1,0 +1,10 @@
+# platform/tracing's own objects (step 7.4), beside Tempo's chart in the same
+# Application: Tempo's S3 key, its network policy, and the main organization's Tempo
+# data source, a ConfigMap in monitoring. The chart makes Tempo's ServiceMonitor
+# (overlays/onprem/values.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret.yaml
+  - networkpolicy.yaml
+  - grafana-datasource.yaml

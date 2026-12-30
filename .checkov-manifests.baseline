@@ -743,6 +743,17 @@
             ]
         },
         {
+            "file": "/rendered/tracing.yaml",
+            "findings": [
+                {
+                    "resource": "Pod.tracing.tempo.app.kubernetes.io/name-tempo.app.kubernetes.io/instance-tempo",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/trust-manager.yaml",
             "findings": [
                 {

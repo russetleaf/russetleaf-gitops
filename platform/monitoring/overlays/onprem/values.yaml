@@ -25,6 +25,13 @@ prometheus:
     # The control-plane agents' remote writes (base/control-plane-agent.yaml); until
     # step 6.3's policies, any pod could also write here.
     enableRemoteWriteReceiver: true
+    # Exemplars kept (step 7.4): the trace IDs on Hubble's HTTP metric
+    # (httpV2:exemplars=true in Cilium's values), which Grafana links to Tempo
+    # (grafana.sidecar.datasources.exemplarTraceIdDestinations).
+    # PENDING 7.4 decision 1 (the operator's): the monitoring Application syncs
+    # automatically, so merging this to main deploys it, a production change.
+    enableFeatures:
+      - exemplar-storage
     externalLabels:
       site: dev
       cluster: rl-onprem
@@ -186,38 +193,16 @@ alertmanager:
             send_resolved: false
 
 grafana:
-  # The admin account behind Cloudflare Access until Dex (step 4.7), which turns it off;
-  # the Secret monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
+  # The admin account behind Cloudflare Access until Dex (step 4.7); the Secret
+  # monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
   admin:
     existingSecret: monitoring-grafana-admin
     userKey: admin-user
     passwordKey: admin-password
   image:
     sha: c8375d4bd9cdcf5c1fb69c501ed108a775df732778a7e1926f8570ab2b64b88c
-  # Grafana's own database (SQLite) on a volume, so the organization Security and its
-  # Loki data source, created once by hand (step 4.6's hand-off; spec 4.6, decision 2 as
-  # changed on 2026-12-27), survive restarts: Grafana cannot provision organizations,
-  # and a provisioned data source in a missing organization stops Grafana from starting.
-  # local-path on rl-onprem-cp03 (role=main), beside Prometheus and Loki; Recreate,
-  # since the volume is ReadWriteOnce. Users come back at their next sign-in, and the
-  # main organization's dashboards and data sources come from Git.
   persistence:
-    enabled: true
-    type: pvc
-    storageClassName: local-path
-    accessModes:
-      - ReadWriteOnce
-    size: 1Gi
-  deploymentStrategy:
-    type: Recreate
-  # The chart's init-chown-data container runs as root with CHOWN and DAC_OVERRIDE,
-  # which the monitoring namespace's restricted Pod Security level refuses; it is not
-  # needed, since local-path creates each volume's directory with mode 0777, so Grafana
-  # (UID 472) can write to it.
-  initChownData:
     enabled: false
-  nodeSelector:
-    role: main
   # No test pod (the chart's helm test).
   testFramework:
     enabled: false
@@ -243,6 +228,14 @@ grafana:
       resource: configmap
     datasources:
       resource: configmap
+      # The chart's Prometheus data source links each exemplar's traceID label to the
+      # Tempo data source (uid tempo, platform/tracing/base/grafana-datasource.yaml;
+      # step 7.4). PENDING 7.4 decision 1 (the operator's): the monitoring Application
+      # syncs automatically, so merging this to main deploys it, a production change.
+      exemplarTraceIdDestinations:
+        datasourceUid: tempo
+        traceIdLabelName: traceID
+        urlDisplayLabel: View trace
   # The chart's own ClusterRole would also let the sidecar read every Secret; the
   # role in base/grafana-clusterrole.yaml grants ConfigMaps only.
   rbac:
