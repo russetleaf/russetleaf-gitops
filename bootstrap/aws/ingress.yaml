@@ -11,6 +11,12 @@
 # the Phase 3 step 2.2 spec, pending, in russetleaf-docs pull request #636 (option A,
 # recommended, is this chart-generated pair until step 2.4). Until it is answered, the
 # ignoreDifferences entries below stay as first built.
+#
+# PENDING: synced by hand, with no automated sync, until the pending decisions it is built
+# on are answered: decisions 1 (the webhook certificate), 2 (the VPC lookup by tag) and 3
+# (the CPU limit) of the Phase 3 step 2.2 spec, and decision 8 of the Phase 3 step 1.7 spec
+# (the controller role's policy); the change that answers the last of them adds
+# `automated` with prune and selfHeal, as the other platform Applications have.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -56,8 +62,5 @@ spec:
       jqPathExpressions:
         - .webhooks[]?.clientConfig.caBundle
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - RespectIgnoreDifferences=true

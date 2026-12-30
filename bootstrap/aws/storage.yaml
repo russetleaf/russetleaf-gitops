@@ -1,6 +1,11 @@
 # The gp3 StorageClass, the default class on rl-use1 (Phase 3 step 2.2). Wave -3, after
 # Cilium and Argo CD, before the services that claim volumes; the EBS CSI driver itself is
 # an EKS add-on of Phase 3 step 1.4.
+#
+# PENDING: synced by hand, with no automated sync, until decision 1 of the Phase 3 step 2.3
+# spec (which key encrypts the cluster's EBS volumes, and so this class's kmsKeyId) is
+# answered; the change that answers it adds `automated` with prune and selfHeal, as the
+# other platform Applications have.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -22,7 +27,3 @@ spec:
     server: https://kubernetes.default.svc
     # The StorageClass is cluster-wide and ignores it; the platform project needs one.
     namespace: kube-system
-  syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true

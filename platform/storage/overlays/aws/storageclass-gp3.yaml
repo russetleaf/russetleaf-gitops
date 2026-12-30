@@ -1,10 +1,10 @@
 # gp3 EBS volumes, the default class on rl-use1 (Phase 3 step 2.2).
 # - encrypted with no kmsKeyId: each volume uses the account's EBS encryption by default
 #   and its key, the AWS managed key aws/ebs (ADR 1019); the volumes die with each demo.
-#   Which key encrypts the cluster's EBS volumes is a cryptography choice pending the
-#   operator: the step 2.3 spec's decision 1, whose answer also sets this class's key
-#   (the step 2.2 spec, Decisions). This follows its recommendation A until it is
-#   answered; B or C adds kmsKeyId here.
+#   PENDING: decision 1 of the Phase 3 step 2.3 spec, which key encrypts the cluster's
+#   EBS volumes (a cryptography choice), whose answer also sets this class's key (the
+#   step 2.2 spec, Decisions). This follows its recommendation A until it is answered;
+#   B or C adds kmsKeyId here.
 # - WaitForFirstConsumer: a volume is created in the zone of the node that runs its pod.
 # - Delete: deleting a claim deletes its volume.
 # - The tags: the AWS provider's default tags of envs/aws, with ManagedBy naming the
