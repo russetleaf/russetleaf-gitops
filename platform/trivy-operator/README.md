@@ -5,7 +5,7 @@ Trivy Operator scans every workload in the cluster and keeps its results as Kube
 ## What is here
 
 - `overlays/onprem/values.yaml`: the chart's values:
-    - the reports: vulnerability, configuration audit, RBAC assessment and exposed secrets for every workload (the chart's defaults), and the cluster compliance reports for the NSA hardening guidance and the Pod Security Standards' baseline and restricted profiles, rebuilt every 6 hours ([spec](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/) decision 3, option A); the chart's older CIS specification is left out, since kube-bench runs CIS 1.10 ([`platform/kube-bench`](../kube-bench/README.md));
+    - the reports: vulnerability, configuration audit, RBAC assessment and exposed secrets for every workload (the chart's defaults), and the cluster compliance reports for the NSA hardening guidance and the Pod Security Standards' baseline and restricted profiles, rebuilt every 6 hours ([spec](https://docs.russetleaf.dev/specs/phase-1/7.2-trivy-kubescape-hardening/) decision 3, option A, its recommendation, `PENDING` the operator); the chart's older CIS specification is left out, since kube-bench runs CIS 1.10 ([`platform/kube-bench`](../kube-bench/README.md));
     - the metrics: the chart's `ServiceMonitor`, with `trivy_cluster_compliance` and the findings metrics, and the high-cardinality per-control and per-ID metrics off;
     - at most two scan Jobs at once, each within Trivy's 500M memory limit, and the operator and its scan Jobs kept off `rl-onprem-cp02`, the Phase 2 LLM node;
     - no CPU limits ([ADR 1026](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1026-cpu-limits/)): none on the operator, and the chart's 500m on the scan Jobs removed; memory limits on both;

@@ -9,6 +9,9 @@
 #   Compliance dashboard shows one CIS number. trivy_cluster_compliance needs no flag;
 #   metricsClusterComplianceInfo (trivy_compliance_info, the per-control metric the
 #   chart warns raises cardinality) stays off.
+#   PENDING 7.2 decision 3 (which benchmark drives the Compliance dashboard and its
+#   alert, a security control, pending the operator in the step 7.2 spec): built as its
+#   recommended option A until it is answered.
 # - Scan Jobs: at most two at once, each held to the chart's Trivy memory limit of
 #   500M, so scans take at most about 1 GB of a node's memory; both the operator and its
 #   scan Jobs stay off rl-onprem-cp02, which becomes the LLM node in Phase 2.
