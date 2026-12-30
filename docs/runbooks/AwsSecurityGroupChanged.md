@@ -42,18 +42,64 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
 ## Fixes
 
 - **An apply, or a service's own change:** none (risk none).
-- **A hand change** (risk low, reversible, a command): no root module manages a security group in Phase 1 (`git -C ~/GitHub/russetleaf-infra grep -l aws_security_group -- envs/` finds none), so an apply restores nothing: remove the rule the change added, by its rule ID (`sgr-...`, in the call's `detail_responseElements`, or listed by the first command below), after `aws sso login --sso-session russetleaf`, with the alert's account's `admin` profile (`rl-onprem-admin` shown; `rl-<account code>-admin` otherwise) and its Region:
+- **A hand change** (risk low, reversible, a command): no root module manages a security group in Phase 1 (`git -C ~/GitHub/russetleaf-infra grep -l aws_security_group -- envs/` finds none), so an apply restores nothing: remove what the change added, with the IDs from check 1. Sign the CLI in with `aws sso login --sso-session russetleaf` (the AWS access portal asks for the IAM Identity Center user's name and password, both from the Bitwarden item `AWS Identity Center russetleaf - operator login`, then a YubiKey touch; then allow the client whose name starts with `botocore-client-`). Each block sets the alert's account's `admin` and `read-only` profiles (russetleaf-onprem's shown; `rl-<account code>-admin` and `rl-<account code>-readonly` otherwise), its Region and the group's ID at the top. First the read-only checks: which account the profile reaches, by its name, then the group, its rules, the network interfaces that use it and the groups whose rules refer to it:
 
     ```bash
-    aws ec2 describe-security-group-rules --profile rl-onprem-readonly --region us-east-1 \
-      --filters Name=group-id,Values=<group ID> \
+    p=rl-onprem-admin
+    ro=rl-onprem-readonly
+    r=us-east-1
+    sg='<group ID>'
+    aws sts get-caller-identity --profile "${p}" --query Arn --output text | cut -d: -f6
+    aws organizations describe-account --profile rl-mgmt-readonly \
+      --account-id "$(aws sts get-caller-identity --profile "${p}" --query Account --output text)" \
+      --query Account.Name --output text
+    aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --group-ids "${sg}" \
+      --query 'SecurityGroups[].[GroupName,VpcId,Description]' --output text
+    aws ec2 describe-security-group-rules --profile "${ro}" --region "${r}" \
+      --filters Name=group-id,Values="${sg}" \
       --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,CidrIpv4]' --output text
-    aws ec2 revoke-security-group-ingress --profile rl-onprem-admin --region us-east-1 \
-      --group-id <group ID> --security-group-rule-ids <rule ID> --query Return --output text
+    aws ec2 describe-network-interfaces --profile "${ro}" --region "${r}" --filters Name=group-id,Values="${sg}" \
+      --query 'NetworkInterfaces[].[NetworkInterfaceId,InterfaceType,Description]' --output text
+    aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --filters Name=ip-permission.group-id,Values="${sg}" \
+      --query 'SecurityGroups[].GroupId' --output text
     ```
 
-    Use `revoke-security-group-egress` for an outbound rule (`IsEgress` `True`). **Expected:** the group's rules, the added one among them; then `True`. Run the first command again: the rule is gone. A group created by hand with no network interface using it is deleted with `aws ec2 delete-security-group --profile rl-onprem-admin --region us-east-1 --group-id <group ID>`. A group that an AWS service manages (an EKS cluster's, from Phase 3) is left to that service. Once a root module manages the VPC (Phase 3), plan and apply it instead, as [`aws-procedures.md`](aws-procedures.md#plan-and-apply-a-root-module) sets out.
-- **Unexplained:** remove the rule first (above), revoke the identity by its type (`detail_userIdentity_type`), as [`aws-procedures.md`](aws-procedures.md#revoke-an-identity) sets out, and follow [`incident-response.md`](incident-response.md).
+    **Expected:** `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`; then the alert's account by its name, `russetleaf-onprem` here (any other name: stop, and set `p` and `ro` to that account's profiles); then the group's name, VPC and description; its rules, each with its `sgr-` ID, the one the call added among them (also in the call's `detail_responseElements`); the network interfaces using the group (none for a group nothing uses; a group an AWS service manages, an EKS cluster's from Phase 3, is left to that service); and the groups whose inbound rules refer to it (none, usually). Then, by what the call did:
+    - **A rule added** (`AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`): revoke it by its rule ID:
+
+        ```bash
+        p=rl-onprem-admin
+        ro=rl-onprem-readonly
+        r=us-east-1
+        sg='<group ID>'
+        aws ec2 revoke-security-group-ingress --profile "${p}" --region "${r}" \
+          --group-id "${sg}" --security-group-rule-ids <rule ID> --query Return --output text
+        aws ec2 describe-security-group-rules --profile "${ro}" --region "${r}" \
+          --filters Name=group-id,Values="${sg}" \
+          --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,CidrIpv4]' --output text
+        ```
+
+        Use `revoke-security-group-egress` for an outbound rule (`IsEgress` `True`). **Expected:** `True`, then the group's rules without that rule ID.
+    - **A group created by hand** (`CreateSecurityGroup`): AWS refuses to delete a group a network interface uses or another group's rule refers to. A network interface listed above is something running, which is evidence: stop and bring it to the operator. For each referring group listed, revoke its rule that names this group (its `sgr-` ID from `describe-security-group-rules` with that group's ID, then `revoke-security-group-ingress` as above with that group's ID). Then delete the group:
+
+        ```bash
+        p=rl-onprem-admin
+        ro=rl-onprem-readonly
+        r=us-east-1
+        sg='<group ID>'
+        aws ec2 delete-security-group --profile "${p}" --region "${r}" --group-id "${sg}" >/dev/null && echo "deleted ${sg}"
+        aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --group-ids "${sg}"
+        ```
+
+        **Expected:** `deleted sg-...`, then `InvalidGroup.NotFound`.
+
+    Once a root module manages the VPC (Phase 3), plan and apply it instead.
+- **Unexplained:** remove the rule first (above), then revoke the identity that made the change, and follow [`incident-response.md`](incident-response.md). Find the identity's type in check 1's event, the field `detail_userIdentity_type` (its ARN in `detail_userIdentity_arn`), and sign in to the identity's account with the `admin` permission set: open the AWS access portal, `https://russetleaf.awsapps.com/start`, sign in as the IAM Identity Center user in the Bitwarden item `AWS Identity Center russetleaf - operator login` (its name, then its password, both from the item, then a YubiKey touch), expand the account and choose the `admin` permission set's console link. **Expected:** the account menu at the top right shows that account and `admin`. Then, by the identity's type (risk medium, reversible: a key activated again, the inline policy removed, console access enabled again):
+    - **`IAMUser`, a console password** ([Manage passwords for IAM users](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_passwords_admin-change-user.html)): open the [IAM console](https://console.aws.amazon.com/iam/), choose **Users** in the navigation pane, then the user's name; on the **Security credentials** tab, under **Console sign-in**, choose **Manage console access**; select **Revoke active console sessions**, then choose **Disable access**. **Expected:** "a status message informing you that console access has been disabled", and **Console sign-in** showing console access disabled.
+    - **`IAMUser`, an access key** ([How an IAM administrator can manage IAM user access keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-keys-admin-managed.html)): in the [IAM console](https://console.aws.amazon.com/iam/), choose **Users**, then the user's name; on the **Security credentials** tab, in the **Access keys** section, open the key's **Actions** menu and choose **Deactivate**; in the **Deactivate** dialog box, choose **Deactivate**. Repeat for the user's other key. **Expected:** each key's status shows **Inactive**; "After an access key is deactivated, it can no longer be used by API calls." A key the cluster or a workload uses (a russetleaf-onprem IAM user's) stops their access too: record which, since the fix that follows is a new key through the root module that owns the user (`envs/onprem`).
+    - **`AssumedRole` of an IAM role** ([Revoke IAM role temporary security credentials](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html)): open the [IAM console](https://console.aws.amazon.com/iam/); in the navigation pane, choose **Roles**, then the role's name (not its checkbox); on the role's **Summary** page, choose the **Revoke sessions** tab, then **Revoke active sessions**; in the dialog box, select the checkbox <!-- vale off -->**I acknowledge that I am revoking all active sessions for this role.**<!-- vale on --> and choose **Revoke active sessions**. **Expected:** IAM attaches the inline policy `AWSRevokeOlderSessions` to the role, which denies every session issued before then. This works for neither a service-linked role ("You cannot revoke the session for a service-linked role") nor a role named `AWSReservedSSO_<permission set>_<id>` ("You can't edit roles in IAM that were created from IAM Identity Center permission sets"); for those, use the next item.
+    - **`AssumedRole` of an `AWSReservedSSO_` role (an IAM Identity Center user):** block the user in the management account with the nine steps of the "Unexplained" fix in [`AwsBreakGlassSession.md`](AwsBreakGlassSession.md): the Deny policy on the user's ID, as a service control policy and in the permission sets' inline policies; the removal of the user's assignments; the end of the portal session; and the disabled user. They are the set's longest procedure, kept in that one runbook, and a hand-off copies them from there in full.
+    - **`Root`:** the six steps of the "Unexplained" fix in [`AwsRootUserActivity.md`](AwsRootUserActivity.md), for the management account's root user.
 
 ## Escalation
 
