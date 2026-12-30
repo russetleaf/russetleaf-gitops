@@ -1,0 +1,101 @@
+# The AWS Load Balancer Controller's values on rl-use1, the EKS cluster of the AWS demo
+# stack (Phase 3 step 2.2). It turns the WordPress Ingress of step 3.1 into an Application
+# Load Balancer. The on-premises platform/ingress/base is the Cilium Gateway, which this
+# overlay does not include: on AWS, the component named ingress is this controller.
+#
+# AWS access comes from EKS Pod Identity: the association for the service account
+# kube-system/aws-load-balancer-controller and its role rl-aws-lb-controller-alb are in
+# russetleaf-infra/envs/aws (Phase 3 step 1.7); Pod Identity is one of the two methods the
+# controller's installation guide marks as recommended, and needs no service account
+# annotation.
+# PENDING: decision 8 of the Phase 3 step 1.7 spec, the role's policy (recommended: B, a
+# policy narrowed to the project's use of the controller's v3.8.0 iam_policy.json); either
+# policy keeps ec2:DescribeVpcs for the VPC lookup by tag below.
+#
+# The chart has no digest value, so the image's tag carries the digest; Renovate updates
+# it with the chart's version.
+image:
+  repository: public.ecr.aws/eks/aws-load-balancer-controller
+  tag: v3.8.0@sha256:60c0aa5c56bbe7b5120434443696001faf2dfb5346fde520fc0503fb2a8e53ad
+
+clusterName: rl-use1
+
+# The nodes keep the instance metadata hop limit of 1 (Phase 3 step 1.4), so the controller
+# cannot read the Region and the VPC from IMDS. The Region is given directly; the VPC,
+# created afresh at every demo-up with a new ID, is found by its Name tag from step 1.3,
+# which never changes, so nothing in Git or in the Application is rewritten per demo.
+# PENDING: the lookup by tag departs from the step 2.2 spec's plan (demo-up passes the
+# VPC ID into the Application's vpcId); it is the spec's decision 2, pending the
+# operator, in russetleaf-docs pull request #636. Until it is answered, vpcTags stays.
+region: us-east-1
+vpcTags:
+  Name: rl-use1-vpc
+
+# Every ALB, target group and security group the controller creates carries the AWS
+# provider's default tags of envs/aws, with ManagedBy naming the controller, so the tag
+# policy's values hold and demo-down's leftovers check finds an ALB left behind by its
+# Stack tag.
+defaultTags:
+  Project: russetleaf
+  Site: aws
+  Env: prod
+  Stack: demo
+  ManagedBy: aws-load-balancer-controller
+
+# Two replicas (one leader, one standby, both serving the webhooks), kept apart by the
+# chart's default anti-affinity, with at most one down at a time.
+replicaCount: 2
+podDisruptionBudget:
+  maxUnavailable: 1
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+# The IngressClass alb, created by the chart, and not the cluster's default class: an
+# Ingress gets an ALB only when it names the class.
+ingressClass: alb
+createIngressClassResource: true
+ingressClassConfig:
+  default: false
+
+# Off: this webhook makes the controller the default for new Services of type
+# LoadBalancer, which the project's Kyverno policies refuse (Phase 3 step 2.4), so it
+# would only add a component to the admission path.
+enableServiceMutatorWebhook: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  fsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  privileged: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+# PENDING: the CPU limit departs from ADR 1026 (no CPU limits by default; only to
+# protect a specific neighbor, and the ADR names none here); it is the step 2.2 spec's
+# decision 3, pending the operator, in russetleaf-docs pull request #636. Until it is
+# answered, the limit stays as first built.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# The ServiceMonitor waits for monitoring on EKS (Phase 3 step 2.4).
+serviceMonitor:
+  enabled: false

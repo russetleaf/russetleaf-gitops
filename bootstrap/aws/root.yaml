@@ -1,0 +1,31 @@
+# The root "app of apps" of rl-use1, the EKS cluster of the AWS demo stack (Phase 3 step
+# 2.1). It syncs this folder, which holds the AppProjects, one Application per component
+# and this Application itself. russetleaf-infra's modules/eks-argocd creates the same
+# Application at every demo-up, in the default project; Argo CD adopts it from here on its
+# first sync and moves it to the bootstrap project, and OpenTofu ignores later changes.
+# Unlike the on-premises root, it has no resources finalizer (Phase 3 step 1.8), so
+# demo-down never waits on a finalizer that an Argo CD already removed would have to clear.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+spec:
+  project: bootstrap
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: bootstrap/aws
+    # Has no effect (a directory source reads only .yaml, .yml, .json and .jsonnet files),
+    # but matches the Application modules/eks-argocd creates, so adopting it shows no diff.
+    directory:
+      exclude: README.md
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

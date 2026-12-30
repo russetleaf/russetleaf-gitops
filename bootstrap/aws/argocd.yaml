@@ -1,0 +1,49 @@
+# Argo CD managing itself on rl-use1 (Phase 3 step 2.1), adopting the Helm release that
+# russetleaf-infra's modules/eks-argocd installs at every demo-up, with the same chart
+# version and the same two value files, in the same order: the on-premises values (the
+# notification triggers and the Application health check the waves rely on), then the AWS
+# ones on top ([aws] in the messages, the cluster label). Argo CD requires server-side sync
+# when it manages itself, as on premises.
+#
+# PENDING: the entries for this Application's render, /rendered/aws/argocd.yaml, in
+# .checkov-manifests.baseline (CKV2_K8S_6 on the ApplicationSet controller's and the Redis
+# secret job's pods) are row F1 of the statement of applicability, the on-premises row A12
+# on rl-use1, pending the operator under the chart baseline deviations spec; merging does
+# not accept them. Their reasons are in bootstrap/aws/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-4"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.12
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/platform/argocd/overlays/onprem/values.yaml
+          - $values/platform/argocd/overlays/aws/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    # PENDING the operator: whether this Application keeps automated sync while step
+    # 1.8's decision 1 (TLS for Argo CD's server) and row F1 above are pending, rather
+    # than manual sync like storage and ingress. As built, it keeps automated; merging
+    # does not settle it.
+    automated:
+      prune: false
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
