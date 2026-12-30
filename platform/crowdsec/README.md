@@ -14,7 +14,7 @@ CrowdSec on `rl-onprem` (Phase 1 [step 7.9](https://docs.russetleaf.dev/specs/ph
     - the Central API off (`DISABLE_ONLINE_API: "true"`), which is step 7.9 decision 3's default, **pending the operator**;
     - the containerd runtime, restricted security contexts and images by digest.
 - `base/namespace.yaml`: the namespace `crowdsec`, `restricted` at every Pod Security mode.
-- `base/externalsecret.yaml`: the Local API's two values (`csLapiSecret`, `registrationToken`), generated in the cluster by External Secrets' Password generator into `crowdsec-lapi-credentials`, **pending the operator** (step 7.9 decision 8, [`russetleaf-docs` pull request #1021](https://github.com/russetleaf/russetleaf-docs/pull/1021); the chart asks for a `csLapiSecret` longer than the 64 characters built); and the Slack webhook, from the Secrets Manager entry `rl/onprem/crowdsec/slack-webhook`, into `crowdsec-slack-webhook`.
+- `base/externalsecret.yaml`: the Local API's two values (`csLapiSecret`, `registrationToken`), generated in the cluster by External Secrets' Password generator into `crowdsec-lapi-credentials`, **pending the operator** (step 7.9 decision 8, [`russetleaf-docs` pull request #1021](https://github.com/russetleaf/russetleaf-docs/pull/1021); the generator makes 96 characters, since the chart requires a `csLapiSecret` longer than 64); and the Slack webhook, from the Secrets Manager entry `rl/onprem/crowdsec/slack-webhook`, into `crowdsec-slack-webhook`.
 - `base/networkpolicy.yaml`: the Local API admits only the agent on 8080 and reaches DNS, CrowdSec's hub and Slack's webhook address; the agent reaches DNS, the Local API, Loki on 3100 and the hub. Both are at step 6.3's rollout stage (default deny off).
 
 ## Not yet built

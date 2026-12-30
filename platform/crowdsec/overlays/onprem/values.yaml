@@ -21,8 +21,8 @@ image:
   pullPolicy: IfNotPresent
 
 # PENDING the operator (step 7.9 decision 8, russetleaf-docs pull request #1021; a
-# credential): how these values are made and kept; recommendation A, as built, with
-# the length raised above the chart's 64 characters once answered.
+# credential): how these values are made and kept; recommendation A, as built. The
+# generator's length is 96, above the chart's "> 64 characters", under every option.
 # The Local API's two values come from the Secret crowdsec-lapi-credentials, which
 # External Secrets generates in the cluster (base/externalsecret.yaml), never from the
 # chart: the chart would generate them with Helm's lookup, which Argo CD's rendering
