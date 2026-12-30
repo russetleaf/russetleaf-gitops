@@ -88,8 +88,9 @@ mail:
 # Three replicas, the HorizontalPodAutoscaler in this folder (hpa.yaml) scales 3 to 10.
 replicaCount: 3
 
-# Step 1.4 decision 2, answered C 2026-12-29, record pending (docs branch
-# agent/p3-1.4-d2-record): a dedicated Karpenter pool rl-use1-web with a taint only WordPress tolerates. The chart's placement selects nodes by one
+# Step 1.4 decision 2 (answered C; record pending in russetleaf-docs
+# agent/p3-1.4-d2-record): a dedicated Karpenter pool rl-use1-web with a
+# taint only WordPress tolerates. The chart's placement selects nodes by one
 # label and spreads the pods over that label's values with DoNotSchedule; on AWS the
 # spread is over zones with ScheduleAnyway, and the pool's taint needs a toleration
 # (chart extension 4 below), so the node selection is off here until then.
