@@ -49,6 +49,7 @@ spec:
               args:
                 - --token-file
                 - /etc/workspace-audit/token.json
+                # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
                 - --loki-url
                 - http://logging-loki.logging.svc:3100
                 - --tenant

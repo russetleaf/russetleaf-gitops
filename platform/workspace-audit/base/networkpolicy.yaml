@@ -6,6 +6,7 @@
 #   (the token refresh);
 # - the API server, for the state ConfigMap;
 # - Loki's Service on 3100, for the push to the tenant security.
+#   PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -43,6 +44,7 @@ spec:
         - ports:
             - port: "6443"
               protocol: TCP
+    # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: logging

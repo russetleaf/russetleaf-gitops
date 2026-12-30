@@ -26,6 +26,8 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: prometheus
+        # parsedmarc and the audit job push to the tenant security directly (step 7.16).
+        # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: dmarc
             app.kubernetes.io/name: parsedmarc
@@ -34,6 +36,7 @@ spec:
             app.kubernetes.io/name: workspace-audit
         # CrowdSec's agent, which reads the logs it parses from Loki (step 7.9, decision
         # 2, A); its egress rule to Loki is in platform/crowdsec/base/networkpolicy.yaml.
+        # PENDING P1 6.3 decision 20.
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: crowdsec
             app.kubernetes.io/name: crowdsec
