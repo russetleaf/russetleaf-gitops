@@ -103,8 +103,9 @@ placement:
   nodeLabel: workload
   nodeLabelValues:
     - wordpress
-# The toleration: the chart's schema has no tolerations key and refuses unknown keys,
-# so it is set here once chart extension 4 adds the key, as:
+# PENDING with chart extension 4: the toleration. The chart's schema has no tolerations
+# key and refuses unknown keys, so it is set here once chart extension 4 adds the key,
+# as:
 #
 # tolerations:
 #   - key: dedicated
