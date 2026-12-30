@@ -44,8 +44,9 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
-    # Loki (Grafana's community charts) and Alloy (Grafana's charts) (step 4.6).
-    - https://grafana-community.github.io/helm-charts
+    # Loki (step 4.6) and Tempo (step 7.4) from Grafana's community charts (OCI, signed,
+    # I1-165), and Alloy from Grafana's charts (step 4.6).
+    - ghcr.io/grafana-community/helm-charts
     - https://grafana.github.io/helm-charts
   destinations:
     - server: https://kubernetes.default.svc

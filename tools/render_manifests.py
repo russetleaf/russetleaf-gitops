@@ -11,6 +11,10 @@ does, joining the sources of a multi-source Application in one file:
   - a path in this repository: `kustomize build` when the folder has a
     kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source;
   - a source with only a `ref` contributes value files and renders nothing;
+  - a chart from a repository in SIGNED_REPOSITORIES is rendered with `--verify`, so
+    Helm checks the chart's provenance file against the publisher's public key, kept
+    armored in tools/keys/ with its fingerprint pinned here; a chart whose signature
+    does not verify, or a key file whose fingerprint differs, fails the render (I1-165);
   - a source pinned at the placeholder digest (`sha256:` and 64 zeros, set until the
     chart's first release publishes it) renders nothing, and the tool prints
     `<app>: skipped, placeholder digest`.
@@ -27,8 +31,11 @@ Usage: tools/render_manifests.py [--out DIR] [--kube-version VERSION]
        tools/render_manifests.py --forbid-placeholders
 """
 import argparse
+import base64
+import hashlib
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -36,6 +43,17 @@ import yaml
 REPO_URL = 'https://github.com/russetleaf/russetleaf-gitops.git'
 BOOTSTRAP = Path('bootstrap/onprem')
 PLACEHOLDER_DIGEST = 'sha256:' + '0' * 64
+# Chart repositories whose charts are signed, as Argo CD writes them, with the armored
+# public key and its fingerprint. Grafana's community charts: "All charts in this
+# repository are signed", with the key at
+# https://grafana-community.github.io/helm-charts/pubkey.gpg
+# (https://github.com/grafana-community/helm-charts, README).
+SIGNED_REPOSITORIES = {
+    'ghcr.io/grafana-community/helm-charts': (
+        Path('tools/keys/grafana-community-helm-charts.asc'),
+        '84275654C470636BB88BDCD1C0EA64E52D7A0D41',
+    ),
+}
 
 
 def applications(folder):
@@ -73,8 +91,70 @@ def placeholder_sources(app):
     return [source for source in sources(app) if is_placeholder(source)]
 
 
-def helm_command(app, chart, repo_root, kube_version):
-    """The helm template command for one chart source of an Application."""
+def dearmor(text):
+    """The binary OpenPGP data of an ASCII-armored block (RFC 4880, section 6.2), which
+    is the keyring format Helm 3 reads."""
+    lines = text.strip().splitlines()
+    if not lines or not lines[0].startswith('-----BEGIN PGP PUBLIC KEY BLOCK-----'):
+        raise ValueError('not an armored public key block')
+    body, in_body = [], False
+    for line in lines[1:]:
+        if line.startswith('-----END '):
+            break
+        if not in_body:
+            in_body = line.strip() == ''
+            continue
+        if line.startswith('='):
+            break
+        body.append(line.strip())
+    return base64.b64decode(''.join(body))
+
+
+def primary_fingerprint(data):
+    """The version 4 fingerprint (RFC 4880, section 12.2) of the first packet, which
+    must be a public key."""
+    first = data[0]
+    if not first & 0x80:
+        raise ValueError('not an OpenPGP packet')
+    if first & 0x40:
+        tag, octet = first & 0x3F, data[1]
+        if octet < 192:
+            length, start = octet, 2
+        elif octet < 224:
+            length, start = ((octet - 192) << 8) + data[2] + 192, 3
+        elif octet == 255:
+            length, start = int.from_bytes(data[2:6], 'big'), 6
+        else:
+            raise ValueError('partial packet length')
+    else:
+        tag, kind = (first >> 2) & 0x0F, first & 0x03
+        size = {0: 1, 1: 2, 2: 4}.get(kind)
+        if size is None:
+            raise ValueError('indeterminate packet length')
+        length, start = int.from_bytes(data[1:1 + size], 'big'), 1 + size
+    body = data[start:start + length]
+    if tag != 6 or not body or body[0] != 4:
+        raise ValueError('first packet is not a version 4 public key')
+    digest = hashlib.sha1(b'\x99' + len(body).to_bytes(2, 'big') + body)
+    return digest.hexdigest().upper()
+
+
+def keyring(repo_url, repo_root, keyring_dir):
+    """A binary keyring for a signed repository, written to keyring_dir, once its
+    fingerprint matches the one pinned in SIGNED_REPOSITORIES."""
+    key_file, fingerprint = SIGNED_REPOSITORIES[repo_url]
+    data = dearmor((repo_root / key_file).read_text())
+    found = primary_fingerprint(data)
+    if found != fingerprint:
+        raise ValueError(f'{key_file}: fingerprint {found}, expected {fingerprint}')
+    path = Path(keyring_dir) / (key_file.stem + '.gpg')
+    path.write_bytes(data)
+    return path
+
+
+def helm_command(app, chart, repo_root, kube_version, keyring_dir=None):
+    """The helm template command for one chart source of an Application; a chart from
+    a signed repository is verified against its keyring, written to keyring_dir."""
     refs = {s['ref']: s['repoURL'] for s in sources(app) if 'ref' in s}
     helm = chart.get('helm', {})
     if '://' in chart['repoURL']:
@@ -87,6 +167,10 @@ def helm_command(app, chart, repo_root, kube_version):
         '--namespace', app['spec']['destination']['namespace'],
         '--kube-version', kube_version, '--include-crds',
     ]
+    if chart['repoURL'] in SIGNED_REPOSITORIES:
+        if keyring_dir is None:
+            raise ValueError(f"{app['metadata']['name']}: {chart['repoURL']} is signed; no keyring folder")
+        command += ['--verify', '--keyring', str(keyring(chart['repoURL'], repo_root, keyring_dir))]
     for path in helm.get('valueFiles', []):
         command += ['--values', str(value_file(path, refs, repo_root))]
     return command
@@ -108,7 +192,7 @@ def run(command):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout
 
 
-def render(app, repo_root, kube_version):
+def render(app, repo_root, kube_version, keyring_dir=None):
     """Every source of an Application, rendered and joined; sources at the placeholder
     digest are left out, and None is returned when nothing else is left to render."""
     parts = []
@@ -116,7 +200,7 @@ def render(app, repo_root, kube_version):
         if is_placeholder(source):
             continue
         if 'chart' in source:
-            parts.append(run(helm_command(app, source, repo_root, kube_version)))
+            parts.append(run(helm_command(app, source, repo_root, kube_version, keyring_dir)))
         elif 'path' in source:
             parts.append(render_path(app, source, repo_root))
     if not parts:
@@ -150,20 +234,21 @@ def main(argv=None):
         return forbid_placeholders(apps)
     args.out.mkdir(parents=True, exist_ok=True)
     failed = False
-    for name, app in apps.items():
-        if name == 'root':
-            continue
-        if placeholder_sources(app):
-            print(f'{name}: skipped, placeholder digest')
-        try:
-            manifests = render(app, repo_root, kube_version=args.kube_version)
-            if manifests is not None:
-                (args.out / f'{name}.yaml').write_text(manifests)
-                print(f'rendered {name}')
-        except (ValueError, subprocess.CalledProcessError) as error:
-            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
-            print(f'{name}: {detail}', file=sys.stderr)
-            failed = True
+    with tempfile.TemporaryDirectory() as keyring_dir:
+        for name, app in apps.items():
+            if name == 'root':
+                continue
+            if placeholder_sources(app):
+                print(f'{name}: skipped, placeholder digest')
+            try:
+                manifests = render(app, repo_root, args.kube_version, keyring_dir)
+                if manifests is not None:
+                    (args.out / f'{name}.yaml').write_text(manifests)
+                    print(f'rendered {name}')
+            except (ValueError, subprocess.CalledProcessError) as error:
+                detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
+                print(f'{name}: {detail}', file=sys.stderr)
+                failed = True
     bootstrap = sorted((repo_root / BOOTSTRAP).glob('*.yaml'))
     (args.out / 'bootstrap.yaml').write_text('\n---\n'.join(p.read_text() for p in bootstrap))
     return 1 if failed else 0

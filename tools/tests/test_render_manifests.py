@@ -166,5 +166,63 @@ class PathSource(unittest.TestCase):
             self.assertEqual(rm.render_path(app, app['spec']['source'], Path(root)), 'a: 1\n')
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SIGNED = 'ghcr.io/grafana-community/helm-charts'
+LOKI_APP = {
+    'metadata': {'name': 'logging'},
+    'spec': {
+        'destination': {'namespace': 'logging'},
+        'sources': [
+            {'repoURL': SIGNED, 'chart': 'loki', 'targetRevision': '22.8.0', 'helm': {'releaseName': 'logging'}},
+            {'repoURL': rm.REPO_URL, 'targetRevision': 'main', 'ref': 'values'},
+        ],
+    },
+}
+
+
+class SignedCharts(unittest.TestCase):
+    def test_signed_repository_chart_is_verified_against_its_keyring(self):
+        with tempfile.TemporaryDirectory() as keyrings:
+            command = rm.helm_command(LOKI_APP, LOKI_APP['spec']['sources'][0], REPO_ROOT, '1.36.8', keyrings)
+            self.assertEqual(command[3], 'oci://ghcr.io/grafana-community/helm-charts/loki')
+            self.assertIn('--verify', command)
+            ring = Path(command[command.index('--keyring') + 1])
+            self.assertEqual(ring.parent, Path(keyrings))
+            self.assertEqual(rm.primary_fingerprint(ring.read_bytes()), rm.SIGNED_REPOSITORIES[SIGNED][1])
+
+    def test_unsigned_repository_chart_is_not_verified(self):
+        with tempfile.TemporaryDirectory() as keyrings:
+            command = rm.helm_command(CHART_APP, CHART_APP['spec']['sources'][0], Path('/repo'), '1.36.8', keyrings)
+        self.assertNotIn('--verify', command)
+        self.assertNotIn('--keyring', command)
+
+    def test_signed_repository_without_a_keyring_folder_is_refused(self):
+        with self.assertRaises(ValueError):
+            rm.helm_command(LOKI_APP, LOKI_APP['spec']['sources'][0], REPO_ROOT, '1.36.8')
+
+    def test_key_file_with_another_fingerprint_is_refused(self):
+        with tempfile.TemporaryDirectory() as keyrings, \
+                mock.patch.dict(rm.SIGNED_REPOSITORIES, {SIGNED: (rm.SIGNED_REPOSITORIES[SIGNED][0], 'F' * 40)}):
+            with self.assertRaisesRegex(ValueError, 'fingerprint'):
+                rm.keyring(SIGNED, REPO_ROOT, keyrings)
+
+    def test_pinned_fingerprint_matches_the_key_file(self):
+        key_file, fingerprint = rm.SIGNED_REPOSITORIES[SIGNED]
+        data = rm.dearmor((REPO_ROOT / key_file).read_text())
+        self.assertEqual(rm.primary_fingerprint(data), fingerprint)
+
+    def test_dearmor_refuses_text_that_is_not_a_key_block(self):
+        with self.assertRaises(ValueError):
+            rm.dearmor('not a key')
+
+    def test_main_passes_a_keyring_folder_to_render(self):
+        with tempfile.TemporaryDirectory() as out, \
+                mock.patch.object(rm, 'applications', return_value={'logging': LOKI_APP}), \
+                mock.patch.object(rm, 'render', return_value='loki') as render, \
+                mock.patch('sys.stdout', new_callable=io.StringIO):
+            self.assertEqual(rm.main(['--out', out]), 0)
+        self.assertIsNotNone(render.call_args.args[3])
+
+
 if __name__ == '__main__':
     unittest.main()
