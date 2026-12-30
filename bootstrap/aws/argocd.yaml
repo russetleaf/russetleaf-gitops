@@ -37,6 +37,10 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argocd
   syncPolicy:
+    # PENDING the operator: whether this Application keeps automated sync while step
+    # 1.8's decision 1 (TLS for Argo CD's server) and row F1 above are pending, rather
+    # than manual sync like storage and ingress. As built, it keeps automated; merging
+    # does not settle it.
     automated:
       prune: false
       selfHeal: true
