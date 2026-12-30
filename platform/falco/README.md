@@ -11,7 +11,7 @@ Falco on every node of `rl-onprem` (Phase 1 [step 7.1](https://docs.russetleaf.d
     - Falco's metrics and its ServiceMonitor;
     - Falcosidekick sending events at `warning` and above to Alertmanager, labeled `team=security`, and every event to Loki's `security` tenant;
     - images by digest;
-    - the chart's defaults for the two points still pending (step 7.1 decisions 2 and 3): `falcoctl` installs and follows `falco-rules:5`, and Kubernetes metadata comes from the container runtime's annotations.
+    - for the two points still pending (step 7.1 decisions 2 and 3): `falcoctl` off (`falcoctl.artifact.install.enabled` and `falcoctl.artifact.follow.enabled` both `false`), so Falco loads the rules embedded in its image, which is decision 2's recommended option B, **PENDING the operator** (the chart's default, option A, follows `falco-rules:5` from `ghcr.io` and departs from [ADR 1011](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1011-update-strategy/)); and the chart's default for Kubernetes metadata, from the container runtime's annotations.
 - `base/namespace.yaml`: the namespace `falco`, `privileged` at every Pod Security mode, since the probe's capabilities and host paths are beyond the baseline level.
 - `base/falco-rules/`: the custom rules, one file per concern, loaded after Falco's own rules in name order, made into the ConfigMap `falco-custom-rules` and mounted at `/etc/falco/rules.d`:
     - `00-workloads.yaml`: the macros and lists naming the WordPress Deployment's pods (`app.kubernetes.io/name=wordpress`, `app.kubernetes.io/component=web`), its containers and its start;
@@ -52,7 +52,7 @@ What step 7.1 still needs, outside this folder's first version:
 
 - step 7.1 decisions 2 (`falcoctl`) and 3 (Kubernetes metadata), and decision 1 (the gVisor runner pods), all pending the operator;
 - the Kyverno `PolicyException` `falco-host-access`, once step 6.1's Kyverno is on `main`;
-- Falco's egress in step 6.3's network policies (to Alertmanager, to Loki, and to `ghcr.io` if decision 2 keeps `falcoctl`);
+- Falco's egress in step 6.3's network policies (to Alertmanager, to Loki, and to `ghcr.io` only if the operator's answer to decision 2 turns `falcoctl` on);
 - the `security` tenant's 90-day retention in step 4.6's Loki values, once Loki is on `main`; until then Falcosidekick's Loki output fails, which `FalcosidekickOutputErrors` reports;
 - the first restart's events, read before the allow-lists are trusted, and the test of the write rule on a refused open (step 7.1 spec, "For the verifier");
 - the requests, sized from a first week's use;

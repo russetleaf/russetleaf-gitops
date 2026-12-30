@@ -6,11 +6,11 @@
 # moves them with the chart's version, and tools/validate_falco_rules.py checks the
 # custom rules with the same Falco image in CI.
 #
-# Pending decisions (step 7.1 spec), on which this file keeps the chart's defaults:
-# decision 2, how the upstream rules are updated (falcoctl installs and follows
-# falco-rules:5 by default, which needs egress to ghcr.io in step 6.3's policies);
-# decision 3, Kubernetes metadata (container annotations only by default, with
-# collectors.kubernetes.enabled false).
+# Pending decisions (step 7.1 spec):
+# decision 2, how the upstream rules are updated: PENDING, built as the spec's
+# recommended option B (falcoctl off, below), not the chart's default (option A);
+# decision 3, Kubernetes metadata, on which this file keeps the chart's default
+# (container annotations only, with collectors.kubernetes.enabled false).
 image:
   registry: docker.io
   repository: falcosecurity/falco
@@ -74,7 +74,17 @@ collectors:
       bpm:
         enabled: false
 
+# PENDING (step 7.1 decision 2, the operator's): option B, the spec's recommendation.
+# Falco loads the rules embedded in its image and downloads nothing at runtime, so the
+# rules change only when Renovate moves the Falco image and no egress to ghcr.io is
+# needed. The chart's default, option A (falcoctl installing and following
+# falco-rules:5), departs from ADR 1011. The image pin stays for an answer of A or C.
 falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
   image:
     registry: docker.io
     repository: falcosecurity/falcoctl
