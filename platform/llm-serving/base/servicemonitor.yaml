@@ -1,0 +1,20 @@
+# llama.cpp's Prometheus metrics (--metrics; llamacpp:prompt_tokens_total and the
+# rest) on the Service's http port. The job is the Service's name, llama-cpp, which
+# step 3.2's LlamaCppDown alert selects (up{job="llama-cpp", namespace="llm-serving"}).
+# Prometheus reads ServiceMonitors from every namespace
+# (platform/monitoring/overlays/onprem/values.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: llama-cpp
+  namespace: llm-serving
+  labels:
+    app.kubernetes.io/name: llama-cpp
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llama-cpp
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s

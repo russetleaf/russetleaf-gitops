@@ -1,0 +1,220 @@
+# llama.cpp's OpenAI-compatible server (Phase 2 step 3.1; ADR 2003): the CPU build,
+# one replica on rl-onprem-cp02 only (nodeSelector workload=llm and the toleration for
+# dedicated=llm:NoSchedule, from step 1.3), loading the model chosen in step 1.1
+# (decision 2, answered A: SmolLM3-3B) at Q4_K_M from its volume.
+#
+# DRAFT: no Application syncs this folder until the step is built (README.md).
+#
+# - The init container copies the model file from the mirror bucket into the volume
+#   only when it is missing or its SHA-256 differs from MODEL_SHA256, checks the copy,
+#   and fails if the copy differs too, so a changed file is never loaded (OWASP
+#   LLM03:2025 Supply Chain). The pinned SHA-256 is the one Hugging Face lists for
+#   SmolLM3-Q4_K_M.gguf in ggml-org/SmolLM3-3B-GGUF (1,915,305,312 bytes).
+# - Server flags from the spec: a 4k context, one slot (memory does not grow with
+#   concurrent requests; the gateway queues), the metrics endpoint, port 8080.
+# - Every container runs as UID 65532 with a read-only root file system, no
+#   capabilities and the runtime's seccomp profile, within the restricted Pod Security
+#   level, so step 5.1's policies need no PolicyException. No NetworkPolicy here: step
+#   5.1 adds the namespace's network rules; the pod needs only egress to the mirror
+#   bucket (init container) and ingress on 8080 from the gateway and Prometheus.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-cpp
+  namespace: llm-serving
+  labels:
+    app.kubernetes.io/name: llama-cpp
+spec:
+  replicas: 1
+  # One replica on a local volume: the old pod stops before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llama-cpp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: llama-cpp
+    spec:
+      # hostUsers: decision 4 of the step 3.1 spec (whether the pod runs in a user
+      # namespace), PENDING the operator. Not set here. The spec recommends A
+      # (hostUsers: false, once step 5.2's user-namespace test passes) only if Phase 1
+      # step 6.5 places gVisor on rl-onprem-cp02, which raises user.max_user_namespaces
+      # there anyway; otherwise B (left unset) until step 6.5's decisions are answered,
+      # since A alone would raise it on a control-plane node for this one pod, a departure
+      # from the KSPP setting user.max_user_namespaces = 0 (step 6.5, decision 3). The
+      # nodes keep 0 today, so the pod could not start with it.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        workload: llm
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: llm
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-model
+          image: docker.io/amazon/aws-cli
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              target="/models/${MODEL_FILE}"
+              if [ -f "${target}" ] && echo "${MODEL_SHA256}  ${target}" | sha256sum -c --status; then
+                echo "model file present, SHA-256 matches"
+                exit 0
+              fi
+              echo "model file missing or changed; downloading from the mirror bucket"
+              rm -f "${target}.part"
+              aws s3 cp --only-show-errors "s3://${MODEL_BUCKET}/${MODEL_KEY}" "${target}.part"
+              if ! echo "${MODEL_SHA256}  ${target}.part" | sha256sum -c --status; then
+                echo "SHA-256 of the downloaded file differs from the pinned value; not loading it" >&2
+                rm -f "${target}.part"
+                exit 1
+              fi
+              mv -f "${target}.part" "${target}"
+              echo "model file downloaded, SHA-256 matches"
+          env:
+            # The model (step 1.1, decision 2: SmolLM3-3B) at Q4_K_M. Decision 2 of the
+            # step 3.1 spec (what is done if the model does not fit), PENDING the
+            # operator; the default is its recommended option A (add memory to
+            # rl-onprem-cp02), which keeps this file. Options B and C change the file,
+            # its key and its SHA-256 here.
+            - name: MODEL_FILE
+              value: SmolLM3-Q4_K_M.gguf
+            - name: MODEL_SHA256
+              value: 8334b850b7bd46238c16b0c550df2138f0889bf433809008cc17a8b05761863e
+            # The mirror bucket from step 1.2 (rl-onprem-model-mirror-<suffix>); the
+            # suffix is set from envs/onprem's output once the bucket exists.
+            - name: MODEL_BUCKET
+              value: rl-onprem-model-mirror-<suffix>
+            - name: MODEL_KEY
+              value: SmolLM3-Q4_K_M.gguf
+            - name: AWS_REGION
+              value: us-east-1
+            - name: AWS_SHARED_CREDENTIALS_FILE
+              value: /etc/aws/credentials
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              # PENDING (ADR 1026 departure, improvement I1-211): the CPU limit departs
+              # from ADR 1026, which names no neighbor it protects; removed, with Checkov's
+              # CKV_K8S_11 recorded in the baseline, or kept under an update to the ADR,
+              # with decision 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: 500m
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+            - name: aws
+              mountPath: /etc/aws
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: llama-cpp
+          image: ghcr.io/ggml-org/llama.cpp
+          imagePullPolicy: IfNotPresent
+          args:
+            - --model
+            - /models/SmolLM3-Q4_K_M.gguf
+            - --ctx-size
+            - "4096"
+            - --parallel
+            - "1"
+            # Decision 3 of the step 3.1 spec (the CPU limit), PENDING the operator;
+            # the default is its recommended option A: 1.5 cores, two threads, measured
+            # and adjusted within the limit.
+            - --threads
+            - "2"
+            - --metrics
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # /health answers 503 while the model loads and 200 once it is loaded; it
+          # needs no API key. The start-up probe allows 10 minutes to load the model
+          # before the liveness probe takes over.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            # CPU: decision 3, PENDING the operator; option A (recommended): a request
+            # and limit of 1.5 cores, sharing step 5.5's budget so the model and a
+            # runner take at most 3 of the node's 4 cores (ADR 1026, ADR 2003).
+            # Memory: a starting value (SmolLM3-3B's 2.07 GiB at a 4k context, plus
+            # working buffers and about 10%), replaced after the sync with the measured
+            # resident size after a summary at full context plus about 10%, keeping
+            # about 1 GB free on the node with a runner running (ADR 2003). If the
+            # measured size does not fit, decision 2 (PENDING; option A recommended)
+            # applies.
+            requests:
+              cpu: 1500m
+              memory: 2560Mi
+            limits:
+              cpu: 1500m
+              memory: 2560Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: llama-cpp-models
+        - name: aws
+          secret:
+            secretName: llama-cpp-model-mirror
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

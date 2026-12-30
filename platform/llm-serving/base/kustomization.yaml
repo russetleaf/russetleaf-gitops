@@ -1,0 +1,29 @@
+# llama.cpp's model server on rl-onprem-cp02 (Phase 2 step 3.1; ADR 2003 in
+# russetleaf-docs). DRAFT: no Application syncs this folder until the step is built
+# (README.md); decisions 2, 3 and 4 of the step's spec are PENDING the operator.
+# Decisions 2 and 3 default to their recommended options; decision 4 (hostUsers: false)
+# is left unset, option B, until step 6.5's decisions are answered, since the nodes keep
+# user.max_user_namespaces at 0 and the pod could not start with it (README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: llm-serving
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: llm-serving
+      env: prod
+    includeSelectors: false
+    includeTemplates: true
+resources:
+  - namespace.yaml
+  - externalsecret.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+# The images by tag and digest; Renovate updates both (renovate.json's rule for
+# llama.cpp's server tags).
+images:
+  - name: ghcr.io/ggml-org/llama.cpp
+    newTag: server-v1.2.0@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca
+  - name: docker.io/amazon/aws-cli
+    newTag: 2.44.0@sha256:1afa1f6e3d188721ec4fb03bea56f7974e621f0e29adccffa0533fcd01f198ce

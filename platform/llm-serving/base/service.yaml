@@ -1,0 +1,19 @@
+# llama.cpp's OpenAI-compatible server inside the cluster, http://llama-cpp.llm-serving:8080,
+# for the gateway (step 3.2) and the ServiceMonitor. ClusterIP only: nothing outside
+# the cluster reaches it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-cpp
+  namespace: llm-serving
+  labels:
+    app.kubernetes.io/name: llama-cpp
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: llama-cpp
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
