@@ -11,7 +11,10 @@
 # the summarizer's chart, step 2.4): the selector is empty so that it does not depend
 # on the chart's labels, which are not yet written, and the namespace holds nothing
 # else. A policy with an ingress and an egress section puts the pods into default deny
-# in both directions, so both lists are complete.
+# in both directions, so both lists are complete. PENDING the operator, step 5.1 spec
+# decision 8: the empty selector gives any pod later placed in the namespace this
+# egress; option B (recommended) selects the chart's label app.kubernetes.io/name:
+# post-summarizer and adds a namespace-wide default deny.
 #
 # In: Prometheus only.
 # Out: DNS through kube-dns (Cilium's DNS rule, which toFQDNs needs to learn the
@@ -68,7 +71,10 @@ spec:
     # expressions against the whole value, so "/wp-json/.*" admits every REST route
     # (the read, GET /wp-json/wp/v2/posts/<id>, and the write-back, whose route is
     # step 2.3's decision 1, PENDING, under /wp-json/ in every option) and nothing
-    # outside it.
+    # outside it. PENDING the operator, step 5.1 spec decision 9: the rule sits on the
+    # summarizer's egress, and WordPress's side (networkpolicy-wordpress.yaml, the
+    # policy wordpress-post-summarizer) admits the summarizer at layer 4 only; option A
+    # (recommended) keeps this, B or C would add the rule on WordPress's ingress.
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: wordpress
