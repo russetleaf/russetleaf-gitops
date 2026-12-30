@@ -7,6 +7,10 @@
 // "A spike test verifies whether the system survives and performs under sudden and
 // massive rushes of utilization." Run in staging first, then in production at a quiet
 // time (spec 7.12). The thresholds are recorded, not used to stop the test.
+//
+// SPIKE_HOLD (2 minutes by default) lengthens the surge for the EKS spike (Phase 3 step
+// 5.4), which times the HPA and Karpenter: a new node takes longer than 2 minutes to
+// join and take pods, so its TestRun holds the surge for 10.
 
 import { discover, mixJourneys, options as runOptions, stagedScenario, summary, vusPerScenario } from './lib-common.js';
 import { home } from './home.js';
@@ -18,10 +22,11 @@ import { adminSignIn } from './admin-sign-in.js';
 export { home, posts, search, restApi, adminSignIn };
 
 const SPIKE_MULTIPLE = Number(__ENV.SPIKE_MULTIPLE || 10);
+const SPIKE_HOLD = __ENV.SPIKE_HOLD || '2m';
 const STAGES = [
   ['2m', 1],
   ['10s', SPIKE_MULTIPLE],
-  ['2m', SPIKE_MULTIPLE],
+  [SPIKE_HOLD, SPIKE_MULTIPLE],
   ['10s', 1],
   ['5m', 1],
 ];

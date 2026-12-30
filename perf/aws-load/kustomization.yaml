@@ -1,0 +1,84 @@
+# The load test on EKS at increasing traffic levels (Phase 3 step 5.4): levels.js
+# against aws.russetleaf.dev's WordPress Service inside rl-use1, at 1, 2 and 4 times
+# the load profile's rate (LEVELS), each held 10 minutes (LEVEL_DURATION). Spec 5.4 sets
+# the levels from step 7.12's on-premises results; they are changed per session like
+# TESTID (README). Applied by hand during a demo; stopped with
+# kubectl -n k6-operator delete testrun k6-aws-load.
+#
+# BASE_URL is the WordPress Service by the name the chart gives it (its fullname,
+# wordpress, in the wordpress namespace, port 80), checked against step 3.1's overlay
+# before the first run. The admin sign-in stays off: /wp-admin is behind the ALB's
+# Google sign-in on aws.russetleaf.dev.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-aws-load
+      - op: replace
+        path: /spec/script/configMap/file
+        value: levels.js
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: levels
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: levels
+      - op: replace
+        path: /spec/initializer/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/runner/env/1/value
+        value: aws.russetleaf.dev
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: aws-load-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: aws-load-manual
+      - op: replace
+        path: /spec/initializer/env/3/value
+        value: "false"
+      - op: replace
+        path: /spec/runner/env/3/value
+        value: "false"
+      # PENDING (Phase 3 step 5.4 spec, decision 1 of 2, "where the k6 runners send the
+      # load", the operator's): the in-cluster Service is option B's, the brief's
+      # recommendation, not yet answered; option A sends every test through CloudFront
+      # and option C to the ALB's origin name.
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: BASE_URL
+          value: http://wordpress.wordpress.svc.cluster.local
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: BASE_URL
+          value: http://wordpress.wordpress.svc.cluster.local
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: LEVELS
+          value: "1,2,4"
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: LEVELS
+          value: "1,2,4"
+      - op: add
+        path: /spec/initializer/env/-
+        value:
+          name: LEVEL_DURATION
+          value: 10m
+      - op: add
+        path: /spec/runner/env/-
+        value:
+          name: LEVEL_DURATION
+          value: 10m
