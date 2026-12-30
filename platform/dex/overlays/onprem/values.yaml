@@ -126,6 +126,13 @@ config:
     config:
       keysRotationPeriod: 6h
 
+  # No local passwords: sign-in is through the Google connector only (spec 4.7).
+  # Dex's documentation gives no default for enablePasswordDB; v2.46.1 reads it into
+  # a Go bool (cmd/dex/config.go), so it is off when unset, and refuses static
+  # passwords without it. It is stated here so that the setting does not rest on an
+  # undocumented default.
+  enablePasswordDB: false
+
   connectors:
     - type: google
       id: google
