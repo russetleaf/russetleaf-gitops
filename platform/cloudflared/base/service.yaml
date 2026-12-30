@@ -1,0 +1,17 @@
+# A headless Service for the metrics endpoint only (cloudflared's --metrics on port
+# 2000), so Prometheus's ServiceMonitor can find the pods. Nothing sends traffic to it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudflared-metrics
+  namespace: cloudflared
+  labels:
+    app.kubernetes.io/name: cloudflared
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: cloudflared
+  ports:
+    - name: metrics
+      port: 2000
+      targetPort: metrics
