@@ -8,6 +8,13 @@
 # successful run's value until the next run replaces it, which is what the alert rules in
 # rules/online-eval.yaml expect.
 #
+# PENDING the operator: decision 7 of the spec. The spec says "a sidecar exporter on the
+# controller's namespace"; the exporter is in that namespace (the controller runs for
+# online-eval only), but as a Deployment of its own rather than a container in the
+# controller's pod, which is not yet built on any branch. Under option A the container
+# and its two ConfigMap volumes move into the controller's chart values (extraContainers
+# and volumes) and this Deployment is removed; under option B (recommended) it stays.
+#
 # The exporter is nginx's unprivileged image, the one the smoke page already runs
 # (apps/smoke/base), started without its entrypoint scripts, which would write to its
 # read-only configuration; /tmp holds its pid file and caches. It serves one file and
@@ -51,6 +58,7 @@ data:
     }
   empty.prom: ""
 ---
+# PENDING decision 7 (a sidecar in the controller's pod, or this Deployment).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
