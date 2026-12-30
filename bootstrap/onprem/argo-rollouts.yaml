@@ -6,6 +6,13 @@
 # renders them. The ServiceMonitor kind comes from prometheus-operator-crds (wave -6).
 # The Rollout itself, its Services and its AnalysisTemplate are in the
 # russetleaf-wordpress chart.
+#
+# PENDING (step 6.2's decisions 1 and 3, the operator's): manual sync, with no
+# syncPolicy.automated, until both are answered. The root Application syncs this
+# folder, so an automated policy would deploy the controller, whose RBAC is built on
+# decision 3's option B, as soon as this file reached main. Once both are answered, a
+# separate change adds automated sync (prune, selfHeal) like the other platform
+# Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -33,8 +40,5 @@ spec:
     server: https://kubernetes.default.svc
     namespace: argo-rollouts
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - ServerSideApply=true
