@@ -15,7 +15,8 @@
 # - namespace-label selectors (io.cilium.k8s.namespace.labels.*): refused;
 # - fromEntities other than ingress: refused (world, cluster, all among them);
 # - fromCIDR, fromCIDRSet, and also fromNodes and fromGroups: refused (fromNodes and
-#   fromGroups: spec 8.4 decision 9, PENDING the operator; built as its recommendation A);
+#   fromGroups: spec 8.4 decision 9, PENDING the operator; built as its recommendation A;
+#   pending, docs #735: the brief exists only in that draft, not yet on main);
 # - a plain NetworkPolicy's ipBlock, and a namespaceSelector that names anything but the
 #   allowed namespaces by kubernetes.io/metadata.name: refused.
 # CiliumClusterwideNetworkPolicy is cluster-scoped, outside the tenant's AppProject.
@@ -24,7 +25,8 @@
 # policies: every tenant needs DNS in kube-system, and spec 8.4's decision 2, option A,
 # calls WordPress in its own namespace. PENDING the operator: the spec's "(and
 # toEndpoints in egress)" can be read as asking for the same list on egress, which would
-# refuse both: spec 8.4 decision 6, PENDING.
+# refuse both: spec 8.4 decision 6, PENDING (pending, docs #735: the brief exists only in
+# that draft, not yet on main).
 #
 # Whether a NamespacedValidatingPolicy matches a CRD kind such as CiliumNetworkPolicy is
 # not documented; tests/policies/ proves the match with the Kyverno CLI (1.20.0), and the

@@ -11,7 +11,8 @@
 #
 # PENDING the operator: spec 8.4 decision 4 (what a tenant's people may do in the
 # cluster), built as its recommendation, option A (the built-in view). The binding's name,
-# developer-view, is not yet covered by the naming standard: spec 8.4 decision 5, PENDING.
+# developer-view, is not yet covered by the naming standard: spec 8.4 decision 5, PENDING
+# (pending, docs #735: the brief exists only in that draft, not yet on main).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
