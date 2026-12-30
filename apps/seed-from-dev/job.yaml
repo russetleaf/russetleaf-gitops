@@ -1,0 +1,349 @@
+# The seed Job (Phase 3 step 3.2, spec approach 2): russetleaf.dev's content into
+# aws.russetleaf.dev. An Argo CD Sync hook of the Application seed-from-dev, which has
+# no automated sync, so it runs only when that Application is synced by hand, and each
+# manual sync deletes the last run and starts a new one (BeforeHookCreation).
+#
+# Four containers, one after another, sharing two emptyDirs (the dump, and the token in
+# memory) and nothing else:
+#
+# 1. fetch (the AWS CLI), with the Pod Identity role rl-aws-seed-job-copy of the
+#    service account seed-job: finds the newest dump under BACKUP_PREFIX in
+#    russetleaf.dev's dump bucket and downloads it, then copies russetleaf.dev's media
+#    bucket into aws.russetleaf.dev's with `aws s3 sync` (server-side copies; nothing
+#    is deleted from the target);
+# 2. token (the AWS CLI): an IAM authentication token for the user wordpress at RDS
+#    Proxy, made last so the import starts well inside the token's 15 minutes;
+# 3. import (the MariaDB client): imports the dump through RDS Proxy over TLS as
+#    wordpress, in one connection;
+# 4. wordpress (the WordPress image, for WP-CLI): replaces russetleaf.dev's addresses
+#    with aws.russetleaf.dev's, handles the personal data as decision 1 of the step 3.2
+#    spec sets (PENDING), and flushes the Valkey object cache.
+#
+# PENDING (decision 1 of the step 3.2 spec, personal data): the Job refuses to run until
+# that decision is answered and its handling built. The first container checks
+# SEED_PERSONAL_DATA before anything else; the variable has no default and is set
+# nowhere, and no value is handled yet, so a manual sync fails there, before any dump is
+# downloaded or imported. The build of decision 1 sets the variable in the ConfigMap
+# (kustomization.yaml), adds its handling to the wordpress container, and lets the check
+# accept that one value.
+#
+# The spec's approach has the import in the WordPress image; the image has WP-CLI but
+# no MariaDB client (russetleaf-wordpress's Dockerfile installs none), so the import
+# uses the MariaDB client image that apps/db-setup already pins.
+#
+# PENDING (decision 2 of the step 3.2 spec, the trust anchor for the proxy's TLS): the
+# import and WP-CLI check the proxy's certificate against the system's CA bundle, not
+# the RDS CA bundle, because AWS's RDS Proxy page says the proxy presents certificates
+# from AWS Certificate Manager (the image's own comment beside
+# /etc/russetleaf/rds/global-bundle.pem says the same). Which CA file is trusted is the
+# operator's decision; the README lists both for the verifier.
+#
+# No container prints the token; the MariaDB client takes it from MYSQL_PWD, set only
+# for its own process.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-from-dev
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: seed-from-dev
+        app.kubernetes.io/part-of: wordpress
+    spec:
+      serviceAccountName: seed-job
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        # The WordPress container's user's group, so it can read the Secrets' files
+        # (mode 0440) as the chart's pods do.
+        fsGroup: 10033
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch
+          # The same image and digest as apps/db-setup; jq comes with it (its Dockerfile
+          # at tag 2.44.10 installs it with dnf).
+          image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              # PENDING (decision 1 of the step 3.2 spec): no handling of the personal
+              # data is built, so every value stops the Job here, before the download.
+              # SEED_PERSONAL_DATA has no default on purpose.
+              case "${SEED_PERSONAL_DATA:-}" in
+                *)
+                  echo "SEED_PERSONAL_DATA='${SEED_PERSONAL_DATA:-}': decision 1 of the step 3.2 spec (the personal data in the copy) is pending and not built; stopping before anything is copied" >&2
+                  exit 1
+                  ;;
+              esac
+              umask 077
+              # One JSON array of every page's keys and times; the newest dump by time.
+              listing="$(aws s3api list-objects-v2 --bucket "${BACKUP_BUCKET}" \
+                --prefix "${BACKUP_PREFIX}" --output json \
+                --query 'Contents[].[Key,LastModified]')"
+              key="$(jq -r --arg suffix "${BACKUP_SUFFIX}" \
+                '[(. // [])[] | select(.[0] | endswith($suffix))] | sort_by(.[1]) | last | .[0] // empty' \
+                <<<"${listing}")"
+              if [[ -z "${key}" ]]; then
+                echo "no dump ending ${BACKUP_SUFFIX} under s3://${BACKUP_BUCKET}/${BACKUP_PREFIX}" >&2
+                exit 1
+              fi
+              aws s3 cp "s3://${BACKUP_BUCKET}/${key}" /work/dump.sql.gz --only-show-errors
+              echo "downloaded ${key}"
+              aws s3 sync "s3://${MEDIA_SOURCE_BUCKET}" "s3://${MEDIA_TARGET_BUCKET}" \
+                --only-show-errors
+              echo "media synced to ${MEDIA_TARGET_BUCKET}"
+          envFrom:
+            - configMapRef:
+                name: seed-from-dev-config
+          env:
+            - name: AWS_REGION
+              value: us-east-1
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+        - name: token
+          # PENDING (step 1.6's spike): if the spike takes the plan's fallback, the
+          # import signs in with the synced password of rl/aws/wordpress/db-wordpress
+          # instead, and this container is replaced by that Secret's mount.
+          image: docker.io/amazon/aws-cli:2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              umask 077
+              aws rds generate-db-auth-token --hostname "${PROXY_HOST}" --port 3306 \
+                --username wordpress >/run/db/token
+              echo "token for wordpress at ${PROXY_HOST} written"
+          envFrom:
+            - configMapRef:
+                name: seed-from-dev-config
+          env:
+            - name: AWS_REGION
+              value: us-east-1
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: token
+              mountPath: /run/db
+            - name: tmp
+              mountPath: /tmp
+        - name: import
+          # The same image and digest as apps/db-setup. The MariaDB client sends the
+          # token in clear text over the TLS connection when the server asks for it, as
+          # IAM authentication requires; whether this client needs an option for it is
+          # for the verifier (README.md).
+          image: docker.io/library/mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              gzip -t /work/dump.sql.gz
+              # PENDING (decision 2 of the step 3.2 spec): the CA file --ssl-ca names.
+              gzip -dc /work/dump.sql.gz \
+                | MYSQL_PWD="$(cat /run/db/token)" mariadb --host="${PROXY_HOST}" --port=3306 \
+                  --user=wordpress --ssl-ca=/etc/ssl/certs/ca-certificates.crt \
+                  --ssl-verify-server-cert --batch wordpress
+              echo "dump imported through ${PROXY_HOST}"
+          envFrom:
+            - configMapRef:
+                name: seed-from-dev-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: work
+              mountPath: /work
+              readOnly: true
+            - name: token
+              mountPath: /run/db
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: wordpress
+          # PENDING: the first release's digest (Phase 1 step 5.1), the same image as
+          # image.digest in apps/wordpress/overlays/aws/values.yaml, promoted with it.
+          image: ghcr.io/russetleaf/russetleaf-wordpress@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              # russetleaf.dev's media are served from media.russetleaf.dev, and
+              # aws.russetleaf.dev's from its own domain (media.bucketUrl in the
+              # WordPress values; ADR 3009), so the media addresses are replaced first,
+              # then the site's. Neither pattern matches the other's result or an email
+              # address, so a second run changes nothing.
+              wp search-replace '://media.russetleaf.dev' '://aws.russetleaf.dev' \
+                --all-tables --precise --report-changed-only --skip-plugins --skip-themes
+              wp search-replace '://russetleaf.dev' '://aws.russetleaf.dev' \
+                --all-tables --precise --report-changed-only --skip-plugins --skip-themes
+              # PENDING (decision 1 of the step 3.2 spec): the commenters' and users'
+              # personal data in the copy, handled here as the answer sets.
+              wp cache flush --skip-plugins --skip-themes
+          env:
+            - name: WP_HOME
+              value: https://aws.russetleaf.dev
+            - name: WP_SITEURL
+              value: https://aws.russetleaf.dev
+            - name: WP_ENVIRONMENT_TYPE
+              value: production
+            - name: WORDPRESS_DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: seed-from-dev-config
+                  key: PROXY_HOST
+            - name: WORDPRESS_DB_NAME
+              value: wordpress
+            - name: WORDPRESS_DB_USER
+              value: wordpress
+            # PENDING (step 1.6): db.php's iam mode, which the image refuses until step
+            # 1.6 builds it (chart extension 1 in the WordPress values); it signs in with
+            # its own tokens through this pod's role, and checks the proxy's certificate
+            # against the system's CA bundle (PENDING, decision 2 of the step 3.2 spec:
+            # the CA file).
+            - name: WORDPRESS_DB_AUTH
+              value: iam
+            - name: WORDPRESS_DB_SSL_CA
+              value: /etc/ssl/certs/ca-certificates.crt
+            - name: WORDPRESS_SALTS_DIR
+              value: /run/secrets/wordpress-salts
+            # PENDING (chart extension 5 in the WordPress values): Valkey over TLS.
+            - name: WORDPRESS_REDIS_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: seed-from-dev-config
+                  key: CACHE_HOST
+            - name: WORDPRESS_REDIS_PORT
+              value: "6379"
+            - name: WORDPRESS_REDIS_USER
+              value: default
+            - name: WORDPRESS_REDIS_PASSWORD_FILE
+              value: /run/secrets/wordpress-cache/password
+            # The chart's value for the release in the namespace wordpress, so the flush
+            # reaches the keys the site's pods write.
+            - name: WORDPRESS_CACHE_KEY_SALT
+              value: "wordpress:"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            runAsUser: 10033
+            runAsGroup: 10033
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: wordpress-salts
+              mountPath: /run/secrets/wordpress-salts
+              readOnly: true
+            - name: wordpress-cache
+              mountPath: /run/secrets/wordpress-cache
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: work
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: token
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        # The Secrets of apps/wordpress/overlays/aws (step 3.1), in the same namespace.
+        - name: wordpress-salts
+          secret:
+            secretName: wordpress-salts
+            defaultMode: 0440
+        - name: wordpress-cache
+          secret:
+            secretName: wordpress-valkey-auth
+            defaultMode: 0440
+            items:
+              - key: token
+                path: password

@@ -1,0 +1,28 @@
+# The seed of aws.russetleaf.dev (Phase 3 step 3.2): apps/seed-from-dev, the Job that
+# copies russetleaf.dev's latest dump and media into the demo stack. Manual sync only:
+# no automated sync and no sync wave (spec scope), so the root Application creates this
+# Application but nothing in it runs until the operator syncs it by hand, once for the
+# first demo (when no final snapshot exists yet) and again only to replace the demos'
+# content with russetleaf.dev's. apps/seed-from-dev/README.md has the procedure.
+#
+# The Job needs WordPress's Secrets (wordpress-salts, wordpress-valkey-auth) and the
+# database user from apps/db-setup, so the Application wordpress has synced first. The
+# root Application, the AppProjects and the apps project's destination for the
+# namespace wordpress come from Phase 3 step 2.1 (russetleaf-gitops #95); until then
+# this file is rendered and checked by CI only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: seed-from-dev
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: apps/seed-from-dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress

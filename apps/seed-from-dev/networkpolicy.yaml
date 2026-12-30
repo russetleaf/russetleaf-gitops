@@ -1,0 +1,91 @@
+# The seed Job's network policies (Phase 3 step 3.2, spec approach 3): a Kubernetes
+# NetworkPolicy that admits no ingress at all, and a CiliumNetworkPolicy that allows
+# egress only to what the Job needs, by name, which a Kubernetes NetworkPolicy cannot
+# express:
+#
+# - DNS through kube-dns;
+# - the EKS Pod Identity Agent on the node (169.254.170.23, port 80), from which the AWS
+#   CLI takes the role's credentials; the agent calls EKS Auth itself, so the pod needs
+#   no STS endpoint (PENDING, decision 3 of the step 3.2 spec: the spec's approach
+#   listed STS and not the agent; see README.md);
+# - S3 on 443, by bucket name: russetleaf.dev's dump and media buckets, read, and
+#   aws.russetleaf.dev's media bucket, written, in the virtual-hosted form the AWS CLI
+#   uses (both the global and the Regional name), through the VPC's S3 gateway endpoint
+#   (Phase 3 step 1.3);
+# - RDS Proxy on 3306 for the import and WP-CLI;
+# - Valkey on 6379 for `wp cache flush` (PENDING, decision 3 of the step 3.2 spec: not in
+#   the spec's approach list as first written, though its approach item 2.5's flush
+#   needs it).
+#
+# The names follow step 1.6's resource names (rl-aws-wordpress, decision 1 A) and the
+# buckets' names, with Cilium's "*" (any DNS characters but the dot) where AWS or the
+# bucket's suffix assigns the part, as the WordPress policy in
+# apps/wordpress/overlays/aws does. Both are in wave 0, before the Job (wave 1).
+#
+# PENDING the operator, Phase 2 step 5.1 spec decision 4 (the naming rule for a second
+# network policy on one component): the name seed-from-dev-deny-ingress. The naming
+# standard names a network policy after the component it selects, which the
+# CiliumNetworkPolicy below takes (seed-from-dev), and has no rule for a second policy
+# on the same component; this name may change with the rule that decision sets.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: seed-from-dev-deny-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: seed-from-dev
+  policyTypes:
+    - Ingress
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seed-from-dev
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: seed-from-dev
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toCIDR:
+        - 169.254.170.23/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: rl-onprem-db-backups-*.s3.amazonaws.com
+        - matchPattern: rl-onprem-db-backups-*.s3.us-east-1.amazonaws.com
+        - matchPattern: rl-onprem-media-*.s3.amazonaws.com
+        - matchPattern: rl-onprem-media-*.s3.us-east-1.amazonaws.com
+        - matchPattern: rl-aws-media-*.s3.amazonaws.com
+        - matchPattern: rl-aws-media-*.s3.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: rl-aws-wordpress.proxy-*.us-east-1.rds.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toFQDNs:
+        - matchPattern: master.rl-aws-wordpress.*.use1.cache.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "6379"
+              protocol: TCP
