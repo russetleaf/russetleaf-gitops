@@ -58,13 +58,13 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
     aws ec2 describe-security-group-rules --profile "${ro}" --region "${r}" \
       --filters Name=group-id,Values="${sg}" \
       --query 'SecurityGroupRules[].[SecurityGroupRuleId,IsEgress,IpProtocol,FromPort,ToPort,CidrIpv4]' --output text
-    aws ec2 describe-network-interfaces --profile "${ro}" --region "${r}" --filters Name=group-id,Values="${sg}" \
-      --query 'NetworkInterfaces[].[NetworkInterfaceId,InterfaceType,Description]' --output text
+    aws ec2 describe-network-interfaces --profile "${ro}" --region "${r}" --include-managed-resources \
+      --filters Name=group-id,Values="${sg}" --query 'NetworkInterfaces[].[NetworkInterfaceId,InterfaceType,Description]' --output text
     aws ec2 describe-security-groups --profile "${ro}" --region "${r}" --filters Name=ip-permission.group-id,Values="${sg}" \
       --query 'SecurityGroups[].GroupId' --output text
     ```
 
-    **Expected:** `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`; then the alert's account by its name, `russetleaf-onprem` here (any other name: stop, and set `p` and `ro` to that account's profiles); then the group's name, VPC and description; its rules, each with its `sgr-` ID, the one the call added among them (also in the call's `detail_responseElements`); the network interfaces using the group (none for a group nothing uses; a group an AWS service manages, an EKS cluster's from Phase 3, is left to that service); and the groups whose inbound rules refer to it (none, usually). Then, by what the call did:
+    **Expected:** `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`; then the alert's account by its name, `russetleaf-onprem` here (any other name: stop, and set `p` and `ro` to that account's profiles); then the group's name, VPC and description; its rules, each with its `sgr-` ID, the one the call added among them (also in the call's `detail_responseElements`); the network interfaces using the group, those AWS services manage included (`--include-managed-resources`) (none for a group nothing uses; a group an AWS service manages, an EKS cluster's from Phase 3, is left to that service); and the groups whose inbound rules refer to it (none, usually). Then, by what the call did:
     - **A rule added** (`AuthorizeSecurityGroupIngress`, `AuthorizeSecurityGroupEgress`): revoke it by its rule ID:
 
         ```bash

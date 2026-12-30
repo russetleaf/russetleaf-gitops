@@ -33,11 +33,15 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
 2. **The trail is logging:** signed in to `russetleaf-security-tooling` with `read-only`, open the [CloudTrail console's **Trails** page](https://console.aws.amazon.com/cloudtrail/home?region=us-east-1#/trails) (the CloudTrail console, then **Trails** in the navigation pane) and choose `rl-org-trail`. **Expected:** the trail's page shows logging on (**Status** `Logging`), and offers **Stop logging**, not **Start logging**, at the top. With the AWS CLI instead, after `aws sso login --sso-session russetleaf` ([`aws-procedures.md`](aws-procedures.md#sign-in-with-the-aws-cli)):
 
     ```bash
-    aws cloudtrail get-trail-status --profile rl-security-readonly --region us-east-1 \
-      --name rl-org-trail --query IsLogging --output text
+    arn="$(aws cloudtrail describe-trails --profile rl-security-readonly --region us-east-1 \
+      --query "trailList[?Name=='rl-org-trail'].TrailARN" --output text)"
+    echo "${arn}"
+    [[ "${arn}" == arn:aws:cloudtrail:* ]] &&
+      aws cloudtrail get-trail-status --profile rl-security-readonly --region us-east-1 \
+        --name "${arn}" --query IsLogging --output text
     ```
 
-    **Expected:** `True`.
+    **Expected:** the trail's full ARN, `arn:aws:cloudtrail:us-east-1:<management account ID>:trail/rl-org-trail`, then `True`. Security Tooling is a member account, and from a member account an organization trail is named by its full ARN, not its name ([get-trail-status](https://docs.aws.amazon.com/cli/latest/reference/cloudtrail/get-trail-status.html), `--name`). An empty line instead of the ARN means the profile does not see the trail: stop, and use the console path above.
 
 ## Likely causes
 
@@ -62,12 +66,16 @@ Console checks sign in through the AWS access portal, `https://russetleaf.awsapp
     **Expected:** `Successfully logged into Start URL: https://russetleaf.awsapps.com/start`; then `assumed-role/AWSReservedSSO_admin_<suffix>/<session name>`; then `russetleaf-security-tooling`. Any other account name: stop, since the profile reaches another account, and use the console path above. Then start the trail:
 
     ```bash
-    aws cloudtrail start-logging --profile rl-security-admin --region us-east-1 --name rl-org-trail
-    aws cloudtrail get-trail-status --profile rl-security-readonly --region us-east-1 \
-      --name rl-org-trail --query IsLogging --output text
+    arn="$(aws cloudtrail describe-trails --profile rl-security-readonly --region us-east-1 \
+      --query "trailList[?Name=='rl-org-trail'].TrailARN" --output text)"
+    echo "${arn}"
+    [[ "${arn}" == arn:aws:cloudtrail:* ]] &&
+      aws cloudtrail start-logging --profile rl-security-admin --region us-east-1 --name "${arn}" &&
+      aws cloudtrail get-trail-status --profile rl-security-readonly --region us-east-1 \
+        --name "${arn}" --query IsLogging --output text
     ```
 
-    **Expected:** nothing from the first command, then `True`.
+    **Expected:** the trail's full ARN, `arn:aws:cloudtrail:us-east-1:<management account ID>:trail/rl-org-trail` (a member account names an organization trail by its full ARN, as check 2 says; [get-trail-status](https://docs.aws.amazon.com/cli/latest/reference/cloudtrail/get-trail-status.html)); then nothing from `start-logging`; then `True`. An empty line instead of the ARN: stop, and use the console path above.
 - **The trail changed or deleted by hand** (risk low, reversible, a change from `russetleaf-infra`): plan and apply `envs/security`, which restores the trail's settings, or creates it again, from the workstation. First sign the CLI in:
 
     ```bash
