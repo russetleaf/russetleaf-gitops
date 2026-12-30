@@ -2,12 +2,11 @@
 
 This repo holds the Argo CD applications and Kubernetes manifests of the RussetLeaf project, and the operational documents in `docs/`. These instructions apply to anyone working here, people and coding agents alike; `CLAUDE.md` imports this file so Claude Code reads it at the start of every session.
 
-**The shared rules,** which apply in every RussetLeaf repo (working in the repo, pull requests, decisions, hand-offs, security, the bash script standard, the documentation style guide and the license), are kept once, in [`russetleaf-docs`' `AGENTS.md`](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md), with the agent setup described in `docs/agents/README.md` in `russetleaf-docs`; read them before working here. This file holds only the rules specific to this repo.
+The rules shared by every RussetLeaf repo are in [russetleaf-docs' AGENTS.md](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md); read them before working here.
 
 ## Working in the repo
 
-- **Document at once, never later.** When a decision, procedure or fact that the documentation needs comes up, update the documents in the same session: this repo's `docs/` for what belongs with this repo's code, and `russetleaf-docs` for the plans, ADRs and setup guides.
-- **A blocked step is stopped and handed to the operator, never rerouted.** The guard hook (below) refuses commands that send Git around the security keys (the GitHub CLI's token, an HTTPS address, a changed credential helper) or read credential caches; when it refuses a command, the step stops there and goes to the operator.
+- **Where documents go:** this repo's `docs/` holds what belongs with this repo's code, and `russetleaf-docs` the plans, ADRs and setup guides.
 
 ## Argo CD and the manifests
 
