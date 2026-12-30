@@ -31,7 +31,7 @@ checkov -d /tmp/mlflow --framework kubernetes --compact
 kubeconform finds 24 resources valid. Checkov reports two findings:
 
 - `CKV2_K8S_6` (no Kubernetes `NetworkPolicy`): the pod has the `CiliumNetworkPolicy` `mlflow-server`, which Checkov does not read; the same finding is in `.checkov-manifests.baseline` for the platform's other Cilium-only components.
-- `CKV_K8S_35` (Secrets as environment variables): MLflow reads the backend store URI, the admin's first password and the Flask secret key from its environment; the bucket's key, which boto3 reads from a file, and the auth configuration are mounted as files.
+- `CKV_K8S_35` (Secrets as environment variables): MLflow reads the backend store URI, the admin's first password and the Flask secret key from its environment; the bucket's key, which boto3 reads from a file, and the auth configuration are mounted as files. **The controls that limit this deviation are PENDING the operator:** the step 4.4 spec gives none, so the entry is not accepted before the operator decides it, with the requirement, its scope and its limiting controls stated as `AGENTS.md`'s rule "Accepted deviations are recorded as controlled" asks.
 
 Both go into the baseline when the Application moves to `bootstrap/onprem/`. The alert's unit tests pass (`mise exec aqua:prometheus/prometheus@3.17.0 -- python3 tools/test_alert_rules.py platform/mlflow/base/rules`); CI runs them already, since the tool reads every `platform/*/base/rules` folder.
 
