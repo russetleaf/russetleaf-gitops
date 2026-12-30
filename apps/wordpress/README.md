@@ -61,11 +61,9 @@ The sync also needs:
 
 The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-rotation/README.md)) restarts the Deployment `wordpress` after each change of the database user or Valkey's passwords, and regenerates `wordpress-salts` through its force-sync annotation, which signs everyone out. The Application ignores the restart annotation and the force-sync annotation, so a sync never undoes a rotation.
 
-## Decisions still open
+## Decisions answered
 
-These are marked `PENDING` in the files until the operator answers them in the spec:
-
-- **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
+Decision 4, user namespaces, was answered 4A on 2026-12-27 (test them now): `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
 The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.
 
