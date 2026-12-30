@@ -20,6 +20,9 @@ image:
   tag: "v1.8.2@sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4"
   pullPolicy: IfNotPresent
 
+# PENDING the operator (step 7.9 decision 8, russetleaf-docs pull request #1021; a
+# credential): how these values are made and kept; recommendation A, as built, with
+# the length raised above the chart's 64 characters once answered.
 # The Local API's two values come from the Secret crowdsec-lapi-credentials, which
 # External Secrets generates in the cluster (base/externalsecret.yaml), never from the
 # chart: the chart would generate them with Helm's lookup, which Argo CD's rendering
@@ -31,8 +34,10 @@ secrets:
     registrationTokenKey: registrationToken
 
 config:
-  # Machines register with the token only from the pod subnet (and the Local API
-  # itself), rather than the chart's every private range.
+  # PENDING the operator (step 7.9 decision 7, russetleaf-docs pull request #1021; a
+  # trust boundary, not covered by decision 4): machines register with the token only
+  # from the pod subnet (and the Local API itself), rather than the chart's every
+  # private range; recommendation A, as built here.
   config.yaml.local: |
     api:
       server:

@@ -10,11 +10,11 @@ CrowdSec on `rl-onprem` (Phase 1 [step 7.9](https://docs.russetleaf.dev/specs/ph
     - the collections `crowdsecurity/apache2` and `crowdsecurity/wordpress`;
     - CrowdSec's default profiles (a 4-hour ban for an address or a range), each decision posted to `#rl-security` by the Slack plugin, whose webhook comes from the Local API's environment;
     - the allowlist `russetleaf/allowlist`: Better Stack's uptime-check addresses, from its published list; the private and loopback ranges are already allowed by CrowdSec's own `crowdsecurity/whitelists`;
-    - machine registration only from the pod subnet `10.244.0.0/16`;
+    - machine registration with the token only from the pod subnet `10.244.0.0/16`, a trust boundary, **pending the operator** (step 7.9 decision 7, [`russetleaf-docs` pull request #1021](https://github.com/russetleaf/russetleaf-docs/pull/1021));
     - the Central API off (`DISABLE_ONLINE_API: "true"`), which is step 7.9 decision 3's default, **pending the operator**;
     - the containerd runtime, restricted security contexts and images by digest.
 - `base/namespace.yaml`: the namespace `crowdsec`, `restricted` at every Pod Security mode.
-- `base/externalsecret.yaml`: the Local API's two values (`csLapiSecret`, `registrationToken`), generated in the cluster by External Secrets' Password generator into `crowdsec-lapi-credentials`; and the Slack webhook, from the Secrets Manager entry `rl/onprem/crowdsec/slack-webhook`, into `crowdsec-slack-webhook`.
+- `base/externalsecret.yaml`: the Local API's two values (`csLapiSecret`, `registrationToken`), generated in the cluster by External Secrets' Password generator into `crowdsec-lapi-credentials`, **pending the operator** (step 7.9 decision 8, [`russetleaf-docs` pull request #1021](https://github.com/russetleaf/russetleaf-docs/pull/1021); the chart asks for a `csLapiSecret` longer than the 64 characters built); and the Slack webhook, from the Secrets Manager entry `rl/onprem/crowdsec/slack-webhook`, into `crowdsec-slack-webhook`.
 - `base/networkpolicy.yaml`: the Local API admits only the agent on 8080 and reaches DNS, CrowdSec's hub and Slack's webhook address; the agent reaches DNS, the Local API, Loki on 3100 and the hub. Both are at step 6.3's rollout stage (default deny off).
 
 ## Not yet built
