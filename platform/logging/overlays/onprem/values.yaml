@@ -37,8 +37,10 @@ loki:
         index:
           prefix: index_
           period: 24h
-  # Seven days for both tenants (spec 4.6, decision 6); step 7.1 gives security 90 days
-  # (ADR 1058). The bucket has no expiry rule: the compactor deletes what is older.
+  # Seven days for the tenant apps and the global default (spec 4.6, decision 6); the
+  # tenant security keeps 90 days through its override in runtimeConfig below (spec
+  # 7.15, "Retention"; ADR 1058). The bucket has no expiry rule: the compactor deletes
+  # what is older.
   limits_config:
     retention_period: 168h
     reject_old_samples_max_age: 168h
@@ -54,6 +56,15 @@ loki:
     ingestion_burst_size_mb: 32
     per_stream_rate_limit: 8MB
     per_stream_rate_limit_burst: 32MB
+  # Per-tenant overrides, in Loki's reloadable runtime configuration file (the chart's
+  # runtimeConfig): Loki's retention page gives a global retention_period "that applies
+  # to all tenants (unless overridden by configuring per-tenant overrides)". The tenant
+  # security keeps 90 days (spec 7.15, "Retention"), so the detections that look back 30
+  # and 90 days have the data; apps stays at the global seven.
+  runtimeConfig:
+    overrides:
+      security:
+        retention_period: 2160h
   compactor:
     retention_enabled: true
     delete_request_store: s3
