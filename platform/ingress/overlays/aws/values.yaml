@@ -22,6 +22,9 @@ clusterName: rl-use1
 # cannot read the Region and the VPC from IMDS. The Region is given directly; the VPC,
 # created afresh at every demo-up with a new ID, is found by its Name tag from step 1.3,
 # which never changes, so nothing in Git or in the Application is rewritten per demo.
+# PENDING: the lookup by tag departs from the step 2.2 spec's plan (demo-up passes the
+# VPC ID into the Application's vpcId); it is the spec's decision 2, pending the
+# operator, in russetleaf-docs pull request #636. Until it is answered, vpcTags stays.
 region: us-east-1
 vpcTags:
   Name: rl-use1-vpc
@@ -79,6 +82,10 @@ securityContext:
   seccompProfile:
     type: RuntimeDefault
 
+# PENDING: the CPU limit departs from ADR 1026 (no CPU limits by default; only to
+# protect a specific neighbor, and the ADR names none here); it is the step 2.2 spec's
+# decision 3, pending the operator, in russetleaf-docs pull request #636. Until it is
+# answered, the limit stays as first built.
 resources:
   requests:
     cpu: 50m
