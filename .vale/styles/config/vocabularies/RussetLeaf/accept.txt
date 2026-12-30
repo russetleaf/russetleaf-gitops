@@ -30,6 +30,7 @@ Compucycle
 comrak
 cookieless
 Crossplane
+cryptoperiods?
 Danby
 Deepfence
 Dex
@@ -150,10 +151,12 @@ sshd
 Stakater
 Statuspage
 substeps?
+superpowered
 Suricata
 Syft
 Talos
 talosconfigs?
+tc
 tcpdump
 teardowns?
 Tekton
@@ -228,6 +231,7 @@ HashiCorp Vault
 Helm
 Hubble
 Identity Center
+IPsec
 Istio
 kube-bench
 Loki
@@ -296,6 +300,7 @@ EDPB
 Isovalent
 Nygard
 Akismet
+Akuity
 Automattic
 Lindqvist
 Soriano
@@ -323,3 +328,4 @@ Evidently's
 Radeon
 ROCm(?:'s)?
 SSM(?:'s)?
+kubesec
