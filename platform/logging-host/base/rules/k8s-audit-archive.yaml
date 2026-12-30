@@ -1,0 +1,27 @@
+# The audit archive's alert (step 4.6): a node whose CronJob has not succeeded for an
+# hour (45 minutes, three runs, then 15 more), or has never succeeded in the hour after
+# it was created. The audit log is a
+# security record, so it goes to #rl-security.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: logging-k8s-audit-archive
+  namespace: logging-host
+spec:
+  groups:
+    - name: k8s-audit-archive
+      rules:
+        - alert: K8sAuditArchiveFailed
+          expr: |
+            (time() - max by (cronjob) (kube_cronjob_status_last_successful_time{namespace="logging-host", cronjob=~"logging-k8s-audit-archive-.+"}) > 2700)
+            or on (cronjob)
+            (max by (cronjob) (time() - kube_cronjob_created{namespace="logging-host", cronjob=~"logging-k8s-audit-archive-.+"}) > 3600
+              unless on (cronjob) kube_cronjob_status_last_successful_time{namespace="logging-host"})
+          for: 15m
+          labels:
+            severity: warning
+            team: security
+          annotations:
+            summary: The audit log of {{ $labels.cronjob }} has not been archived for over an hour
+            description: The CronJob has had no successful run for an hour; Talos keeps under a day of audit log on a node, so the gap becomes permanent if it lasts.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/K8sAuditArchiveFailed.md

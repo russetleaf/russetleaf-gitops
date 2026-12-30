@@ -1,0 +1,51 @@
+# Unit tests for rules/k8s-audit-archive.yaml (tools/test_alert_rules.py).
+rule_files:
+  - logging-k8s-audit-archive.rules.yaml
+evaluation_interval: 1m
+tests:
+  # cp01 last succeeded at time 0 and never again; cp02 succeeds every 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="logging-host", cronjob="logging-k8s-audit-archive-cp01"}'
+        values: '0x120'
+      - series: 'kube_cronjob_status_last_successful_time{namespace="logging-host", cronjob="logging-k8s-audit-archive-cp02"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 900+900x7 900+0x0 7200x110'
+      - series: 'kube_cronjob_created{namespace="logging-host", cronjob="logging-k8s-audit-archive-cp01"}'
+        values: '0x120'
+      - series: 'kube_cronjob_created{namespace="logging-host", cronjob="logging-k8s-audit-archive-cp02"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: K8sAuditArchiveFailed
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: K8sAuditArchiveFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              cronjob: logging-k8s-audit-archive-cp01
+            exp_annotations:
+              summary: The audit log of logging-k8s-audit-archive-cp01 has not been archived for over an hour
+              description: The CronJob has had no successful run for an hour; Talos keeps under a day of audit log on a node, so the gap becomes permanent if it lasts.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/K8sAuditArchiveFailed.md
+  # cp03 was created at time 0 and has never succeeded: nothing for its first hour.
+  - interval: 1m
+    input_series:
+      - series: 'kube_cronjob_created{namespace="logging-host", cronjob="logging-k8s-audit-archive-cp03"}'
+        values: '0x120'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: K8sAuditArchiveFailed
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: K8sAuditArchiveFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              cronjob: logging-k8s-audit-archive-cp03
+            exp_annotations:
+              summary: The audit log of logging-k8s-audit-archive-cp03 has not been archived for over an hour
+              description: The CronJob has had no successful run for an hour; Talos keeps under a day of audit log on a node, so the gap becomes permanent if it lasts.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/K8sAuditArchiveFailed.md

@@ -1,0 +1,151 @@
+# Loki on rl-onprem (step 4.6; russetleaf-docs spec 4.6, ADR 1005): one monolithic
+# replica, its chunks and index in the logs bucket, the tenants apps and security, the
+# compactor's retention, and the ruler with the audit alerts. Loki's own objects (its
+# S3 key, the ruler's rules, the network policy, Grafana's data sources) are in
+# platform/logging/base.
+deploymentMode: Monolithic
+
+loki:
+  # Every image by tag and digest, as for the other components; Renovate moves them
+  # with the chart (renovate.json).
+  image:
+    tag: 3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+  # Tenants come from the X-Scope-OrgID header: Alloy sends apps or security per line,
+  # Grafana reads one per data source (ADR 1035).
+  auth_enabled: true
+  commonConfig:
+    # One replica: the chart requires a replication factor of 1 for it.
+    replication_factor: 1
+  # The bucket rl-onprem-logs-<suffix> (step 2.3, envs/onprem in russetleaf-infra), with
+  # the key of the IAM user rl-onprem-loki, which may use only this bucket. The key is
+  # not in this file: with no key here, Loki's S3 client loads the AWS SDK's default
+  # configuration, which reads the shared credentials file from the Secret
+  # logging-loki-s3 (singleBinary.extraVolumes).
+  storage:
+    type: s3
+    bucketNames:
+      chunks: rl-onprem-logs-9qod2kqx
+      admin: rl-onprem-logs-9qod2kqx
+    s3:
+      region: us-east-1
+  schemaConfig:
+    configs:
+      - from: "2026-12-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: index_
+          period: 24h
+  # Seven days for both tenants (spec 4.6, decision 6); step 7.1 gives security 90 days
+  # (ADR 1058). The bucket has no expiry rule: the compactor deletes what is older.
+  limits_config:
+    retention_period: 168h
+    reject_old_samples_max_age: 168h
+    # Above Loki's defaults (4 MB/s with 6 MB bursts per tenant, 3 MB/s per stream): on
+    # its first start Alloy sends every existing container log and the current audit log
+    # (up to 100 MB in one stream) at once, and pushes refused for their rate are dropped
+    # once Alloy's retries run out.
+    ingestion_rate_mb: 16
+    ingestion_burst_size_mb: 32
+    per_stream_rate_limit: 8MB
+    per_stream_rate_limit_burst: 32MB
+  compactor:
+    retention_enabled: true
+    delete_request_store: s3
+  # The rules come from ConfigMaps labeled loki_rule (base/rules/), which the chart's
+  # sidecar writes under /rules/<tenant>/ (the annotation loki_rule_folder); local
+  # storage reads them there, read-only, so the rules are kept in Git rather than
+  # uploaded through Loki's API.
+  rulerConfig:
+    storage:
+      type: local
+      local:
+        directory: /rules
+    rule_path: /var/loki/ruler-scratch
+    alertmanager_url: http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093
+    # Alertmanager groups by site, and the Slack title names it.
+    external_labels:
+      site: dev
+      cluster: rl-onprem
+    enable_api: true
+  # No usage statistics sent to Grafana Labs.
+  analytics:
+    reporting_enabled: false
+
+singleBinary:
+  replicas: 1
+  extraEnv:
+    - name: AWS_SHARED_CREDENTIALS_FILE
+      value: /etc/aws/credentials
+    # No instance metadata on rl-onprem: the SDK does not look for it.
+    - name: AWS_EC2_METADATA_DISABLED
+      value: "true"
+  extraVolumes:
+    - name: aws-credentials
+      secret:
+        secretName: logging-loki-s3
+  extraVolumeMounts:
+    - name: aws-credentials
+      mountPath: /etc/aws
+      readOnly: true
+  # The write-ahead log, the index's local cache and the compactor's working files.
+  persistence:
+    enabled: true
+    storageClass: local-path
+    size: 10Gi
+  # On rl-onprem-cp03 (role=main), the node with the memory to spare, beside Prometheus.
+  # The limit allows for the audit log as step 2.2's policy writes it, about 2.2 GB a
+  # day (spec 4.6, decision 10); the week of measurements checks it (I1-39).
+  nodeSelector:
+    kubernetes.io/os: linux
+    role: main
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 3Gi
+
+# Only the single binary: no scalable targets.
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# Grafana, Alloy and the ruler use the Service logging-loki.logging.svc:3100 directly;
+# the gateway, the canary, the Helm test pod and the memcached caches would each need
+# memory and a network-policy rule for nothing on one replica.
+gateway:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+sidecar:
+  image:
+    tag: 2.20.0@sha256:938a2115249efe1b4505444844760222303ea0965f6a640944f83612c819006a
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 100m
+      memory: 128Mi
+  rules:
+    # Only ConfigMaps, and only in logging: the sidecar needs no Secrets.
+    resource: configmap
+    folderAnnotation: loki_rule_folder
+
+# Prometheus scrapes Loki (LokiIngestionErrors reads Alloy's side, rules/loki.yaml).
+monitoring:
+  serviceMonitor:
+    enabled: true

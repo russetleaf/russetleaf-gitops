@@ -27,7 +27,7 @@
     },
     {
       "customType": "regex",
-      "description": "Images inside ConfigMaps, which the Kustomize manager does not read: a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
+      "description": "Images in files the Kustomize and Helm managers do not read (ConfigMaps, and the CronJobs of platform/logging and platform/logging-host): a '# renovate:' comment on the line before names the datasource and package (platform/storage/base/config.yaml).",
       "managerFilePatterns": [
         "/^platform/.+\\.ya?ml$/"
       ],
@@ -134,6 +134,34 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "Loki's chart, its image and its rules sidecar's in one pull request (step 4.6).",
+      "matchPackageNames": [
+        "loki",
+        "docker.io/grafana/loki",
+        "docker.io/kiwigrid/k8s-sidecar"
+      ],
+      "groupName": "loki"
+    },
+    {
+      "description": "Tempo's chart and its image in one pull request (step 7.4). The chart is community-maintained (spec 7.4, decision 1, option A, PENDING the operator: reopened on 2026-12-29): check its release notes for changes to the values this repository sets.",
+      "matchPackageNames": [
+        "tempo",
+        "docker.io/grafana/tempo"
+      ],
+      "groupName": "tempo"
+    },
+    {
+      "description": "Alloy's chart and its image in one pull request (step 4.6). Alloy runs at the experimental stability level for loki.source.syslog's raw format (spec 4.6, decision 7), which an upgrade may change.",
+      "matchPackageNames": [
+        "alloy",
+        "docker.io/grafana/alloy"
+      ],
+      "groupName": "alloy",
+      "prBodyNotes": [
+        "Check Alloy's release notes for changes to `loki.source.syslog`'s `raw` format, and validate the pipeline with this version: `docker run --rm -e NODE_NAME=x -v \"$PWD/config.alloy:/c/config.alloy:ro\" docker.io/grafana/alloy:<version> validate --stability.level=experimental /c/config.alloy` on `alloy.configMap.content` from `platform/logging-host/overlays/onprem/values.yaml`."
+      ]
     }
   ]
 }

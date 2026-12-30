@@ -1,0 +1,38 @@
+# Unit tests for rules/loki.yaml (tools/test_alert_rules.py).
+rule_files:
+  - logging-loki.rules.yaml
+evaluation_interval: 1m
+tests:
+  # Healthy: Loki scraped, every push answered 204.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="logging", service="logging-loki"}'
+        values: '1x30'
+      - series: 'loki_write_request_duration_seconds_count{status_code="204"}'
+        values: '0+10x30'
+      - series: 'loki_write_dropped_entries_total'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: LokiIngestionErrors
+        exp_alerts: []
+  # Loki stopped at minute 5: its target disappears and pushes fail.
+  - interval: 1m
+    input_series:
+      - series: 'up{namespace="logging", service="logging-loki"}'
+        values: '1x5'
+      - series: 'loki_write_request_duration_seconds_count{status_code="failed"}'
+        values: '0x5 1+5x25'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: LokiIngestionErrors
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: LokiIngestionErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Logs are not reaching Loki
+              description: Alloy's pushes to Loki fail or are dropped, or Loki is down; logs and the audit alerts are delayed, and lost once Alloy's retries run out.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/LokiIngestionErrors.md

@@ -25,6 +25,13 @@ prometheus:
     # The control-plane agents' remote writes (base/control-plane-agent.yaml); until
     # step 6.3's policies, any pod could also write here.
     enableRemoteWriteReceiver: true
+    # Exemplars kept (step 7.4): the trace IDs on Hubble's HTTP metric
+    # (httpV2:exemplars=true in Cilium's values), which Grafana links to Tempo
+    # (grafana.sidecar.datasources.exemplarTraceIdDestinations).
+    # PENDING 7.4 decision 1 (the operator's): the monitoring Application syncs
+    # automatically, so merging this to main deploys it, a production change.
+    enableFeatures:
+      - exemplar-storage
     externalLabels:
       site: dev
       cluster: rl-onprem
@@ -221,6 +228,14 @@ grafana:
       resource: configmap
     datasources:
       resource: configmap
+      # The chart's Prometheus data source links each exemplar's traceID label to the
+      # Tempo data source (uid tempo, platform/tracing/base/grafana-datasource.yaml;
+      # step 7.4). PENDING 7.4 decision 1 (the operator's): the monitoring Application
+      # syncs automatically, so merging this to main deploys it, a production change.
+      exemplarTraceIdDestinations:
+        datasourceUid: tempo
+        traceIdLabelName: traceID
+        urlDisplayLabel: View trace
   # The chart's own ClusterRole would also let the sidecar read every Secret; the
   # role in base/grafana-clusterrole.yaml grants ConfigMaps only.
   rbac:

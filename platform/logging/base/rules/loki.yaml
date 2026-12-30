@@ -1,0 +1,25 @@
+# Loki's own alert (step 4.6; the Phase 1 design's monitoring alerts): logs not reaching
+# Loki, seen from Alloy's side (failed or dropped pushes) or from Prometheus's (Loki not
+# being scraped), so it also fires while Loki is stopped. A warning, to
+# #rl-onprem-alerts.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: logging-loki
+  namespace: logging
+spec:
+  groups:
+    - name: loki
+      rules:
+        - alert: LokiIngestionErrors
+          expr: |
+            sum(rate(loki_write_dropped_entries_total[5m])) > 0
+            or sum(rate(loki_write_request_duration_seconds_count{status_code!~"2.."}[5m])) > 0
+            or absent(up{namespace="logging", service="logging-loki"} == 1)
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Logs are not reaching Loki
+            description: Alloy's pushes to Loki fail or are dropped, or Loki is down; logs and the audit alerts are delayed, and lost once Alloy's retries run out.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/LokiIngestionErrors.md

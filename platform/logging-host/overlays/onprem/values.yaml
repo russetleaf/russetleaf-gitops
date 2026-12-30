@@ -1,0 +1,430 @@
+# Alloy on rl-onprem (step 4.6; russetleaf-docs spec 4.6, ADR 1005): a DaemonSet on the
+# three nodes that sends to Loki (logging-loki.logging.svc:3100)
+# - every container's logs, from /var/log/pods, to the tenant apps, and Argo CD's API
+#   server's to security as job=argocd-audit;
+# - the API server's audit log, from /var/log/audit/kube/, to the tenant security as
+#   job=kube-audit;
+# - the Talos services' logs, which Talos sends as JSON lines to the host port 5170
+#   (machine.logging in envs/onprem), to apps as job=talos.
+# It also receives the pods' OpenTelemetry spans (OTLP on 4317 and 4318, through its
+# Service, whose internalTrafficPolicy Local keeps each pod's spans on its own node),
+# deletes the span attributes that may hold personal data, and forwards the rest to Tempo
+# (tempo.tracing.svc:4317; step 7.4, russetleaf-docs spec 7.4).
+# The labels are site, env, cluster, namespace, app and container, with job for the
+# three special streams; the pod and the node go into structured metadata. It reads
+# host paths and listens on a host port, so it runs in the privileged namespace
+# logging-host (spec 4.6, decision 1), as root with only DAC_READ_SEARCH: the audit
+# log's directory belongs to nobody (65534) with mode 0700, and /var/log/audit to root.
+global:
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+
+alloy:
+  # Liveness on /-/ready, which answers while the process serves; /-/healthy fails when
+  # any component is unhealthy, and a restart would not fix that.
+  livenessProbe:
+    httpGet:
+      path: /-/ready
+      port: 12345
+    periodSeconds: 30
+    failureThreshold: 3
+  # loki.source.syslog's raw format is experimental (spec 4.6, decision 7); every other
+  # component used here is generally available. Renovate's pull requests for Alloy are
+  # checked for changes to it.
+  stabilityLevel: experimental
+  enableReporting: false
+  # Positions survive a restart on the node, so nothing is sent twice or skipped.
+  storagePath: /var/lib/alloy
+  mounts:
+    varlog: true
+    extra:
+      - name: storage
+        mountPath: /var/lib/alloy
+  extraEnv:
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
+  # Talos's JSON lines (envs/onprem sends them to tcp://127.0.0.1:5170/). 5170 is below
+  # the NodePort range, as Cilium's host-port support requires.
+  extraPorts:
+    - name: talos-logs
+      port: 5170
+      targetPort: 5170
+      hostPort: 5170
+      protocol: TCP
+    # OTLP from the pods on this node (step 7.4): WordPress sends to the Service's
+    # otlp-http port. No host port: the pods reach Alloy through the Service.
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+      protocol: TCP
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
+  securityContext:
+    runAsUser: 0
+    runAsNonRoot: false
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+      add: ["DAC_READ_SEARCH"]
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  configMap:
+    content: |
+      logging {
+        level  = "info"
+        format = "logfmt"
+      }
+
+      // Containers: the pods on this node, their files under /var/log/pods.
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + sys.env("NODE_NAME")
+        }
+      }
+
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_uid", "__meta_kubernetes_pod_container_name"]
+          separator     = "/"
+          target_label  = "__path__"
+          replacement   = "/var/log/pods/*$1/*.log"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        // app: the pod's app label, or app.kubernetes.io/name where it has one.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app"]
+          target_label  = "app"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          regex         = "(.+)"
+          target_label  = "app"
+        }
+        // env: staging for the *-staging namespaces (step 5.6), prod otherwise.
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          regex         = ".*"
+          replacement   = "prod"
+          target_label  = "env"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          regex         = ".+-staging"
+          replacement   = "staging"
+          target_label  = "env"
+        }
+      }
+
+      loki.source.file "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.process.pods.receiver]
+        file_match {
+          enabled = true
+        }
+      }
+
+      loki.process "pods" {
+        stage.cri {}
+
+        // Argo CD's API server: who synced, changed or deleted what (job=argocd-audit),
+        // to the security tenant; everything else to apps.
+        stage.match {
+          selector = "{namespace=\"argocd\", container=\"argocd-server\"}"
+          stage.static_labels {
+            values = { job = "argocd-audit" }
+          }
+          stage.tenant {
+            value = "security"
+          }
+        }
+
+        // Noise dropped: debug lines, and health checks and scrapes in access logs.
+        stage.drop {
+          expression          = "(?i)(level=debug|\"level\":\"debug\"|\\[debug\\])"
+          drop_counter_reason = "debug"
+        }
+        stage.drop {
+          expression          = "\"?(GET|HEAD) /(healthz|readyz|livez|ping|metrics|-/healthy|-/ready)[ ?\"]"
+          drop_counter_reason = "health_check"
+        }
+
+        // Secrets masked: values after password, secret, token or key names, bearer
+        // tokens, and AWS access key IDs. Each capture group is replaced. A quoted value
+        // first, whole, since it may hold spaces.
+        stage.replace {
+          expression = "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[\"']?\\s*[:=]\\s*\"([^\"]+)\""
+          replace    = "****"
+        }
+        stage.replace {
+          expression = "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key)[\"']?\\s*[:=]\\s*[\"']?([^\\s\"',;&]+)"
+          replace    = "****"
+        }
+        stage.replace {
+          expression = "(?i)bearer\\s+([A-Za-z0-9._~+/=-]{8,})"
+          replace    = "****"
+        }
+        stage.replace {
+          expression = "((?:AKIA|ASIA)[0-9A-Z]{16})"
+          replace    = "****"
+        }
+
+        // The pod and the file into structured metadata, not labels: one stream per
+        // container, not per pod.
+        stage.structured_metadata {
+          values = { pod = "" }
+        }
+        stage.label_drop {
+          values = ["filename"]
+        }
+
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      // The API server's audit log on the control-plane nodes (all three), written by
+      // Talos as nobody under a 0700 directory. Talos rotates it at 100 MB and keeps ten
+      // files; the archive's CronJobs (base/k8s-audit-archive.yaml) copy every file to
+      // Log Archive.
+      loki.source.file "kube_audit" {
+        targets = [{
+          __path__ = "/var/log/audit/kube/kube-apiserver.log",
+          job      = "kube-audit",
+          app      = "kube-apiserver",
+          env      = "prod",
+        }]
+        forward_to = [loki.process.kube_audit.receiver]
+      }
+
+      loki.process "kube_audit" {
+        stage.tenant {
+          value = "security"
+        }
+        // The event's own time, not the time Alloy read it (after downtime, these differ).
+        stage.json {
+          expressions = { received = "requestReceivedTimestamp" }
+        }
+        stage.timestamp {
+          source            = "received"
+          format            = "RFC3339Nano"
+          action_on_failure = "skip"
+        }
+        stage.static_labels {
+          values = { node = sys.env("NODE_NAME") }
+        }
+        stage.structured_metadata {
+          values = { node = "" }
+        }
+        stage.label_drop {
+          values = ["filename"]
+        }
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      // Talos's own services (machined, kubelet, etcd and the others) as JSON lines on
+      // the host port, from tcp://127.0.0.1:5170/ (spec 4.6, decision 7).
+      loki.source.syslog "talos" {
+        listener {
+          address       = "0.0.0.0:5170"
+          protocol      = "tcp"
+          syslog_format = "raw"
+          labels        = { job = "talos", env = "prod" }
+        }
+        forward_to = [loki.process.talos.receiver]
+      }
+
+      loki.process "talos" {
+        stage.json {
+          expressions = {
+            service = "\"talos-service\"",
+            level   = "\"talos-level\"",
+            time    = "\"talos-time\"",
+          }
+        }
+        stage.labels {
+          values = { app = "service" }
+        }
+        stage.timestamp {
+          source            = "time"
+          format            = "RFC3339Nano"
+          action_on_failure = "skip"
+        }
+        stage.static_labels {
+          values = { node = sys.env("NODE_NAME") }
+        }
+        stage.structured_metadata {
+          values = { node = "" }
+        }
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      // Traces (step 7.4): OTLP from the pods on this node, through the Service with
+      // internalTrafficPolicy Local, on the chart's ports 4317 (gRPC) and 4318 (HTTP).
+      // PENDING (spec 7.4, decision 5, the operator's: a trust boundary): the receiver
+      // is open to every pod, with no authentication, until step 6.3's policies admit
+      // only wordpress; the brief recommends B, a CiliumNetworkPolicy on Alloy now.
+      otelcol.receiver.otlp "default" {
+        grpc {
+          endpoint = "0.0.0.0:4317"
+        }
+        http {
+          endpoint = "0.0.0.0:4318"
+        }
+        output {
+          traces = [otelcol.processor.transform.spans.input]
+        }
+      }
+
+      // What a span may hold (spec 7.4, decision 2, PENDING: the operator's to answer):
+      // no query text and no query string,
+      // whatever the instrumentation records. db.query.text is deleted from every span
+      // (the pinned WordPress instrumentation, 0.3.1, puts each query's full text on its
+      // wpdb.query spans), url.query from every span, and the query string cut from
+      // url.full (0.3.1 records the full request URI there, and curl's client spans the
+      // full URL), so no query string reaches Tempo; the user agent, which can identify a
+      // visitor's device, is deleted too. The Redis spans lose db.query.text as well,
+      // keeping their command in db.operation.name, since the key can name a user
+      // (decided 2026-12-29, 7.4 decision 3 B). PENDING (spec 7.4, decision 4, the
+      // operator's): the filters beyond the spec's two deletes (the url.full cut, the
+      // status message, exception.message and user_agent.original) are built as
+      // option A and wait for the operator's answer.
+      otelcol.processor.transform "spans" {
+        error_mode = "ignore"
+
+        trace_statements {
+          context    = "span"
+          statements = [
+            `delete_key(attributes, "db.query.text")`,
+            `delete_key(attributes, "url.query")`,
+            `replace_pattern(attributes["url.full"], "\\?.*$", "")`,
+            `delete_key(attributes, "user_agent.original")`,
+            `set(status.message, "") where status.message != ""`,
+          ]
+        }
+
+        // 0.3.1 also records each exception's message (recordException) and sets it as
+        // the span's status message (setStatus); a database error's message can quote
+        // the failing value. The status message is cleared above, and the exception
+        // event keeps its type and stack trace without the message.
+        trace_statements {
+          context    = "spanevent"
+          statements = [
+            `delete_key(attributes, "exception.message")`,
+          ]
+        }
+
+        output {
+          traces = [otelcol.processor.batch.spans.input]
+        }
+      }
+
+      otelcol.processor.batch "spans" {
+        output {
+          traces = [otelcol.exporter.otlp.tempo.input]
+        }
+      }
+
+      // Tempo's OTLP gRPC receiver, in the cluster without TLS: the network policy
+      // admits only Alloy to it (platform/tracing/base/networkpolicy.yaml).
+      // PENDING (spec 7.4, decision 6, the operator's: cryptography): insecure = true
+      // is option A (plaintext on Tempo's node, WireGuard between nodes), not yet
+      // answered.
+      otelcol.exporter.otlp "tempo" {
+        client {
+          endpoint = "tempo.tracing.svc:4317"
+          tls {
+            insecure = true
+          }
+        }
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url       = "http://logging-loki.logging.svc:3100/loki/api/v1/push"
+          // The default tenant; stage.tenant sets security for the audit streams.
+          tenant_id = "apps"
+        }
+        external_labels = {
+          site    = "dev",
+          cluster = "rl-onprem",
+        }
+      }
+
+controller:
+  type: daemonset
+  # Kept on the node: the read positions, so a restart neither resends nor skips.
+  volumes:
+    extra:
+      - name: storage
+        hostPath:
+          path: /var/lib/alloy
+          type: DirectoryOrCreate
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+
+configReloader:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 50Mi
+    limits:
+      cpu: 100m
+      memory: 100Mi
+
+image:
+  tag: v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+
+# Each pod's spans go to the Alloy on its own node (step 7.4, spec 7.4): the Service
+# routes cluster traffic to local endpoints only. Prometheus scrapes the pods directly,
+# so its ServiceMonitor is unaffected.
+service:
+  internalTrafficPolicy: Local
+
+# Alloy only discovers the pods on its node: no Secrets, ConfigMaps or other objects.
+rbac:
+  create: true
+  # The chart joins both lists into one ClusterRole, and an empty list breaks it.
+  rules:
+    - apiGroups: [""]
+      resources: ["pods"]
+      verbs: ["get", "list", "watch"]
+  clusterRules:
+    - apiGroups: [""]
+      resources: ["namespaces"]
+      verbs: ["get", "list", "watch"]
+
+# The PodLogs CRD is not used.
+crds:
+  create: false
+
+# Prometheus scrapes Alloy: LokiIngestionErrors reads its loki.write metrics.
+serviceMonitor:
+  enabled: true

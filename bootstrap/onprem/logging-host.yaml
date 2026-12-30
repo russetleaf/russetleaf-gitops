@@ -1,0 +1,53 @@
+# Alloy (step 4.6; russetleaf-docs spec 4.6, ADR 1005): Grafana's Alloy chart as a
+# DaemonSet, with its pipeline in the values here, and platform/logging-host's own
+# objects (the audit log's archive). The privileged namespace logging-host: Alloy and the
+# archive's CronJobs read host paths, and Alloy listens on a host port (spec 4.6,
+# decision 1); step 6.1's Kyverno PolicyException narrows them (I1-35). Wave 2: its
+# ExternalSecret uses the AWS store of wave 1.
+#
+# PENDING (step 4.6's ruler watch and the review fixes' briefs, the operator's):
+# manual sync, with no syncPolicy.automated, until they are answered. The root
+# Application syncs this folder, so an automated policy would deploy the logging stack
+# as soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: logging-host
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.17.0
+      helm:
+        releaseName: logging-host
+        valueFiles:
+          - $values/platform/logging-host/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/logging-host/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging-host
+  syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+        pod-security.kubernetes.io/enforce-version: v1.36
+        russetleaf.dev/external-secrets: "true"
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
