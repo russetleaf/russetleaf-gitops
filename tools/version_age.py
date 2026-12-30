@@ -36,6 +36,9 @@ from pathlib import Path
 
 import yaml
 
+# PENDING (the step 7.6 spec's "Decision 3 of 3", the operator's): whether endoflife.date
+# is accepted as a supplier, and at which criticality; its row in the supplier register
+# is marked pending until it is answered, and an answer against it replaces this source.
 EOL_API = 'https://endoflife.date/api/v1/products/'
 TALOS_RELEASES = 'https://api.github.com/repos/siderolabs/talos/releases?per_page=100'
 TALOS_MATRIX = 'https://docs.siderolabs.com/talos/v{minor}/getting-started/support-matrix'
