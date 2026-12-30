@@ -11,11 +11,21 @@ as soon as it merges, by a manual sync of it or a check that it is `Healthy` (st
 spec in russetleaf-docs, "A manual Application below the highest wave holds the root's
 later waves").
 
-The tool reads every YAML file under bootstrap/ and, for each folder, the root
-Application that syncs it (the Application whose source path is that folder). It
-prints every Application with its `argocd.argoproj.io/sync-wave` (0 when unset) and
-whether `syncPolicy.automated` is set, then reports each manual Application whose wave
-is below the highest wave of any object its root syncs.
+The tool reads every YAML file under bootstrap/. A root is an Application there whose
+source (or one of whose sources) has a path under bootstrap/; it syncs the YAML files
+of that folder, and of its subfolders when the source sets `directory.recurse`, less
+those its `directory.exclude` globs leave out and those its `directory.include` globs
+do not name. For each root, the tool takes the highest wave of every object it syncs
+(itself included), prints every Application it syncs with its
+`argocd.argoproj.io/sync-wave` (0 when unset) and whether `syncPolicy.automated` is
+set (an empty or null `automated`, or `automated.enabled: false`, counts as manual),
+and reports each manual Application whose wave is below that highest wave.
+
+The tool reads plain YAML only, so it fails (exit 2) rather than guess on the cases
+it does not model: a root's folder that holds a kustomization.yaml or a Chart.yaml, a
+source with Kustomize, Helm, plugin or Jsonnet options, a `directory.include` or
+`exclude` glob with braces, a root's path that does not exist, a YAML file under
+bootstrap/ that no root syncs, and a file that more than one root syncs.
 
 With --base REF, it reports only the Applications in files changed since REF
 (`git diff --name-only REF...HEAD`), as on a pull request. With --github, each report
@@ -24,17 +34,19 @@ is also a GitHub Actions warning annotation, and the report goes to the job summ
 
 Exit codes: 0 when nothing is reported, or with --warn-only; 1 when a manual
 Application is below its root's highest wave; 2 on a usage error or a file that cannot
-be read (an unreadable YAML file or a sync wave that is not an integer).
+be read (an unreadable YAML file or a sync wave that is not an integer), or a layout
+the tool does not model (above).
 
 Usage: tools/check_manual_app_waves.py [--repo-root DIR] [--base REF] [--github]
                                        [--warn-only]
 """
 import argparse
+import fnmatch
 import os
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -43,14 +55,28 @@ WAVE = 'argocd.argoproj.io/sync-wave'
 
 
 @dataclass(frozen=True)
+class Source:
+    """One source of an Application that points at a path in this repository."""
+    path: str
+    recurse: bool
+    include: str
+    exclude: str
+    options: tuple
+
+
+@dataclass(frozen=True)
 class Resource:
-    """One object in a bootstrap folder."""
+    """One object in a YAML file under bootstrap/."""
     file: str
     kind: str
     name: str
     wave: int
     automated: bool
-    paths: tuple
+    sources: tuple
+
+
+SOURCE_OPTIONS = ('kustomize', 'helm', 'plugin')
+TOOL_FILES = ('kustomization.yaml', 'kustomization.yml', 'Kustomization', 'Chart.yaml')
 
 
 def wave_of(doc, file):
@@ -63,68 +89,162 @@ def wave_of(doc, file):
         raise ValueError(f'{file}: sync wave {value!r} is not an integer') from None
 
 
-def source_paths(spec):
-    """The repository paths an Application's source or sources point at."""
+def is_automated(spec):
+    """Whether syncPolicy.automated is set and not turned off with `enabled: false`."""
+    automated = (spec.get('syncPolicy') or {}).get('automated')
+    if automated is None:
+        return False
+    return not (isinstance(automated, dict) and automated.get('enabled') is False)
+
+
+def app_sources(spec):
+    """The Application's sources that have a repository path."""
     sources = list(spec.get('sources') or [])
     if spec.get('source'):
         sources.append(spec['source'])
-    return tuple(s['path'].strip('/') for s in sources if isinstance(s, dict) and s.get('path'))
+    found = []
+    for src in sources:
+        if not isinstance(src, dict) or not src.get('path'):
+            continue
+        directory = src.get('directory') or {}
+        options = tuple(key for key in SOURCE_OPTIONS if src.get(key))
+        if directory.get('jsonnet'):
+            options += ('directory.jsonnet',)
+        found.append(Source(path=str(src['path']).strip('/'),
+                            recurse=bool(directory.get('recurse')),
+                            include=str(directory.get('include') or ''),
+                            exclude=str(directory.get('exclude') or ''),
+                            options=options))
+    return tuple(found)
+
+
+def source_paths(spec):
+    """The repository paths an Application's source or sources point at."""
+    return tuple(src.path for src in app_sources(spec))
 
 
 def read_resources(repo_root):
     """Every object in the YAML files under bootstrap/, grouped by folder (relative path)."""
     folders = {}
-    for path in sorted((repo_root / BOOTSTRAP).rglob('*.y*ml')):
+    for path in sorted((repo_root / BOOTSTRAP).rglob('*')):
         rel = path.relative_to(repo_root).as_posix()
+        if path.name in TOOL_FILES:
+            raise ValueError(f'{rel}: Argo CD renders this folder with Kustomize or Helm, '
+                             'which this tool does not model')
+        if not path.is_file() or path.suffix not in ('.yaml', '.yml'):
+            continue
         try:
             docs = list(yaml.safe_load_all(path.read_text()))
         except yaml.YAMLError as error:
             raise ValueError(f'{rel}: {error}') from None
         folder = path.parent.relative_to(repo_root).as_posix()
+        folders.setdefault(folder, [])
         for doc in docs:
             if not isinstance(doc, dict) or 'kind' not in doc:
                 continue
             spec = doc.get('spec') or {}
             is_app = doc['kind'] == 'Application'
-            folders.setdefault(folder, []).append(Resource(
+            folders[folder].append(Resource(
                 file=rel,
                 kind=doc['kind'],
                 name=(doc.get('metadata') or {}).get('name', ''),
                 wave=wave_of(doc, rel),
-                automated=is_app and (spec.get('syncPolicy') or {}).get('automated') is not None,
-                paths=source_paths(spec) if is_app else (),
+                automated=is_app and is_automated(spec),
+                sources=app_sources(spec) if is_app else (),
             ))
     return folders
 
 
-def root_name(folder, folders):
-    """The name of the Application under bootstrap/ that syncs the folder, or the folder."""
+def globs(value, root):
+    """A directory include or exclude value as a list of globs; braces are refused."""
+    if not value:
+        return []
+    if '{' in value:
+        raise ValueError(f'root {root}: directory glob {value!r} uses braces, which this '
+                         'tool does not model')
+    return [value]
+
+
+def matches(rel, patterns):
+    """Whether a file path relative to the source path matches any glob."""
+    return any(fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(PurePosixPath(rel).name, pat)
+               for pat in patterns)
+
+
+def synced_files(root, src, files, folders):
+    """The bootstrap files that one source of a root syncs."""
+    if src.path not in folders and not any(f.startswith(src.path + '/') for f in folders):
+        raise ValueError(f'root {root}: source path {src.path} has no YAML files')
+    if src.options:
+        raise ValueError(f'root {root}: source {src.path} sets {", ".join(src.options)}, '
+                         'which this tool does not model')
+    include, exclude = globs(src.include, root), globs(src.exclude, root)
+    chosen = set()
+    for file in files:
+        folder = file.rsplit('/', 1)[0]
+        if folder != src.path and not (src.recurse and folder.startswith(src.path + '/')):
+            continue
+        rel = file[len(src.path) + 1:]
+        if include and not matches(rel, include):
+            continue
+        if exclude and matches(rel, exclude):
+            continue
+        chosen.add(file)
+    return chosen
+
+
+def roots_of(folders):
+    """{root Resource: set of files it syncs}, failing on files with no root or two roots."""
+    files = sorted({res.file for resources in folders.values() for res in resources})
+    roots = {}
     for resources in folders.values():
         for res in resources:
-            if res.kind == 'Application' and folder in res.paths:
-                return res.name
-    return folder
+            if res.kind != 'Application':
+                continue
+            mine = [s for s in res.sources if s.path == BOOTSTRAP
+                    or s.path.startswith(BOOTSTRAP + '/')]
+            if mine:
+                roots[res] = set().union(*(synced_files(res.name, s, files, folders)
+                                           for s in mine))
+    owner = {}
+    for root, synced in roots.items():
+        for file in synced:
+            if file in owner:
+                raise ValueError(f'{file} is synced by more than one root: {owner[file]} and '
+                                 f'{root.name}')
+            owner[file] = root.name
+    orphans = [f for f in files if f not in owner]
+    if orphans:
+        raise ValueError(f'no root Application syncs {", ".join(orphans)}')
+    return roots
 
 
 def check(folders, changed=None):
     """(table rows, findings). A finding is a manual Application below its root's highest wave.
 
     Each row is (root, name, wave, automated, file). When `changed` is a set of file
-    paths, findings are limited to Applications in those files.
+    paths, findings are limited to Applications in those files. Raises ValueError on
+    a layout the tool does not model.
     """
-    rows, findings = [], []
-    for folder, resources in sorted(folders.items()):
-        root = root_name(folder, folders)
-        highest = max(res.wave for res in resources)
+    by_file = {}
+    for resources in folders.values():
         for res in resources:
+            by_file.setdefault(res.file, []).append(res)
+    rows, findings = [], []
+    for root, synced in sorted(roots_of(folders).items(), key=lambda item: item[0].name):
+        members = [res for file in sorted(synced) for res in by_file.get(file, [])]
+        if not members:
+            continue
+        highest = max(res.wave for res in members)
+        for res in members:
             if res.kind != 'Application':
                 continue
-            rows.append((root, res.name, res.wave, res.automated, res.file))
-            if res.name == root or res.automated or res.wave >= highest:
+            rows.append((root.name, res.name, res.wave, res.automated, res.file))
+            if res is root or res.automated or res.wave >= highest:
                 continue
             if changed is not None and res.file not in changed:
                 continue
-            findings.append((root, res.name, res.wave, highest, res.file))
+            findings.append((root.name, res.name, res.wave, highest, res.file))
     rows.sort(key=lambda row: (row[0], row[2], row[1]))
     return rows, findings
 
@@ -170,11 +290,11 @@ def main(argv=None):
     try:
         folders = read_resources(args.repo_root)
         changed = changed_files(args.base, args.repo_root) if args.base else None
+        rows, findings = check(folders, changed)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
         print(f'error: {detail}', file=sys.stderr)
         return 2
-    rows, findings = check(folders, changed)
     print(f'{"ROOT":<12} {"APPLICATION":<28} {"WAVE":>5}  AUTOMATED')
     for root, name, wave, automated, _ in rows:
         print(f'{root:<12} {name:<28} {wave:>5}  {"yes" if automated else "no"}')
