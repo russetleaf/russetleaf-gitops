@@ -3,8 +3,12 @@
 # this file, DATABASE_URL in the Deployment and database_url in config.yaml are removed;
 # under option C, a StatefulSet replaces it.
 #
-# - One instance, CloudNativePG's default TLS, and TLS required: the pg_hba line refuses
-#   every connection without TLS (ADR 1043), and the client asks for sslmode=require.
+# - One instance, and TLS required: the pg_hba line refuses every connection without
+#   TLS. The server's certificate is the internal CA's (ADR 1043: "On-premises
+#   certificates from the internal CA (cert-manager), renewed automatically; clients
+#   verify the server certificate against that CA"), issued by the Certificate below and
+#   given to the cluster as its serverTLSSecret and serverCASecret, as CloudNativePG's
+#   certificates page shows for cert-manager; the client verifies it (deployment.yaml).
 # - No backup: its contents are re-created by running the key commands again and
 #   replacing each app's key (spec, decision 2 A; the disaster recovery plan).
 # - The image, CloudNativePG's PostgreSQL 19.0 minimal image (the operator v1.31.0's
@@ -25,6 +29,9 @@ spec:
     initdb:
       database: litellm
       owner: litellm
+  certificates:
+    serverTLSSecret: llm-gateway-db-server
+    serverCASecret: llm-gateway-db-server
   postgresql:
     pg_hba:
       - hostnossl all all all reject
@@ -38,3 +45,40 @@ spec:
     limits:
       cpu: 500m
       memory: 512Mi
+---
+# The server certificate from the internal CA (the ClusterIssuer internal-ca), with the
+# Services' names CloudNativePG creates (its cert-manager example's list); cert-manager's
+# default duration and renewal. ca.crt in the same Secret is the issuing CA, which the
+# cluster's serverCASecret needs. The cnpg.io/reload label, set through secretTemplate,
+# makes the instance reload a renewed certificate (CloudNativePG's certificates page).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: llm-gateway-db-server
+  namespace: llm-gateway
+spec:
+  secretName: llm-gateway-db-server
+  secretTemplate:
+    labels:
+      cnpg.io/reload: ""
+  usages:
+    - server auth
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  dnsNames:
+    - llm-gateway-db-rw
+    - llm-gateway-db-rw.llm-gateway
+    - llm-gateway-db-rw.llm-gateway.svc
+    - llm-gateway-db-rw.llm-gateway.svc.cluster.local
+    - llm-gateway-db-r
+    - llm-gateway-db-r.llm-gateway
+    - llm-gateway-db-r.llm-gateway.svc
+    - llm-gateway-db-ro
+    - llm-gateway-db-ro.llm-gateway
+    - llm-gateway-db-ro.llm-gateway.svc
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: internal-ca

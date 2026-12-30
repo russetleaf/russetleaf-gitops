@@ -230,6 +230,7 @@ Longhorn
 Microsoft
 Phase (?:\d|N)
 Predis
+Prisma
 Prometheus
 Prowler
 RDS Proxy

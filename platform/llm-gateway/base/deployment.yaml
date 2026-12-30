@@ -69,14 +69,21 @@ spec:
                   key: salt-key
             # Decision 2, PENDING the operator; the default is its recommended option
             # A: CloudNativePG's application Secret for llm-gateway-db (database.yaml),
-            # with TLS required by the client as by the server.
+            # with TLS required by the client as by the server, and the server's
+            # certificate verified against the internal CA (ADR 1043), whose root
+            # trust-manager writes to the ConfigMap internal-ca-bundle. LiteLLM connects
+            # through Prisma, whose PostgreSQL arguments take sslmode prefer, disable or
+            # require only (no verify-full): sslcert names the root certificate, and
+            # sslaccept=strict turns on the certificate check, which Prisma's default,
+            # accept_invalid_certs, skips. Prisma does not document whether strict also
+            # checks the host name; the step's rehearsal tests it (README.md).
             - name: DB_URI
               valueFrom:
                 secretKeyRef:
                   name: llm-gateway-db-app
                   key: uri
             - name: DATABASE_URL
-              value: $(DB_URI)?sslmode=require
+              value: $(DB_URI)?sslmode=require&sslcert=/etc/internal-ca/ca.crt&sslaccept=strict
             # boto3 reads the Bedrock key from this file (externalsecrets.yaml).
             - name: AWS_SHARED_CREDENTIALS_FILE
               value: /etc/aws/credentials
@@ -137,6 +144,9 @@ spec:
             - name: aws
               mountPath: /etc/aws
               readOnly: true
+            - name: internal-ca
+              mountPath: /etc/internal-ca
+              readOnly: true
             - name: migrations
               mountPath: /app/migrations
             - name: ui
@@ -155,6 +165,9 @@ spec:
           secret:
             secretName: llm-gateway-bedrock
             defaultMode: 0440
+        - name: internal-ca
+          configMap:
+            name: internal-ca-bundle
         - name: migrations
           emptyDir:
             sizeLimit: 64Mi

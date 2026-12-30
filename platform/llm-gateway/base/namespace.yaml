@@ -4,6 +4,9 @@
 # - russetleaf.dev/external-secrets: the ClusterSecretStore external-secrets-aws serves
 #   the gateway's ExternalSecrets here (the Bedrock key, the master key, the salt key and
 #   the metrics key).
+# - russetleaf.dev/internal-ca: trust-manager writes the internal CA's root certificate
+#   here as the ConfigMap internal-ca-bundle, which the gateway verifies the database's
+#   certificate with (decision 2 A, PENDING).
 # - Not pruned or deleted by Argo CD while the database lives here (decision 2,
 #   PENDING), since deleting the namespace deletes the database's claim with it.
 apiVersion: v1
@@ -14,6 +17,7 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
     russetleaf.dev/external-secrets: "true"
+    russetleaf.dev/internal-ca: "true"
     env: prod
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
