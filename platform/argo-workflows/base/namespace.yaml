@@ -1,0 +1,29 @@
+# The two namespaces of the namespace install (Phase 2 step 4.6 spec, Approach,
+# "Controller": the managed namespace online-eval separate from the controller's own
+# argo-workflows, as Argo's security page describes).
+#
+# - The restricted Pod Security profile: every pod in both meets it.
+# - env: prod, as Kyverno's namespace-required-labels asks.
+#
+# argo-workflows: the workflow controller only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argo-workflows
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    env: prod
+---
+# online-eval: the daily online evaluation's workflows and their pods.
+# PENDING decision 2 (the operator): its option A adds the label
+# russetleaf.dev/external-secrets, for the ExternalSecret of the WordPress reader's
+# application password.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: online-eval
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    env: prod

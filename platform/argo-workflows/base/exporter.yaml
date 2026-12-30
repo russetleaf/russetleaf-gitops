@@ -23,10 +23,11 @@
 # refreshes in place (not with subPath, which would never refresh) within about a
 # minute of the workflow's update.
 #
-# Not here, since they come with the CronWorkflow and the controller: the namespace
-# online-eval, the ConfigMap online-eval-metrics itself (written by the workflow, so
-# Argo CD does not manage its data), the workflow's Role to update it, and the
-# network policies (spec, Network policy; Prometheus reaches this exporter's port).
+# Elsewhere in this folder, from the controller's pull request #153: the namespace
+# online-eval (namespace.yaml) and the exporter's network policy, which admits
+# Prometheus to port 8080 and nothing else (networkpolicy.yaml). Not here, since they
+# come with the CronWorkflow: the ConfigMap online-eval-metrics itself (written by the
+# workflow, so Argo CD does not manage its data) and the workflow's Role to update it.
 apiVersion: v1
 kind: ConfigMap
 metadata:
