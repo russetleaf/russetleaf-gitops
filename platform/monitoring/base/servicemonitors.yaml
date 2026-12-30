@@ -129,3 +129,24 @@ spec:
   endpoints:
     - port: metrics
       interval: 30s
+---
+# cloudflared's own metrics (decision log, 2026-12-27): the tunnel's connections
+# (cloudflared_tunnel_ha_connections) and, for QUIC, packet loss and RTT per
+# connection, so a drop of the upstream network is measured, not only seen as restarts.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: cloudflared
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [cloudflared]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  endpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
