@@ -1,6 +1,6 @@
 # Runbook: TunnelDown
 
-- **Alert:** `TunnelDown`
+- **Alert:** `TunnelDown` (critical); `CloudflaredConnectionsLow` (warning, below)
 - **Severity:** critical
 - **Components:** cloudflared, the Cloudflare Tunnel `rl-onprem`
 - **Related decisions:** [ADR 1044](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1044-cilium-gateway-api/)
@@ -71,6 +71,35 @@ kubectl config current-context
 ## Escalation
 
 Declare a SEV1. An outage at Cloudflare (its status page) is waited out and recorded.
+
+## CloudflaredConnectionsLow
+
+The warning `CloudflaredConnectionsLow` fires when cloudflared has held fewer than four connections to Cloudflare in all for 10 minutes, or when its metrics are not scraped. The site still answers through the connections left. Each connector normally holds four.
+
+1. **The connections per pod**, from Prometheus through the API server's service proxy:
+
+    ```bash
+    kubectl get --raw '/api/v1/namespaces/monitoring/services/monitoring-kube-prometheus-prometheus:http-web/proxy/api/v1/query?query=cloudflared_tunnel_ha_connections' | jq -r '.data.result[] | "\(.metric.pod) \(.value[1])"'
+    ```
+
+    **Expected:** one line per `cloudflared` pod, its name and its number of connections; a working connector shows `4`, and while the warning fires the lines add up to fewer than four. No line at all means the ServiceMonitor `cloudflared` is not scraping: `kubectl -n cloudflared get endpoints cloudflared-metrics` then lists no address on port `2000`.
+
+2. **The logs** of a pod with fewer than four connections:
+
+    ```bash
+    kubectl -n cloudflared logs <pod> --tail=50
+    ```
+
+    **Expected:** the pod's last 50 log lines. Repeated `failed to dial to edge` lines on both pods at the same time point to the site's upstream network; compare the router's WAN log for that time. Such lines on one pod alone point to that pod or its node.
+
+3. **No fix in the cluster** for an upstream drop: cloudflared reconnects by itself, and its liveness probe restarts it only after a minute without any connection. If one pod alone stays low, delete it so that the Deployment replaces it:
+
+    ```bash
+    kubectl -n cloudflared delete pod <pod>
+    kubectl -n cloudflared rollout status deployment/cloudflared
+    ```
+
+    **Expected:** `pod "<pod>" deleted`; then `deployment "cloudflared" successfully rolled out`; check 1 of this section shows `4` for each pod, and the warning resolves after its next evaluation.
 
 ## Related
 
