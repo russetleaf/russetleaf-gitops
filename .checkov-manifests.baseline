@@ -1,6 +1,24 @@
 {
     "failed_checks": [
         {
+            "file": "/rendered/argo-rollouts.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.argo-rollouts.argo-rollouts",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.argo-rollouts.argo-rollouts.app.kubernetes.io/name-argo-rollouts.app.kubernetes.io/instance-argo-rollouts.app.kubernetes.io/component-rollouts-controller",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/argocd.yaml",
             "findings": [
                 {

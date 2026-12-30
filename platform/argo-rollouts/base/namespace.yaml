@@ -1,0 +1,14 @@
+# Argo Rollouts' namespace (step 6.2), the directory's name.
+#
+# - The restricted Pod Security profile: the controller and its init container run with
+#   the restricted security context (overlays/onprem/values.yaml).
+# - russetleaf.dev/external-secrets: the ClusterSecretStore external-secrets-aws serves
+#   the ExternalSecret for the Slack token here.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argo-rollouts
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    russetleaf.dev/external-secrets: "true"
