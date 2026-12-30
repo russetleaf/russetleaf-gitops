@@ -16,7 +16,6 @@ Bitwarden
 blackbox
 Bottlerocket
 Buildx
-burndown
 [Cc]anarying
 CAs
 Ceph
@@ -56,7 +55,6 @@ Fulcio
 Galera
 GDPR
 gitleaks
-Gloo
 GRUB
 Grype
 gVisor
@@ -64,7 +62,6 @@ hadolint
 HCL
 HPAs?
 HTTPRoutes?
-[Hh]ugepages
 IEEE(?:'s)?
 Infracost
 Inkscape
@@ -154,7 +151,6 @@ Suricata
 Syft
 Talos
 talosconfigs?
-tcpdump
 teardowns?
 Tekton
 Tetragon
@@ -177,7 +173,6 @@ VLANs?
 WAFs?
 waypoints?
 WCUs?
-ztunnel
 Wolfi
 Wordfence
 wordmark
@@ -235,7 +230,6 @@ Longhorn
 Microsoft
 Phase (?:\d|N)
 Predis
-Prisma
 Prometheus
 Prowler
 RDS Proxy
