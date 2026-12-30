@@ -5,6 +5,12 @@
 # Manager APIs in us-east-1 on 443; and the instance rl-aws-wordpress on 3306 (step 1.6
 # decision 8, B), by name, with Cilium's "*" where AWS assigns the part. Both are
 # PreSync hooks, one wave before the Job, so they are in place when its pod starts.
+#
+# PENDING the operator, Phase 2 step 5.1 spec decision 4 (the naming rule for a second
+# network policy on one component): the name db-setup-deny-ingress. The naming
+# standard names a network policy after the component it selects, which the
+# CiliumNetworkPolicy below takes (db-setup), and has no rule for a second policy on
+# the same component; this name may change with the rule that decision sets.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
