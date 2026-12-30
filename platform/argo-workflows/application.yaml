@@ -1,13 +1,15 @@
 # The Application argo-workflows (Phase 2 step 4.6): the Argo project's chart with the
 # workflow controller only (no Argo Server), its values in overlays/onprem/values.yaml,
-# and platform/argo-workflows's own objects (the namespace online-eval, the runner's
-# service account and Role, the network policies, the alerts).
+# and platform/argo-workflows's own objects (the namespaces argo-workflows and
+# online-eval, the controller's Role in online-eval, the runner's service account and
+# Role, the network policies, the alerts). The release is in argo-workflows, the
+# controller's own namespace; the controller manages online-eval only.
 #
 # DRAFT, NOT SYNCED: this file is kept in the component's folder, where neither the
 # root Application (which syncs bootstrap/onprem/ only) nor any other Application
 # reads it, and the folder's kustomization.yaml does not list it. The step moves it to
-# bootstrap/onprem/argo-workflows.yaml, and adds the AppProject platform's destination
-# for the namespace online-eval, once the README's "To sync" list is done.
+# bootstrap/onprem/argo-workflows.yaml, and adds the AppProject platform's destinations
+# for the namespaces argo-workflows and online-eval, once the README's "To sync" list is done.
 #
 # The chart's CRDs are cluster-scoped, so the sync needs Argo CD's cluster-admin rights
 # (the AppProject platform allows every cluster kind). Wave 3: under decision 2's option
@@ -37,7 +39,7 @@ spec:
       path: platform/argo-workflows/overlays/onprem
   destination:
     server: https://kubernetes.default.svc
-    namespace: online-eval
+    namespace: argo-workflows
   syncPolicy:
     automated:
       prune: true

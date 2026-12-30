@@ -5,13 +5,13 @@
 # Nothing reaches either pod: nothing scrapes the controller (no ServiceMonitor), and the
 # kubelet's probes come from the node, which Cilium admits by default.
 #
-# The controller: out, the API server only (it finds it by the Service IP in its
-# environment, so it needs no DNS).
+# The controller, in its own namespace argo-workflows: out, the API server only (it finds
+# it by the Service IP in its environment, so it needs no DNS).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
   name: argo-workflows-controller
-  namespace: online-eval
+  namespace: argo-workflows
 spec:
   endpointSelector:
     matchLabels:

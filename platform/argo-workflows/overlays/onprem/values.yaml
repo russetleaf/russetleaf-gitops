@@ -1,16 +1,16 @@
 # Argo Workflows' values on rl-onprem (Phase 2 step 4.6; ADR 2001 in russetleaf-docs):
-# the Argo project's chart, the workflow controller only, installed in the namespace
-# online-eval, where the daily CronWorkflow online-eval-daily runs.
+# the Argo project's chart, the workflow controller only, installed in its own namespace
+# argo-workflows and managing the one namespace online-eval, where the daily
+# CronWorkflow online-eval-daily runs.
 #
-# - Namespace install: singleNamespace makes the chart add --namespaced to the controller
-#   and write its Role and RoleBinding in the release namespace, online-eval, instead of
-#   a ClusterRole; the controller sees workflows there only. PENDING the operator: the
-#   spec (Approach, "Controller") puts the controller in a namespace of its own,
-#   argo-workflows, separate from the managed namespace, as Argo's security page says
-#   ("In a namespace-install the managed namespace should therefore not be the
-#   controller's namespace."); this build follows the chart's supported install, with
-#   the controller and the workflows in one namespace, which is a departure from the
-#   spec and that sentence until the operator decides it.
+# - Namespace install with a managed namespace (spec, Approach, "Controller"; Argo's
+#   security page: "In a namespace-install the managed namespace should therefore not be
+#   the controller's namespace."): singleNamespace makes the chart add --namespaced and
+#   write the controller's Role and RoleBinding in the release namespace, argo-workflows,
+#   instead of a ClusterRole; --managed-namespace points the controller at online-eval
+#   (the flag is in the v4.1.8 binary, which refuses it without --namespaced). The chart
+#   writes no Role in the managed namespace, so the controller's Role and RoleBinding
+#   there are in platform/argo-workflows/base/controller-rbac.yaml.
 # - No Argo Server: decision 1 (PENDING the operator) covers only the server, and its
 #   option A, recommended, deploys none.
 # - No workflow archive: persistence is left unset, so nothing is archived; MLflow
@@ -57,6 +57,8 @@ controller:
     # quay.io on 2026-12-30.
     tag: "v4.1.8@sha256:87c01c73eb277bc16cf84ce24e3acbbbbaa16aa32be614ecad4bc2f8de803e51"
   workflowNamespaces: []
+  extraArgs:
+    - --managed-namespace=online-eval
   clusterWorkflowTemplates:
     enabled: false
   # The pod's labels: the chart's app.kubernetes.io/name and part-of, and env from
