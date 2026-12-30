@@ -140,6 +140,23 @@
             ]
         },
         {
+            "file": "/rendered/aws/external-dns.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.external-dns.external-dns",
+                    "check_ids": [
+                        "CKV_K8S_38"
+                    ]
+                },
+                {
+                    "resource": "Pod.external-dns.external-dns.app.kubernetes.io/name-external-dns.app.kubernetes.io/instance-external-dns",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/cert-manager.yaml",
             "findings": [
                 {

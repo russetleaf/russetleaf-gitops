@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 # This program is licensed under the terms of the GNU General Public License v3.0.
-"""Render what Argo CD would apply on rl-onprem, one file per Application.
+"""Render what Argo CD would apply on each cluster, one file per Application.
 
-Reads the Applications in bootstrap/onprem/ and renders each source the way Argo CD
-does, joining the sources of a multi-source Application in one file:
+Reads the Applications in each site's bootstrap folder (bootstrap/onprem/ for rl-onprem,
+written to the output folder itself; bootstrap/aws/ for rl-use1, written to its aws/
+subfolder, and skipped while the folder does not exist) and renders each source the way
+Argo CD does, joining the sources of a multi-source Application in one file:
   - a Helm chart: `helm template` with the chart's repository, version and release
     name, and its value files, where `$<ref>/` points at this repository (the source
     with that `ref`); a repository URL without a scheme is an OCI registry, as Argo CD
@@ -34,7 +36,12 @@ from pathlib import Path
 import yaml
 
 REPO_URL = 'https://github.com/russetleaf/russetleaf-gitops.git'
-BOOTSTRAP = Path('bootstrap/onprem')
+# Each site's bootstrap folder and its subfolder of the output folder. rl-onprem's files
+# stay at the top of the output folder, where .checkov-manifests.baseline names them.
+SITES = (
+    (Path('bootstrap/onprem'), Path('.')),
+    (Path('bootstrap/aws'), Path('aws')),
+)
 PLACEHOLDER_DIGEST = 'sha256:' + '0' * 64
 
 
@@ -126,6 +133,29 @@ def render(app, repo_root, kube_version):
     return '\n---\n'.join(parts)
 
 
+def render_site(folder, out, repo_root, kube_version):
+    """Every Application of one bootstrap folder, and the folder's own files; False on a failure."""
+    out.mkdir(parents=True, exist_ok=True)
+    ok = True
+    for name, app in applications(folder).items():
+        if name == 'root':
+            continue
+        if placeholder_sources(app):
+            print(f'{folder.name}/{name}: skipped, placeholder digest')
+        try:
+            manifests = render(app, repo_root, kube_version=kube_version)
+            if manifests is not None:
+                (out / f'{name}.yaml').write_text(manifests)
+                print(f'rendered {folder.name}/{name}')
+        except (ValueError, subprocess.CalledProcessError) as error:
+            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
+            print(f'{folder.name}/{name}: {detail}', file=sys.stderr)
+            ok = False
+    bootstrap = sorted(folder.glob('*.yaml'))
+    (out / 'bootstrap.yaml').write_text('\n---\n'.join(p.read_text() for p in bootstrap))
+    return ok
+
+
 def forbid_placeholders(apps):
     """1, with each Application named, if any source is at the placeholder digest."""
     found = [name for name, app in apps.items() if placeholder_sources(app)]
@@ -145,27 +175,17 @@ def main(argv=None):
                         help='render nothing; fail if any source is at the placeholder digest')
     args = parser.parse_args(argv)
     repo_root = Path.cwd()
-    apps = applications(repo_root / BOOTSTRAP)
+    sites = [(repo_root / folder, subfolder) for folder, subfolder in SITES
+             if (repo_root / folder).is_dir()]
     if args.forbid_placeholders:
+        apps = {}
+        for folder, _ in sites:
+            apps.update({f'{folder.name}/{name}': app for name, app in applications(folder).items()})
         return forbid_placeholders(apps)
-    args.out.mkdir(parents=True, exist_ok=True)
     failed = False
-    for name, app in apps.items():
-        if name == 'root':
-            continue
-        if placeholder_sources(app):
-            print(f'{name}: skipped, placeholder digest')
-        try:
-            manifests = render(app, repo_root, kube_version=args.kube_version)
-            if manifests is not None:
-                (args.out / f'{name}.yaml').write_text(manifests)
-                print(f'rendered {name}')
-        except (ValueError, subprocess.CalledProcessError) as error:
-            detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else error
-            print(f'{name}: {detail}', file=sys.stderr)
+    for folder, subfolder in sites:
+        if not render_site(folder, args.out / subfolder, repo_root, args.kube_version):
             failed = True
-    bootstrap = sorted((repo_root / BOOTSTRAP).glob('*.yaml'))
-    (args.out / 'bootstrap.yaml').write_text('\n---\n'.join(p.read_text() for p in bootstrap))
     return 1 if failed else 0
 
 

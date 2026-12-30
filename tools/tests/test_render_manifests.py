@@ -166,5 +166,30 @@ class PathSource(unittest.TestCase):
             self.assertEqual(rm.render_path(app, app['spec']['source'], Path(root)), 'a: 1\n')
 
 
+class Sites(unittest.TestCase):
+    def test_each_bootstrap_folder_renders_into_its_own_subfolder(self):
+        with tempfile.TemporaryDirectory() as root:
+            for site in ('onprem', 'aws'):
+                folder = Path(root, 'bootstrap', site)
+                folder.mkdir(parents=True)
+                (folder / 'app.yaml').write_text(
+                    f'apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: {site}-app\n'
+                    f'spec:\n  source:\n    repoURL: {rm.REPO_URL}\n    path: {site}\n')
+            with mock.patch.object(rm.Path, 'cwd', return_value=Path(root)), \
+                    mock.patch.object(rm, 'render', side_effect=lambda app, *_, **__: app['metadata']['name']):
+                self.assertEqual(rm.main(['--out', str(Path(root, 'out'))]), 0)
+            self.assertEqual(Path(root, 'out/onprem-app.yaml').read_text(), 'onprem-app')
+            self.assertEqual(Path(root, 'out/aws/aws-app.yaml').read_text(), 'aws-app')
+            self.assertTrue(Path(root, 'out/bootstrap.yaml').exists())
+            self.assertTrue(Path(root, 'out/aws/bootstrap.yaml').exists())
+
+    def test_a_missing_bootstrap_folder_is_skipped(self):
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, 'bootstrap/onprem').mkdir(parents=True)
+            with mock.patch.object(rm.Path, 'cwd', return_value=Path(root)):
+                self.assertEqual(rm.main(['--out', str(Path(root, 'out'))]), 0)
+            self.assertFalse(Path(root, 'out/aws').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

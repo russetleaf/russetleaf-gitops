@@ -28,8 +28,8 @@ jobs:
       contents: read
       security-events: write
   manifests:
-    # What Argo CD would apply on rl-onprem (step 3.1): every Application rendered by
-    # tools/render_manifests.py, schema-checked by kubeconform (Kubernetes 1.36's schemas,
+    # What Argo CD would apply on rl-onprem (step 3.1) and rl-use1 (rendered/aws/, Phase 3):
+    # every Application rendered by tools/render_manifests.py, schema-checked by kubeconform (Kubernetes 1.36's schemas,
     # and the CRDs catalog at a fixed commit for Argo CD's and Cilium's kinds), and
     # scanned by Checkov. The charts' existing findings are in .checkov-manifests.baseline,
     # so a change that adds a finding fails; a chart upgrade that changes them updates
