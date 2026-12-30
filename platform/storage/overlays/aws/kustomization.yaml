@@ -1,0 +1,7 @@
+# The storage of rl-use1, the EKS cluster of the AWS demo stack (Phase 3 step 2.2): one
+# StorageClass, gp3, the cluster's default, served by the EBS CSI driver add-on of Phase 3
+# step 1.4. The on-premises base (local-path-provisioner) is not included.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - storageclass-gp3.yaml

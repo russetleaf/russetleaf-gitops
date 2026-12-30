@@ -1,0 +1,112 @@
+# The test of Phase 3 step 2.2, applied by hand in a demo session and deleted in the same
+# session, never synced by Argo CD: an Ingress of the class alb for origin.aws.russetleaf.dev
+# in front of a small web server. The Load Balancer Controller creates an ALB for it and
+# ExternalDNS the origin record and its TXT ownership record; deleting the namespace removes
+# all three. The ALB is internal (the private subnets), so the test opens nothing to the
+# internet; step 3.1 sets the real Ingress's scheme and listeners.
+#
+#   kubectl --context rl-use1 apply -f platform/ingress/tests/aws/alb-test.yaml
+#   kubectl --context rl-use1 delete -f platform/ingress/tests/aws/alb-test.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ingress-test
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: ingress-test
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: ingress-test
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: ingress-test
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10101
+        runAsGroup: 10101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          # The same image and digest as apps/smoke's.
+          image: docker.io/nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: ingress-test
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: ingress-test
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/target-type: ip
+spec:
+  ingressClassName: alb
+  rules:
+    - host: origin.aws.russetleaf.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  name: http

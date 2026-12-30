@@ -127,6 +127,14 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "The AWS Load Balancer Controller's chart and its image in one pull request, so the values' image tag moves with the chart's version (Phase 3 step 2.2).",
+      "matchPackageNames": [
+        "aws-load-balancer-controller",
+        "public.ecr.aws/eks/aws-load-balancer-controller"
+      ],
+      "groupName": "aws-load-balancer-controller"
     }
   ]
 }
