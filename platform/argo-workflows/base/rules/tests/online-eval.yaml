@@ -1,0 +1,163 @@
+# Unit tests for rules/online-eval.yaml (tools/test_alert_rules.py). The test's clock
+# starts at 0. The workflow's gauges hold each daily run's value until the next run, so
+# the series below are sampled every hour and change once a day at most.
+rule_files:
+  - online-eval.rules.yaml
+evaluation_interval: 5m
+tests:
+  # Pass ratio 0.90 on 5 samples a day (15 in 3 days): too little data at 2 hours,
+  # firing by 80 hours. A second prompt version at 0.98 stays quiet.
+  - interval: 1h
+    input_series:
+      - series: 'summarizer_online_eval_pass_ratio{model="bedrock-haiku", prompt_version="summary-v2"}'
+        values: '0.9x100'
+      - series: 'summarizer_online_eval_sample_size{model="bedrock-haiku", prompt_version="summary-v2"}'
+        values: '5x100'
+      - series: 'summarizer_online_eval_judge_score{model="bedrock-haiku", prompt_version="summary-v2", stat="mean"}'
+        values: '4x100'
+      - series: 'summarizer_online_eval_pass_ratio{model="bedrock-haiku", prompt_version="summary-v3"}'
+        values: '0.98x100'
+      - series: 'summarizer_online_eval_sample_size{model="bedrock-haiku", prompt_version="summary-v3"}'
+        values: '5x100'
+      - series: 'summarizer_online_eval_judge_score{model="bedrock-haiku", prompt_version="summary-v3", stat="mean"}'
+        values: '4x100'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: SummaryQualityDegraded
+        exp_alerts: []
+      - eval_time: 80h
+        alertname: SummaryQualityDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: mlops
+              model: bedrock-haiku
+              prompt_version: summary-v2
+              reason: pass_ratio
+            exp_annotations:
+              summary: Summary quality fell for bedrock-haiku, prompt summary-v2
+              description: The 3-day online-evaluation pass ratio is 0.90, below the SLO target of 0.95.
+              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/SummaryQualityDegraded.md
+  # A low pass ratio on 3 samples a day (9 in 3 days): under the 10-sample floor.
+  - interval: 1h
+    input_series:
+      - series: 'summarizer_online_eval_pass_ratio{model="llama-local", prompt_version="summary-v2"}'
+        values: '0.5x100'
+      - series: 'summarizer_online_eval_sample_size{model="llama-local", prompt_version="summary-v2"}'
+        values: '3x100'
+      - series: 'summarizer_online_eval_judge_score{model="llama-local", prompt_version="summary-v2", stat="mean"}'
+        values: '4x100'
+    alert_rule_test:
+      - eval_time: 80h
+        alertname: SummaryQualityDegraded
+        exp_alerts: []
+  # The judge mean at 4.5 for 25 days, then 3.6: the 3-day mean (3.60) is more than
+  # 0.5 below the 28-day average (about 4.39), while every summary passes the rules.
+  - interval: 1h
+    input_series:
+      - series: 'summarizer_online_eval_pass_ratio{model="bedrock-haiku", prompt_version="summary-v2"}'
+        values: '1x680'
+      - series: 'summarizer_online_eval_sample_size{model="bedrock-haiku", prompt_version="summary-v2"}'
+        values: '5x680'
+      - series: 'summarizer_online_eval_judge_score{model="bedrock-haiku", prompt_version="summary-v2", stat="mean"}'
+        values: '4.5x599 3.6x80'
+    alert_rule_test:
+      - eval_time: 590h
+        alertname: SummaryQualityDegraded
+        exp_alerts: []
+      - eval_time: 680h
+        alertname: SummaryQualityDegraded
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: mlops
+              model: bedrock-haiku
+              prompt_version: summary-v2
+              reason: judge_score
+            exp_annotations:
+              summary: Summary quality fell for bedrock-haiku, prompt summary-v2
+              description: The 3-day judge mean is 3.60, more than 0.5 below its 28-day average.
+              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/SummaryQualityDegraded.md
+  # Drift share 0.6 on daily runs at 0, 24 and 48 hours: quiet after two runs, firing
+  # after the third.
+  - interval: 1h
+    input_series:
+      - series: 'summarizer_input_drift_share'
+        values: '0.6x60'
+      - series: 'summarizer_online_eval_last_success_timestamp_seconds'
+        values: '0x23 86400x23 172800x13'
+    alert_rule_test:
+      - eval_time: 30h
+        alertname: InputDriftDetected
+        exp_alerts: []
+      - eval_time: 50h
+        alertname: InputDriftDetected
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              team: mlops
+            exp_annotations:
+              summary: The day's posts drifted from the evaluation set on 3 runs in a row
+              description: Evidently found dataset drift (at least half of the descriptor columns drifted) on each of the last 3 daily runs; the lowest drift share of the three is 0.60.
+              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/InputDriftDetected.md
+  # Two drifted runs, then a third without drift: quiet.
+  - interval: 1h
+    input_series:
+      - series: 'summarizer_input_drift_share'
+        values: '0.6x47 0.2x13'
+      - series: 'summarizer_online_eval_last_success_timestamp_seconds'
+        values: '0x23 86400x23 172800x13'
+    alert_rule_test:
+      - eval_time: 55h
+        alertname: InputDriftDetected
+        exp_alerts: []
+  # The last success at time 0 and no run since: quiet at 35 hours, firing by 37. The
+  # rest sample every 5 minutes, within Prometheus's 5-minute lookback, since this rule
+  # reads the gauge's current value.
+  - interval: 5m
+    input_series:
+      - series: 'summarizer_online_eval_last_success_timestamp_seconds'
+        values: '0x600'
+    alert_rule_test:
+      - eval_time: 35h
+        alertname: OnlineEvalStale
+        exp_alerts: []
+      - eval_time: 37h
+        alertname: OnlineEvalStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: mlops
+            exp_annotations:
+              summary: No successful online evaluation for 36 hours
+              description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
+              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/OnlineEvalStale.md
+  # Daily runs: quiet throughout.
+  - interval: 5m
+    input_series:
+      - series: 'summarizer_online_eval_last_success_timestamp_seconds'
+        values: '0x287 86400x287 172800x287 259200x287'
+    alert_rule_test:
+      - eval_time: 90h
+        alertname: OnlineEvalStale
+        exp_alerts: []
+  # The timestamp served for 10 hours, then gone (a broken metrics path): quiet at 40
+  # hours, firing once it has been missing for 36 hours.
+  - interval: 5m
+    input_series:
+      - series: 'summarizer_online_eval_last_success_timestamp_seconds'
+        values: '0x120 _x480'
+    alert_rule_test:
+      - eval_time: 40h
+        alertname: OnlineEvalStale
+        exp_alerts: []
+      - eval_time: 48h
+        alertname: OnlineEvalStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: mlops
+            exp_annotations:
+              summary: No successful online evaluation for 36 hours
+              description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
+              runbook_url: https://github.com/russetleaf/russetleaf-llm-summarizer/blob/main/docs/runbooks/OnlineEvalStale.md
