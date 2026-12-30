@@ -7,7 +7,9 @@
 # security); each has a runbook in docs/runbooks/.
 #
 # The expected identities are those seen in the cluster's audit log on 2026-12-26, plus
-# step 4.5's MariaDB Operator and rotation job: Argo CD's application controller, the
+# step 4.5's MariaDB Operator and rotation job and Phase 2 step 2.1's KEDA operator
+# (which creates a ScaledJob's Jobs and writes its own CA into the webhook
+# keda-admission; its Secret reads wait on that step's decision 1): Argo CD's application controller, the
 # system's own identities (kube-system's service accounts, the nodes, the controller
 # manager, the scheduler, the API server) and the controllers that manage their own
 # objects. A new controller that reads Secrets or creates workloads is added here in
@@ -131,6 +133,7 @@ data:
                   | resource =~ "pods|deployments|daemonsets|statefulsets|replicasets|jobs|cronjobs"
                   | user !~ "system:serviceaccount:argocd:argocd-application-controller|system:serviceaccount:kube-system:.+|system:node:.+|system:kube-controller-manager"
                   | user !~ "system:serviceaccount:monitoring:monitoring-kube-prometheus-operator|system:serviceaccount:mariadb-operator:mariadb-operator"
+                  | user !~ "system:serviceaccount:keda:keda-operator"
                   [5m])
               ) > 0
             labels:
@@ -150,6 +153,7 @@ data:
                   | stage != "RequestReceived" and verb =~ "create|update|patch|delete|deletecollection"
                   | user !~ "system:serviceaccount:argocd:argocd-application-controller|system:serviceaccount:cert-manager:cert-manager-cainjector"
                   | user !~ "system:serviceaccount:external-secrets:external-secrets-cert-controller|system:serviceaccount:monitoring:monitoring-kube-prometheus-admission"
+                  | user !~ "system:serviceaccount:keda:keda-operator"
                   [5m])
               ) > 0
             labels:
