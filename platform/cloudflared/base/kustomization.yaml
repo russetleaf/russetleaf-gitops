@@ -9,6 +9,7 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - pdb.yaml
+  - service.yaml
   - externalsecret.yaml
 # The image by tag and digest; Renovate updates both.
 images:
