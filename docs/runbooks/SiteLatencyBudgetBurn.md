@@ -15,7 +15,7 @@ The page in `#rl-critical`, or the ticket in `#rl-onprem-alerts`; pages load slo
 
 ## Impact
 
-The page: a large share of requests take over a second now: **SEV2**. The ticket: a steady share of slow requests: **SEV3** ([`incident-response.md`](incident-response.md)). While the budget is exhausted, the `error-budget` check blocks production promotions other than those labeled `fix` or `reliability`.
+The page: a large share of requests take over a second now: **SEV2**. The ticket: a steady share of slow requests: **SEV3** ([`incident-response.md`](incident-response.md)). While the budget is exhausted, the `error-budget` check blocks production promotions other than those labeled `fix` or `reliability` (PENDING step 8.1 decision 3: whether the label lets a promotion through, and who may add it).
 
 ## Checks
 
@@ -49,7 +49,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **A recent release caused it** (risk low, reversible, Git): revert the production promotion's pull request; the revert is a `fix` and passes the `error-budget` check.
+- **A recent release caused it** (risk low, reversible, Git): revert the production promotion's pull request; the revert is a `fix` and passes the `error-budget` check (PENDING step 8.1 decision 3).
 - **The cache or the database** (risk as in its runbook): follow [`ValkeyDown.md`](ValkeyDown.md) or [`MariaDBSlowQueriesRising.md`](MariaDBSlowQueriesRising.md).
 - **Pods short of CPU** (risk low, reversible, Git): raise the WordPress pods' CPU request and limit, or their replicas, in a pull request.
 

@@ -11,7 +11,7 @@ Sloth's recorded series show the site's latency budget (95% of requests under 1 
 
 ## Symptoms
 
-A message in `#rl-deploys`, repeated every 24 hours while the budget stays exhausted; usually `SiteLatencyBudgetBurn` fired before it. The next production promotion's `error-budget` check fails unless the budget has recovered or the pull request is labeled `fix` or `reliability`.
+A message in `#rl-deploys`, repeated every 24 hours while the budget stays exhausted; usually `SiteLatencyBudgetBurn` fired before it. The next production promotion's `error-budget` check fails unless the budget has recovered or the pull request is labeled `fix` or `reliability` (PENDING step 8.1 decision 3: whether the label lets a promotion through, and who may add it).
 
 ## Impact
 
@@ -44,7 +44,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 - **The slowness continues** (risk as in its runbook): follow [`SiteLatencyBudgetBurn.md`](SiteLatencyBudgetBurn.md).
 - **An external incident spent it** (risk low, Git): add its window to [`docs/slos/exclusions.yaml`](../slos/exclusions.yaml) in a pull request, with the link to the incident record.
-- **A fix must ship meanwhile** (risk low, reversible): label the production pull request `fix` or `reliability`; the check then passes, and the label records the decision.
+- **A fix must ship meanwhile** (risk low, reversible): label the production pull request `fix` or `reliability`; the check then passes, and the label records the decision. PENDING step 8.1 decision 3: whether the label lets a promotion through, and who may add it.
 - **Otherwise** wait: the budget recovers as the slow days leave the 28-day window, and the check shows the recovery.
 
 ## Escalation

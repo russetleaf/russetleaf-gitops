@@ -15,7 +15,7 @@ The page in `#rl-critical`, or the ticket in `#rl-onprem-alerts`; visitors see e
 
 ## Impact
 
-The page: visitors get errors now, at a rate that empties the budget within days: **SEV2**, or **SEV1** if `SiteDown` fires too ([`incident-response.md`](incident-response.md)). The ticket: a slow, steady error rate: **SEV3**. While the budget is exhausted, the `error-budget` check blocks production promotions other than those labeled `fix` or `reliability`.
+The page: visitors get errors now, at a rate that empties the budget within days: **SEV2**, or **SEV1** if `SiteDown` fires too ([`incident-response.md`](incident-response.md)). The ticket: a slow, steady error rate: **SEV3**. While the budget is exhausted, the `error-budget` check blocks production promotions other than those labeled `fix` or `reliability` (PENDING step 8.1 decision 3: whether the label lets a promotion through, and who may add it).
 
 ## Checks
 
@@ -56,7 +56,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **A recent release caused it** (risk low, reversible, Git): revert the production promotion's pull request; Argo CD applies the previous release within minutes. The revert is a `fix` and passes the `error-budget` check.
+- **A recent release caused it** (risk low, reversible, Git): revert the production promotion's pull request; Argo CD applies the previous release within minutes. The revert is a `fix` and passes the `error-budget` check (PENDING step 8.1 decision 3).
 - **Pods stuck after a node problem** (risk low, reversible, command): `kubectl -n wordpress rollout restart deployment/wordpress`, then check 4; record the command in the incident thread.
 - **The database or the cache** (risk as in its runbook): follow [`MariaDBDown.md`](MariaDBDown.md), [`MariaDBConnectionsNearLimit.md`](MariaDBConnectionsNearLimit.md) or [`ValkeyDown.md`](ValkeyDown.md).
 - **An external incident burned the budget** (risk low, Git): once the incident record exists, add its window to [`docs/slos/exclusions.yaml`](../slos/exclusions.yaml) in a pull request, so the `error-budget` check leaves it out.
