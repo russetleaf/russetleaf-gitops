@@ -3,20 +3,28 @@
 # each image's tag carries the digest; Renovate updates them with the chart's version.
 #
 # Pending the operator, and left out of this file until answered (spec 2.1):
-#   - decision 1, the operator's Secret access, its options as corrected in
-#     https://github.com/russetleaf/russetleaf-docs/pull/605 : A (recommended)
-#     permissions.operator.restrict.secret: true with rbac.enabledCustomScaledRefKinds:
-#     false; B restrict.secret: true with rbac.scaledRefKinds narrowed to Deployment and
-#     StatefulSet in apps; C the chart's default; D the default with namesAllowList:
-#     [keda-aws-sqs], which narrows nothing (the chart's default scaledRefKinds grants get
-#     on every resource, and it applies namesAllowList only while restrict.secret is
-#     false). The chart's default, Secrets readable in every namespace, applies until it
-#     is answered;
 #   - decision 2, KEDA's three service accounts on Kyverno's token allow-list (step 6.1's
 #     policy, not yet on main);
 #   - the scaler's AWS credential (Phase 2 step 1.2, decision 7): the ExternalSecret
 #     keda-aws-sqs, the ClusterTriggerAuthentication keda-aws-sqs and the namespace's
 #     russetleaf.dev/external-secrets label.
+#
+# PENDING (spec 2.1, decision 1, the operator's Secret access; options as corrected in
+# https://github.com/russetleaf/russetleaf-docs/pull/605): until the operator answers,
+# this file sets the narrowest of the four options, A's values, so the chart's defaults
+# never render: those let the operator list and watch Secrets in every namespace, and
+# their rbac.scaledRefKinds (apiGroup "*", kind "*") grants get on every resource,
+# Secrets included. This is a placeholder, not the answer: B (restrict.secret with
+# scaledRefKinds narrowed to Deployment and StatefulSet in apps), C (the chart's
+# default) and D (the default with namesAllowList, which narrows nothing) stay open, and
+# the Application must not sync until decision 1 is answered.
+permissions:
+  operator:
+    restrict:
+      secret: true
+rbac:
+  enabledCustomScaledRefKinds: false
+
 image:
   keda:
     registry: ghcr.io
