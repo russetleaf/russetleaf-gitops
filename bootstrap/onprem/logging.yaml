@@ -2,6 +2,12 @@
 # monolithic mode, with its values here, and platform/logging's own objects (its S3 key,
 # network policy, alerts and Grafana's data sources). Wave 2: its ExternalSecret uses
 # the AWS store of wave 1 (bootstrap/onprem/README.md).
+#
+# PENDING (step 4.6's ruler watch and the review fixes' briefs, the operator's):
+# manual sync, with no syncPolicy.automated, until they are answered. The root
+# Application syncs this folder, so an automated policy would deploy the logging stack
+# as soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -29,9 +35,6 @@ spec:
     server: https://kubernetes.default.svc
     namespace: logging
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     managedNamespaceMetadata:
       labels:
         pod-security.kubernetes.io/enforce: restricted
