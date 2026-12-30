@@ -31,6 +31,8 @@ The rendered CronJob has two Checkov findings in `.checkov-manifests.baseline`. 
 
 The value of `rl/onprem/workspace-audit/reports-mailbox-token` comes from the [DMARC reports OAuth client setup guide](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/dmarc-reports-oauth-client/), which also makes the test call to `activities.list` that step 7.16's spec asks for before the reports mailbox's custom Reports role is relied on.
 
+**PENDING step 7.16 spec decision 5** (which accounts keep a paid Workspace license, improvement I1-148): its option B moves the reports account to Cloud Identity Free, keeping only the custom Reports role and the scope `admin.reports.audit.readonly` for this job. Today the token is the one shared with `platform/dmarc`, which grants both scopes (Gmail and Reports); under option B the token and its setup change. The first sync waits on the answer.
+
 ## After the sync
 
 Commands run from the workstation with the WireGuard tunnel up (`nmcli connection up rl-onprem-vpn`, Expected: `Connection successfully activated`) and the operator's kubeconfig. The first starts one run at once rather than waiting for the schedule; the rest change nothing:

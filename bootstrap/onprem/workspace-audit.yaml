@@ -31,6 +31,10 @@ spec:
         - /data
   # Manual sync only: no syncPolicy.automated until the step 7.16 build is approved, so
   # merging this file changes nothing on the cluster until an operator syncs it.
+  # PENDING step 7.16 spec decision 5 (which accounts keep a paid Workspace license,
+  # improvement I1-148): option B moves the reports account to Cloud Identity Free, keeping
+  # only the Reports role and the admin.reports.audit.readonly scope for this job, while the
+  # refresh token shared with parsedmarc today grants both scopes. The sync waits on it.
   syncPolicy:
     managedNamespaceMetadata:
       labels:
