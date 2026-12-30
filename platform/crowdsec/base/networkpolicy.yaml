@@ -92,6 +92,8 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # PENDING P1 6.3 decision 20 (the operator's): egress to Loki's port 3100 directly,
+    # rather than to Loki's gateway (step 6.3's decision 7B), until the decision is answered.
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: logging

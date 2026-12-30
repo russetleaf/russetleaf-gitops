@@ -222,6 +222,10 @@ agent:
   # WordPress's container in Loki's apps tenant (step 4.6: Alloy labels every
   # container's stream with namespace, app and container, and sends it to apps). The
   # Apache log holds the visitor's address from CF-Connecting-IP (step 5.1's image).
+  # PENDING P1 6.3 decision 20 (the operator's): the agent reaches Loki's port 3100
+  # directly and chooses its own tenant with X-Scope-OrgID, where step 6.3's decision 7B
+  # takes a client's tenant from its sign-in at Loki's gateway. Option A would point this
+  # acquisition at logging-loki-gateway.logging.svc with Basic Auth as apps.
   additionalAcquisition:
     - source: loki
       url: http://logging-loki.logging.svc:3100
