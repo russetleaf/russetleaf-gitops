@@ -14,6 +14,12 @@
 # Deployment (kubectl rollout restart) and the force-sync annotation on wordpress-salts
 # (ADR 1047). The chart's version and the image are promoted together by pull request
 # (step 5.3): targetRevision below and image.digest in the values.
+#
+# PENDING (the step 5.2 spec's decision 11, HMAC-MD5 in wp_hash, the operator's:
+# cryptography): manual sync, with no syncPolicy.automated, until it is answered. The
+# root Application syncs this folder, so an automated policy would deploy the site as
+# soon as this file reached main. Once it is answered, a separate change adds automated
+# sync (prune, selfHeal) like the other Applications.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -54,9 +60,6 @@ spec:
       jsonPointers:
         - /metadata/annotations/force-sync
   syncPolicy:
-    automated:
-      prune: true
-      selfHeal: true
     syncOptions:
       - RespectIgnoreDifferences=true
     retry:

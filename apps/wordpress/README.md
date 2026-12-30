@@ -47,7 +47,9 @@ The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-r
 
 These are marked `PENDING` in the files until the operator answers them in the spec:
 
-- **Decision 4A, user namespaces:** `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
+- **Decision 11, WordPress core's HMAC-MD5 in `wp_hash` (cryptography):** pending the operator. Option A accepts it as a controlled deviation; option B, the brief's recommendation, overrides `wp_hash()` with SHA-256 in a must-use plugin. Until it is answered, the Application `wordpress` syncs only by hand (`bootstrap/onprem/wordpress.yaml`).
+
+Decision 4, user namespaces, was answered 4A on 2026-12-27 (test them now): `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
 The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.
 
