@@ -13,7 +13,7 @@
 # The policy pins the same workflow at any release tag and the workflow repository
 # (decision 3A), so another project's image under quay.io/jetstack/trust-manager would be
 # refused. Webhook timeout: 15 seconds, as for every image policy.
-# Trusted identity: PENDING the operator (P1 6.1 spec, trust-manager identity brief):
+# Trusted identity: PENDING the operator (P1 6.1 decision 29):
 # identity read from the signature, since the publisher documents none.
 apiVersion: policies.kyverno.io/v1
 kind: ImageValidatingPolicy
