@@ -1,6 +1,5 @@
-# The EC2NodeClass web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C by
-# the operator on 2026-12-29 (record on branch agent/p3-1.4-d2-record, PR not yet
-# opened)): how
+# The EC2NodeClass web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C;
+# record pending in russetleaf-docs agent/p3-1.4-d2-record (not yet merged)): how
 # Karpenter launches the nodes of WordPress's dedicated NodePool web. It is the
 # EC2NodeClass general (ec2nodeclass.yaml) with one difference, the Name tag
 # rl-use1-web, so the pool's instances are told apart in EC2; every comment there
