@@ -1,0 +1,18 @@
+# kube-bench's Jobs on rl-use1 (Phase 3 step 2.5; ADR 3001), one per node pool, applied
+# by hand and by demo-up (step 5.1) with kubectl apply -k, never synced by Argo CD. The
+# namespace and the Kyverno exception (..) must exist first.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kube-bench
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: kube-bench
+      env: prod
+    includeSelectors: false
+resources:
+  - jobs.yaml
+# The image by tag and digest (v0.17.0, the on-premises Jobs' release); Renovate
+# updates both.
+images:
+  - name: docker.io/aquasec/kube-bench
+    newTag: v0.17.0@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea

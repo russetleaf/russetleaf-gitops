@@ -1,0 +1,37 @@
+# The Kyverno exception for kube-bench's Jobs on rl-use1 (Phase 3 step 2.5; ADR 3001;
+# naming standard: <workload>-<policy group>). Required: kube-bench's EKS profile reads
+# the kubelet's process arguments through the host's process namespace and its
+# configuration files under the three read-only host paths below, which nothing
+# narrower than the host's view gives. Used only for that: the pods of the three Jobs in
+# the namespace kube-bench, labeled app.kubernetes.io/name=kube-bench. Limited by: no
+# service account token, no privilege escalation, every capability dropped, a
+# read-only root file system, read-only host mounts, Jobs that end within ten minutes
+# and are deleted ten minutes later, and a cluster that lives only for a demo.
+#
+# The policies named are Phase 1 step 6.1's (disallow-host-namespaces and
+# disallow-host-path, on russetleaf-gitops pull request #48), which step 2.4 brings to
+# EKS; the restricted controls (non-root and the rest) apply only where Pod Security
+# enforces restricted, so the root user needs no exception here.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: kube-bench-host-access
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: disallow-host-namespaces
+      kind: ValidatingPolicy
+    - name: disallow-host-path
+      kind: ValidatingPolicy
+  allowedValues:
+    - control:hostPID
+    - /var/lib/kubelet
+    - /etc/systemd
+    - /etc/kubernetes
+  matchConditions:
+    - name: kube-bench-in-kube-bench
+      expression: >-
+        object.metadata.namespace == 'kube-bench' &&
+        (object.kind == 'Pod' ? object.metadata.?labels.orValue({}) :
+         object.spec.template.metadata.?labels.orValue({}))[?'app.kubernetes.io/name'].orValue('') ==
+        'kube-bench'
