@@ -1,0 +1,42 @@
+title: KubeRBACChangedOutsideArgoCD
+id: 1df28c25-33d5-4103-b44b-7036fc55a048
+status: stable
+description: Roles and bindings change only through Git; a change by any other identity is a possible privilege escalation.
+summary: "{{ $labels.user }} changed the {{ $labels.resource }} {{ $labels.name }} outside Argo CD"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeRBACChangedOutsideArgoCD.md
+tags:
+  - attack.privilege-escalation
+  - attack.persistence
+  - attack.t1098.006
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    objectRef.apiGroup: rbac.authorization.k8s.io
+    verb:
+      - create
+      - update
+      - patch
+      - delete
+      - deletecollection
+  filter_stage:
+    stage: RequestReceived
+  filter_system_prefix:
+    user.username|startswith: 'system:serviceaccount:kube-system:'
+  filter_expected:
+    user.username:
+      - system:serviceaccount:argocd:argocd-application-controller
+      - system:kube-controller-manager
+      - system:apiserver
+  condition: selection and not 1 of filter_*
+fields:
+  - objectRef.resource
+  - objectRef.name
+  - user.username
+falsepositives:
+  - A break-glass change, recorded in the incident
+level: medium

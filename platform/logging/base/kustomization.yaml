@@ -1,16 +1,16 @@
 # platform/logging's own objects (step 4.6), beside Loki's chart in the same
 # Application: Loki's S3 key, its network policy, its alerts (the PrometheusRule for
-# Prometheus, with promtool tests in rules/tests/; the audit rules as a ConfigMap for
-# Loki's ruler, tested against a local Loki), and Grafana's two Loki data sources
-# (the main organization's by ConfigMap, the organization Security's by CronJob), which
-# live in monitoring.
+# Prometheus, with promtool tests in rules/tests/; the security detections for Loki's
+# ruler, Sigma rules converted in platform/detections since step 7.15), and Grafana's
+# two Loki data sources (the main organization's by ConfigMap, the organization
+# Security's by CronJob), which live in monitoring.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - externalsecret.yaml
   - networkpolicy.yaml
   - rules/loki.yaml
-  - rules/kube-audit.yaml
+  - ../../detections
   - grafana-datasource.yaml
   - grafana-security-org.yaml
 configMapGenerator:

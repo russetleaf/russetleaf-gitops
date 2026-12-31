@@ -15,15 +15,15 @@ permissions:
 
 jobs:
   bash:
-    uses: russetleaf/russetleaf-docs/.github/workflows/bash-checks.yml@74343617ec39b5cfebb90a5b4ddce3b6d108b2cd
+    uses: russetleaf/russetleaf-docs/.github/workflows/bash-checks.yml@c67a4c276a58bfda1fe79232043a624708c68603
     with:
-      standard-ref: 74343617ec39b5cfebb90a5b4ddce3b6d108b2cd
+      standard-ref: c67a4c276a58bfda1fe79232043a624708c68603
   docs:
-    uses: russetleaf/russetleaf-docs/.github/workflows/doc-checks.yml@74343617ec39b5cfebb90a5b4ddce3b6d108b2cd
+    uses: russetleaf/russetleaf-docs/.github/workflows/doc-checks.yml@c67a4c276a58bfda1fe79232043a624708c68603
     with:
-      standard-ref: 74343617ec39b5cfebb90a5b4ddce3b6d108b2cd
+      standard-ref: c67a4c276a58bfda1fe79232043a624708c68603
   security:
-    uses: russetleaf/russetleaf-docs/.github/workflows/security-checks.yml@74343617ec39b5cfebb90a5b4ddce3b6d108b2cd
+    uses: russetleaf/russetleaf-docs/.github/workflows/security-checks.yml@c67a4c276a58bfda1fe79232043a624708c68603
     permissions:
       contents: read
       security-events: write
@@ -69,3 +69,46 @@ jobs:
           rendered
       - name: Scan the manifests
         run: checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
+  detections:
+    # The security detections (step 7.15, ADR 1058): every Sigma rule converted with
+    # sigma-cli and Grafana's pySigma Loki backend, at the versions and hashes in
+    # tools/requirements-detections.txt; a rule that fails to convert, or a generated
+    # ruler file or ATT&CK map that differs from the rules, fails the build. Then each
+    # rule's match.log and nomatch.log run against Loki (the image rl-onprem runs) in a
+    # container, which also loads the generated file in its ruler.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv
+      - name: Install the detection tools
+        run: |
+          uv venv --python 3.12 .venv-detections
+          uv pip install --python .venv-detections --require-hashes -r tools/requirements-detections.txt
+          echo "$PWD/.venv-detections/bin" >> "$GITHUB_PATH"
+      - name: Validate the Sigma rules
+        # Sigma's own validators (identifiers, tags, file names, conditions).
+        run: sigma check platform/detections/rules
+      - name: Convert the Sigma rules
+        run: python3 tools/build_detections.py --check
+      - name: Check the ATT&CK map
+        run: python3 tools/attack_map.py --check
+      - name: Start Loki
+        # The image and digest of platform/logging/overlays/onprem/values.yaml.
+        run: >-
+          docker run --rm -d --name rl-detections-loki -p 3100:3100
+          -v "$PWD/platform/detections/tests/loki.yaml:/etc/loki/config.yaml:ro"
+          -v "$PWD/platform/detections/generated/security-detections.yaml:/etc/loki/rules/security/security-detections.yaml:ro"
+          docker.io/grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+          -config.file=/etc/loki/config.yaml
+      - name: Test the rules against their samples
+        run: python3 tools/test_detections.py --ruler-tenant security
+      - name: Loki's log, on failure
+        if: failure()
+        run: docker logs rl-detections-loki 2>&1 | tail -100

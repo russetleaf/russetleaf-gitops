@@ -1,0 +1,9 @@
+# The detection tools (step 7.15): sigma-cli and Grafana's pySigma Loki backend for
+# tools/build_detections.py, PyYAML for the three tools. Compiled with hashes into
+# requirements-detections.txt:
+#   uv pip compile --universal --generate-hashes --python-version 3.12 \
+#     tools/requirements-detections.in -o tools/requirements-detections.txt
+sigma-cli==4.2.0
+pysigma==2.5.0
+pysigma-backend-loki==0.17.0
+pyyaml==6.0.5

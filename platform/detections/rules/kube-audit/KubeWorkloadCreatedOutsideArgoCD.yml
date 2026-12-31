@@ -1,0 +1,53 @@
+title: KubeWorkloadCreatedOutsideArgoCD
+id: 8313a92d-5cc9-48ed-baae-a42339c7fcad
+status: stable
+description: Workloads are created by Argo CD and the controllers that own them; anything else is a possible persistence mechanism (ADR 1034).
+summary: "{{ $labels.user }} created {{ $labels.resource }} in {{ $labels.namespace }} outside Argo CD"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeWorkloadCreatedOutsideArgoCD.md
+tags:
+  - attack.execution
+  - attack.persistence
+  - attack.t1610
+  - attack.t1053.007
+logsource:
+  product: kubernetes
+  service: audit
+detection:
+  selection:
+    verb: create
+    objectRef.resource:
+      - pods
+      - deployments
+      - daemonsets
+      - statefulsets
+      - replicasets
+      - jobs
+      - cronjobs
+  filter_subresource:
+    objectRef.subresource|exists: true
+  filter_stage:
+    stage: RequestReceived
+  filter_staging:
+    objectRef.namespace|endswith: -staging
+  filter_system_prefix:
+    user.username|startswith:
+      - 'system:serviceaccount:kube-system:'
+      - 'system:node:'
+  filter_expected:
+    user.username:
+      - system:serviceaccount:argocd:argocd-application-controller
+      - system:kube-controller-manager
+      - system:serviceaccount:monitoring:monitoring-kube-prometheus-operator
+      - system:serviceaccount:mariadb-operator:mariadb-operator
+      - system:serviceaccount:keda:keda-operator
+  condition: selection and not 1 of filter_*
+fields:
+  - objectRef.namespace
+  - objectRef.resource
+  - user.username
+falsepositives:
+  - A new controller that creates workloads, not yet on the expected list
+level: medium

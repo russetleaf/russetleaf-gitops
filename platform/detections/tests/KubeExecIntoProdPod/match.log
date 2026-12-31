@@ -1,0 +1,2 @@
+# An exec into a production pod by a person.
+{"kind":"Event","apiVersion":"audit.k8s.io/v1","level":"Metadata","auditID":"sample","stage":"ResponseComplete","requestURI":"/api/v1/namespaces/wordpress/pods/wordpress-0/exec","verb":"create","user":{"username":"oidc:operator","groups":["system:authenticated"]},"objectRef":{"resource":"pods","namespace":"wordpress","name":"wordpress-0","apiVersion":"v1","subresource":"exec"},"responseStatus":{"metadata":{},"code":101},"requestReceivedTimestamp":"2026-12-29T12:00:00.000000Z"}

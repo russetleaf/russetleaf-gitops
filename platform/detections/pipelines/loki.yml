@@ -1,0 +1,48 @@
+# The processing pipeline for sigma-cli and the pySigma Loki backend (step 7.15): it maps
+# each Sigma log source to this cluster's Loki streams and parser, and Sigma's field
+# names to the labels the parser extracts (tools/build_detections.py also reads the
+# field_name_mapping to turn a rule's `fields` into the alert's grouping labels).
+#
+# Kubernetes audit events (product kubernetes, service audit): the stream
+# {job="kube-audit"} in the tenant security (Alloy, platform/logging-host). The parser
+# extracts only the fields the rules use, under the label names step 4.6's hand-written
+# rules used, so the alerts' labels, Alertmanager's routes and the runbooks' queries stay
+# the same. A rule that needs another audit field adds it to both lists here.
+name: RussetLeaf Loki
+priority: 100
+transformations:
+  - id: kube_audit_fields
+    type: field_name_mapping
+    mapping:
+      user.username: user
+      objectRef.namespace: namespace
+      objectRef.resource: resource
+      objectRef.subresource: subresource
+      objectRef.name: name
+      objectRef.apiGroup: api_group
+      responseStatus.code: code
+      requestURI: uri
+    rule_conditions:
+      - type: logsource
+        product: kubernetes
+        service: audit
+  - id: kube_audit_stream
+    type: set_custom_log_source
+    selection:
+      job: kube-audit
+    rule_conditions:
+      - type: logsource
+        product: kubernetes
+        service: audit
+  - id: kube_audit_parser
+    type: set_custom_attribute
+    attribute: loki_parser
+    value: >-
+      json stage="stage", verb="verb", user="user.username",
+      namespace="objectRef.namespace", resource="objectRef.resource",
+      subresource="objectRef.subresource", name="objectRef.name",
+      api_group="objectRef.apiGroup", code="responseStatus.code", uri="requestURI"
+    rule_conditions:
+      - type: logsource
+        product: kubernetes
+        service: audit

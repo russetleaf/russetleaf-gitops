@@ -7,7 +7,7 @@
 
 ## Summary
 
-A Secret was read (`get`, `list` or `watch`) by an identity that is not on the alert's expected list: the system's own identities and the controllers that read Secrets (`platform/logging/base/rules/kube-audit.yaml`). A person reading a Secret by hand fires it too.
+A Secret was read (`get`, `list` or `watch`) by an identity that is not on the alert's expected list: the system's own identities and the controllers that read Secrets (`platform/detections/rules/kube-audit/KubeUnexpectedSecretRead.yml`). A person reading a Secret by hand fires it too.
 
 ## Symptoms
 
@@ -37,7 +37,7 @@ Commands run from the workstation with the WireGuard tunnel up (`nmcli connectio
 
 ## Fixes
 
-- **A legitimate new reader** (risk low, reversible, Git): add its exact service account to the alert's expected list in `platform/logging/base/rules/kube-audit.yaml`.
+- **A legitimate new reader** (risk low, reversible, Git): add its exact service account to the rule's `filter_controllers` list in `platform/detections/rules/kube-audit/KubeUnexpectedSecretRead.yml`, with a line in its `nomatch.log` in `platform/detections/tests/KubeUnexpectedSecretRead/`, and run `tools/build_detections.py` to regenerate the ruler file.
 - **A person, planned:** none; note why.
 - **Unexplained:** treat every Secret it could read as leaked: rotate them through the [credential leak runbook](https://docs.russetleaf.dev/runbooks/credential-leak/), revoke the identity, and follow [`incident-response.md`](incident-response.md).
 

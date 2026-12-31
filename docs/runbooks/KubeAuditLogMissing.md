@@ -7,7 +7,7 @@
 
 ## Summary
 
-Audit events from fewer than the three control-plane nodes have reached Loki's tenant `security` in the last 15 minutes: one or two nodes are silent, or all three. Alloy puts each line's node in its structured metadata, `node`, and each API server logs requests every second, so the pipeline is broken for the silent nodes, and every other audit alert misses their requests meanwhile.
+No audit event from the control-plane node in the alert's `node` label has reached Loki's tenant `security` for 15 minutes; it fires once for each silent node. Each node's API server logs requests every second, so that node's pipeline is broken somewhere, and every other audit alert is blind to the requests it serves meanwhile. The alert's node list is in `platform/detections/logql/KubeAuditLogMissing.yaml`; a node added, renamed or removed changes it.
 
 ## Symptoms
 
