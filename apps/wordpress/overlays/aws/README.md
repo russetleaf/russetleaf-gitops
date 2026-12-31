@@ -43,7 +43,7 @@ Each is marked `PENDING` in the files.
 
 [Step 3.1 spec decisions](https://docs.russetleaf.dev/specs/phase-3/3.1-wordpress-aws-overlay/#decisions).
 
-**Pending decisions of earlier specs:** WordPress's node pool (step 1.4 decision 2 (decided C (2026-12-29), recorded by russetleaf-docs #1020), `rl-use1-web`; node selection off until the pool is built); mail (step 1.7 decision 1, recommended A, the SES API; mail off until then); tracing (step 2.4 decision 1); the `wordpress-cloudwatch` `AnalysisTemplate` (step 0.2 decision 6, through step 2.4).
+**Decisions of earlier specs, pending or not yet built:** WordPress's node pool (step 1.4 decision 2, decided C on 2026-12-29 and recorded by russetleaf-docs #1020: the Karpenter NodePool `web`, step 2.3; node selection off until chart extension 4's toleration and the NodePool are built); mail (step 1.7 decision 1, recommended A, the SES API; mail off until then); tracing (step 2.4 decision 1); the `wordpress-cloudwatch` `AnalysisTemplate` (step 0.2 decision 6, through step 2.4).
 
 **Raised by this build:**
 

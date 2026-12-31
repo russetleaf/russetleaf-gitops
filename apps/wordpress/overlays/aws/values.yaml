@@ -89,12 +89,12 @@ mail:
 replicaCount: 3
 
 # Step 1.4 decision 2 (decided C (2026-12-29), recorded by russetleaf-docs
-# #1020): a dedicated Karpenter pool rl-use1-web with a
-# taint only WordPress tolerates. The chart's placement selects nodes by one
-# label and spreads the pods over that label's values with DoNotSchedule; on AWS the
-# spread is over zones with ScheduleAnyway, and the pool's taint needs a toleration
-# (chart extension 4 below), so the node selection is off here until step 1.4
-# decision 2's record merges.
+# #1020): a dedicated Karpenter NodePool, web (step 2.3), with a taint only
+# WordPress tolerates. The chart's placement selects nodes by one label and spreads
+# the pods over that label's values with DoNotSchedule; on AWS the spread is over
+# zones with ScheduleAnyway, and the pool's taint needs a toleration (chart extension
+# 4 below). The node selection stays off here until chart extension 4 and the web
+# NodePool are built; turning it on is a change of its own.
 placement:
   nodeLabel: karpenter.sh/nodepool
   nodeLabelValues: []
@@ -136,7 +136,7 @@ podDisruptionBudget:
 #    (Pod Identity) when no secretName is given.
 # 3. mail through the SES API with Pod Identity, under step 1.7 decision 1 A.
 # 4. placement by zone: topologySpreadConstraints on topology.kubernetes.io/zone with
-#    whenUnsatisfiable ScheduleAnyway, and tolerations for the rl-use1-web pool's taint.
+#    whenUnsatisfiable ScheduleAnyway, and tolerations for the web pool's taint.
 # 5. cache.tls: Valkey over TLS (ElastiCache requires it), verified against the system
 #    CAs; the object-cache drop-in's scheme tls://.
 # 6. A TLS port on the pods (8443, a cert-manager certificate from the internal CA) and a
