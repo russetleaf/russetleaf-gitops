@@ -16,7 +16,10 @@ detections that cover it, read from:
 
 A missing Falco or GuardDuty file is skipped, so the map grows as those sources are added.
 The map is written to platform/detections/generated/attack-coverage.md; CI runs the tool
-with --check, which fails when the committed map differs from the rules.
+with --check, which fails when the committed map differs from the rules. Where the map is
+published (here, in russetleaf-docs, or kept private) is pending the operator as step 7.15
+decision 12. The map's header reproduces MITRE's ATT&CK copyright designation and license,
+as MITRE's terms of use require of any copy.
 
 Usage: tools/attack_map.py [--rules DIR] [--logql DIR] [--falco FILE ...] [--guardduty FILE]
                            [--out FILE] [--check]
@@ -44,6 +47,20 @@ The MITRE ATT&CK techniques the project's deployed detections cover, generated f
 the Sigma rules and the hand-written LogQL rules in `platform/detections/`, Falco's rules and the \
 GuardDuty finding types the project routes ([ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). \
 CI fails when this file differs from the rules.
+
+**Where this map is published is pending the operator:** [step 7.15 decision 12](https://github.com/russetleaf/russetleaf-docs/blob/main/docs/specs/phase-1/7.15-security-detections.md#pending-decisions-2026-12-30-where-the-attck-coverage-map-is-published) \
+(this repo, `docs/security/attack-coverage.md` in `russetleaf-docs`, or kept private). Until it is answered, this file \
+is the build's copy, not a decided publication.
+
+<!-- vale off -->
+The [MITRE ATT&CK® terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/), reproduced as they require:
+
+> The MITRE Corporation (MITRE) hereby grants you a non-exclusive, royalty-free license to use ATT&CK® for research, \
+development, and commercial purposes. Any copy you make for such purposes is authorized provided that you reproduce \
+MITRE's copyright designation and this license in any such copy.
+>
+> "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
+<!-- vale on -->
 
 | Technique | Tactics | Detections |
 | --- | --- | --- |

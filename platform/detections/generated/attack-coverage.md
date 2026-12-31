@@ -4,6 +4,16 @@
 
 The MITRE ATT&CK techniques the project's deployed detections cover, generated from the tags of the Sigma rules and the hand-written LogQL rules in `platform/detections/`, Falco's rules and the GuardDuty finding types the project routes ([ADR 1058](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1058-security-detections-as-code/)). CI fails when this file differs from the rules.
 
+**Where this map is published is pending the operator:** [step 7.15 decision 12](https://github.com/russetleaf/russetleaf-docs/blob/main/docs/specs/phase-1/7.15-security-detections.md#pending-decisions-2026-12-30-where-the-attck-coverage-map-is-published) (this repo, `docs/security/attack-coverage.md` in `russetleaf-docs`, or kept private). Until it is answered, this file is the build's copy, not a decided publication.
+
+<!-- vale off -->
+The [MITRE ATT&CK® terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/), reproduced as they require:
+
+> The MITRE Corporation (MITRE) hereby grants you a non-exclusive, royalty-free license to use ATT&CK® for research, development, and commercial purposes. Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy.
+>
+> "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
+<!-- vale on -->
+
 | Technique | Tactics | Detections |
 | --- | --- | --- |
 | [T1053.007](https://attack.mitre.org/techniques/T1053/007/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |

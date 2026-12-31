@@ -143,6 +143,16 @@ class Render(unittest.TestCase):
         self.assertTrue(text.endswith('\n'))
         self.assertNotIn('\n\n\n', text)
 
+    def test_header_carries_mitre_notice_and_pending_decision(self):
+        text = am.render([])
+        # MITRE's terms of use: a copy reproduces the copyright designation and the license.
+        self.assertIn('"© 2026 The MITRE Corporation. This work is reproduced and distributed '
+                      'with the permission of The MITRE Corporation."', text)
+        self.assertIn('hereby grants you a non-exclusive, royalty-free license to use ATT&CK® '
+                      'for research, development, and commercial purposes.', text)
+        self.assertIn("reproduce MITRE's copyright designation and this license in any such copy.", text)
+        self.assertIn('step 7.15 decision 12', text)
+
 
 class Main(unittest.TestCase):
     def test_check_fails_when_the_map_differs(self):
