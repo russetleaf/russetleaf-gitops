@@ -5,6 +5,11 @@
 # controller's inbound: Prometheus). One CiliumNetworkPolicy per component, named after
 # it. The kubelet's probes come from the node, which Cilium admits by default.
 #
+# Rollout stage (Phase 1 spec 6.3, decision 1A): each policy has enableDefaultDeny off
+# in both directions, so nothing is dropped until step 6.3 enforces its policies; the
+# pull request that removes those lines from step 6.3's policies in a namespace removes
+# them here too.
+#
 # The controller, in its own namespace argo-workflows: in, Prometheus on the metrics port
 # (9090) only, for the chart's ServiceMonitor; out, the API server only (it finds it by
 # the Service IP in its environment, so it needs no DNS).
@@ -17,6 +22,9 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: argo-workflows-workflow-controller
+  enableDefaultDeny:
+    ingress: false
+    egress: false
   ingress:
     - fromEndpoints:
         - matchLabels:
@@ -54,6 +62,9 @@ spec:
     matchExpressions:
       - key: workflows.argoproj.io/workflow
         operator: Exists
+  enableDefaultDeny:
+    ingress: false
+    egress: false
   ingress:
     - {}
   egress:
@@ -108,7 +119,8 @@ spec:
 # The online evaluation's metrics exporter (pull request #152, exporter.yaml; PENDING
 # decision 7, which may move it into the controller's pod): in, Prometheus on the
 # exporter's port (8080) only, for its ServiceMonitor; out, nothing, since it serves a
-# mounted ConfigMap and needs neither DNS nor the API server (an empty rule denies all).
+# mounted ConfigMap and needs neither DNS nor the API server (an empty rule, which denies
+# all once enableDefaultDeny's lines are removed).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -118,6 +130,9 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: online-eval-exporter
+  enableDefaultDeny:
+    ingress: false
+    egress: false
   ingress:
     - fromEndpoints:
         - matchLabels:

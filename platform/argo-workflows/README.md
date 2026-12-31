@@ -52,5 +52,5 @@ kubeconform finds 17 resources valid (it skips the 8 CRDs). Checkov reports thre
 - `base/namespace.yaml`: the namespaces `argo-workflows` and `online-eval` at the `restricted` Pod Security level, with `env: prod`.
 - `base/controller-rbac.yaml`: the controller's Role and RoleBinding in `online-eval`, which the chart does not write: the chart's own controller rules, less those that concern only the controller's namespace.
 - `base/runner.yaml`: the workflow pods' service account `online-eval-runner`, whose Role lets the executor write only its `WorkflowTaskResult` objects.
-- `base/networkpolicy.yaml`: only Prometheus reaches the controller, on its metrics port, and the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress.
+- `base/networkpolicy.yaml`: only Prometheus reaches the controller, on its metrics port, and the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress. Each policy has `enableDefaultDeny` off in both directions (Phase 1 spec 6.3, decision 1A), so nothing is dropped until step 6.3 enforces its policies; the pull request that removes those lines from step 6.3's policies removes them here too.
 - `base/rules/`: the online evaluation's alerts and their `promtool` tests.
