@@ -51,23 +51,29 @@ Expected: every check passing and the pull request merged; then `true` (if it pr
 
 After the clean-up below, resume the sweep the same way, on a branch `2.6-sweep-resume` with `suspend: false`, and check that the last command prints `false`.
 
-The posts Jobs run in the image staging WordPress runs, by its digest, read from WordPress's staging overlay. **PENDING:** the overlay `apps/wordpress/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names Phase 1 [step 5.6](https://docs.russetleaf.dev/specs/phase-1/5.6-on-demand-staging/) (on-demand staging) sets when it builds the overlay; neither exists on `main` yet.
+The posts Jobs run in the image staging WordPress runs, by its digest, read from WordPress's staging overlay. **PENDING:** the overlay `apps/wordpress/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names Phase 1 [step 5.6](https://docs.russetleaf.dev/specs/phase-1/5.6-on-demand-staging/) (on-demand staging) sets when it builds the overlay; neither exists on `main` yet. Every block that reads a digest accepts it only when the overlay has exactly one line starting `  digest: ` and its value is `sha256:` followed by 64 lowercase hexadecimal characters, unquoted; that check was tried on sample overlay files only (a valid digest, an empty value, a quoted value, two digest lines and a missing file), since the overlay does not exist yet, and is tried again on the real overlay once step 5.6 builds it.
 
 First, check the digest before anything is created:
 
 ```bash
-WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-echo "${WP_DIGEST}"
+OVERLAY=apps/wordpress/overlays/onprem-staging/values.yaml
+WP_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${WP_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "The WordPress staging overlay needs exactly one digest line, sha256: and 64 lowercase hexadecimal characters"
+else
+  echo "WordPress digest: ${WP_DIGEST}"
+fi
 ```
 
-Expected: `sha256:` followed by 64 hexadecimal characters. If the line is empty, the overlay has no digest: stop here and check the overlay's file before going on.
+Expected: `WordPress digest: sha256:` followed by 64 hexadecimal characters. If it prints `The WordPress staging overlay needs exactly one digest line, sha256: and 64 lowercase hexadecimal characters`, the overlay has no digest, more than one, or one in another form (quoted, upper case, short): stop here and check the overlay's file before going on.
 
-Then create the script's ConfigMap and the posts. The block reads the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing if the digest is empty:
+Then create the script's ConfigMap and the posts. The block checks the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing unless the digest passes:
 
 ```bash
-WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-if [ -z "${WP_DIGEST}" ]; then
-  echo "No WordPress digest in the staging overlay: nothing created"
+OVERLAY=apps/wordpress/overlays/onprem-staging/values.yaml
+WP_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${WP_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "No valid WordPress digest in the staging overlay: nothing created"
 else
   kubectl apply -k perf/ai-burst
   sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/create/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
@@ -75,7 +81,7 @@ else
 fi
 ```
 
-Expected: `configmap/burst-posts`, the three `ciliumnetworkpolicy.cilium.io` objects and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`. If it prints `No WordPress digest in the staging overlay: nothing created`, go back to the check above.
+Expected: `configmap/burst-posts`, the three `ciliumnetworkpolicy.cilium.io` objects and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`. If it prints `No valid WordPress digest in the staging overlay: nothing created`, go back to the check above.
 
 Turn the posts' IDs into the ConfigMap `burst-ids` that the sender reads (the IDs are not secret):
 
@@ -89,21 +95,27 @@ Expected: `500`, then `configmap/burst-ids created`.
 
 Each run, once the queue and the summarizer are back at zero, with the digest of the summarizer image staging runs (read from the summarizer's staging overlay, in the same way as WordPress's digest above), the run's name and its count. **PENDING:** the overlay `apps/post-summarizer/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names step 2.4's chart sets, as the sweep's value is above, and which image runs the sender waits on step 2.6's decision 1 (the comment at the top of `send-job.yaml`).
 
-First, check the digest before anything is created:
+First, check the digest before anything is created, with the same check as WordPress's digest above (tried on sample files only, as there):
 
 ```bash
-SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' apps/post-summarizer/overlays/onprem-staging/values.yaml)"
-echo "${SUMMARIZER_DIGEST}"
+OVERLAY=apps/post-summarizer/overlays/onprem-staging/values.yaml
+SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${SUMMARIZER_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "The summarizer staging overlay needs exactly one digest line, sha256: and 64 lowercase hexadecimal characters"
+else
+  echo "Summarizer digest: ${SUMMARIZER_DIGEST}"
+fi
 ```
 
-Expected: `sha256:` followed by 64 hexadecimal characters. If the line is empty, the overlay has no digest: stop here and check the overlay's file before going on.
+Expected: `Summarizer digest: sha256:` followed by 64 hexadecimal characters. If it prints `The summarizer staging overlay needs exactly one digest line, sha256: and 64 lowercase hexadecimal characters`, the overlay has no digest, more than one, or one in another form: stop here and check the overlay's file before going on.
 
-Then start the run. The block reads the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing if the digest is empty:
+Then start the run. The block checks the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing unless the digest passes:
 
 ```bash
-SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' apps/post-summarizer/overlays/onprem-staging/values.yaml)"
-if [ -z "${SUMMARIZER_DIGEST}" ]; then
-  echo "No summarizer digest in the staging overlay: nothing created"
+OVERLAY=apps/post-summarizer/overlays/onprem-staging/values.yaml
+SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${SUMMARIZER_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "No valid summarizer digest in the staging overlay: nothing created"
 else
   sed -e "s/IMAGE_DIGEST/${SUMMARIZER_DIGEST}/" -e 's/RUN_NAME/burst-200-1/g' -e 's/"COUNT"/"200"/' perf/ai-burst/send-job.yaml | kubectl create -f -
   kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-send-burst-200-1
@@ -111,14 +123,15 @@ else
 fi
 ```
 
-Expected: `job.batch/burst-send-burst-200-1 created`, then `job.batch/burst-send-burst-200-1 condition met`, then one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time. If it prints `No summarizer digest in the staging overlay: nothing created`, go back to the check above.
+Expected: `job.batch/burst-send-burst-200-1 created`, then `job.batch/burst-send-burst-200-1 condition met`, then one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time. If it prints `No valid summarizer digest in the staging overlay: nothing created`, go back to the check above.
 
 Between runs, clear the summaries so the next run summarizes every post again:
 
 ```bash
-WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-if [ -z "${WP_DIGEST}" ]; then
-  echo "No WordPress digest in the staging overlay: nothing created"
+OVERLAY=apps/wordpress/overlays/onprem-staging/values.yaml
+WP_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${WP_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "No valid WordPress digest in the staging overlay: summaries not cleared"
 else
   kubectl -n wordpress-staging delete job burst-posts-reset --ignore-not-found
   sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/reset/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
@@ -126,27 +139,29 @@ else
 fi
 ```
 
-Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Summaries cleared on 500 burst-test posts.` If it prints `No WordPress digest in the staging overlay: nothing created`, go back to the digest check above.
+Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Summaries cleared on 500 burst-test posts.` If it prints `No valid WordPress digest in the staging overlay: summaries not cleared`, go back to the digest check above.
 
 ## Clean-up
 
-After the last run, remove the posts, the tag, the ConfigMaps, the network policies and the Jobs:
+After the last run, remove the posts, the tag, the ConfigMaps, the network policies and the Jobs. Only the delete Job needs WordPress's digest, so only it waits on the digest check; everything else is removed whether the digest passes or not. The delete Job's branch applies `perf/ai-burst` first (`unchanged` when it is still there), so the block can be run again once the overlay is fixed, after the rest is gone:
 
 ```bash
-WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-if [ -z "${WP_DIGEST}" ]; then
-  echo "No WordPress digest in the staging overlay: nothing created"
+OVERLAY=apps/wordpress/overlays/onprem-staging/values.yaml
+WP_DIGEST="$(sed -n 's/^  digest: //p' "${OVERLAY}")"
+if [ "$(grep -c '^  digest: ' "${OVERLAY}")" != 1 ] || ! printf '%s\n' "${WP_DIGEST}" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+  echo "No valid WordPress digest in the staging overlay: the burst-test posts and tag are not deleted"
 else
+  kubectl apply -k perf/ai-burst
   sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
   kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
-  kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
-  kubectl delete -k perf/ai-burst
-  kubectl -n wordpress-staging delete configmap burst-ids
-  rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
 fi
+kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
+kubectl delete -k perf/ai-burst --ignore-not-found
+kubectl -n wordpress-staging delete configmap burst-ids --ignore-not-found
+rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
 ```
 
-Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs, the ConfigMap `burst-posts`, the three network policies and the ConfigMap `burst-ids` deleted. If it prints `No WordPress digest in the staging overlay: nothing created`, nothing was removed: go back to the digest check above, then run this block again.
+Expected: the ConfigMap `burst-posts` and the three network policies `unchanged`, `job.batch/burst-posts-delete created`, then `job.batch/burst-posts-delete condition met`, and the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`; then the Jobs, the ConfigMap `burst-posts`, the three network policies and the ConfigMap `burst-ids` deleted. If it prints `No valid WordPress digest in the staging overlay: the burst-test posts and tag are not deleted`, the rest is still deleted but the 500 posts and the tag stay in staging: fix the overlay as the digest check above describes, then run this block again; on that run the ConfigMap `burst-posts` and the network policies are `created` again and deleted again, and the lines for the ConfigMap `burst-ids` and the Jobs print nothing or `No resources found`.
 
 ## Network flows
 
