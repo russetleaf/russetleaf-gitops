@@ -1,0 +1,64 @@
+# Process allow-lists per workload (step 7.1; ADR 1015): any process a watched
+# container starts that is not on its list raises an alert. Shells are left to the
+# rule in wordpress-shell.yaml, which names them as such, so one shell raises one
+# alert. The lists hold the programs seen on the container's start; the first restart
+# after the build is read from Falco's own events before the lists are trusted
+# (step 7.1 spec, "For the verifier").
+
+# The WordPress container: Apache, which runs PHP in-process (mod_php), and PHP's
+# command-line binary, ADR 1015's list. wp-cli run by hand in this container starts
+# wp and env before php, and raises the alert; it runs in its own Job instead.
+- list: rl_wordpress_allowed_processes
+  items: [apache2, php]
+
+# The programs docker-entrypoint.sh and apache2-foreground run before Apache starts
+# (docker-library/wordpress latest/php8.5/apache/docker-entrypoint.sh and
+# docker-library/php 8.5/trixie/apache/apache2-foreground): allowed only as children
+# of the container's first process while it runs one of the two scripts.
+- list: rl_wordpress_entrypoint_children
+  items: [basename, id, stat, find, tar, chown, rm, dirname, readlink, mkdir]
+
+- macro: rl_wordpress_entrypoint_child
+  condition: >
+    (proc.pvpid = 1
+     and proc.pname in (rl_wordpress_entrypoint_names)
+     and proc.name in (rl_wordpress_entrypoint_children))
+
+- rule: RussetLeaf WordPress process not allowed
+  desc: >
+    A process started in the WordPress container that is not Apache or PHP, nor the
+    entrypoint scripts and the programs they run at start (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_wordpress_container
+    and not shell_procs
+    and not proc.name in (rl_wordpress_allowed_processes)
+    and not rl_wordpress_entrypoint
+    and not rl_wordpress_entrypoint_child
+  output: >
+    Process not on the WordPress allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname pvpid=%proc.pvpid user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]
+
+# The apache_exporter sidecar: its exporter binary only (the image's ENTRYPOINT,
+# /bin/apache_exporter).
+- list: rl_wordpress_exporter_allowed_processes
+  items: [apache_exporter]
+
+- rule: RussetLeaf apache_exporter process not allowed
+  desc: >
+    A process started in the apache_exporter sidecar of a WordPress pod other than
+    the exporter itself (ADR 1015).
+  condition: >
+    spawned_process
+    and rl_wordpress_exporter_container
+    and not shell_procs
+    and not proc.name in (rl_wordpress_exporter_allowed_processes)
+  output: >
+    Process not on the apache_exporter allow-list | process=%proc.name proc_exepath=%proc.exepath
+    command=%proc.cmdline parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: WARNING
+  tags: [russetleaf, container, process, mitre_execution, T1059]

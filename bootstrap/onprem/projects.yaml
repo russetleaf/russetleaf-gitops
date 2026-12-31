@@ -44,6 +44,8 @@ spec:
     # MariaDB Operator and its CRDs (OCI), and the Valkey project's chart (step 4.5).
     - ghcr.io/mariadb-operator/charts
     - https://valkey.io/valkey-helm/
+    # Falco, with Falcosidekick as its dependency (step 7.1).
+    - https://falcosecurity.github.io/charts
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argocd
@@ -76,6 +78,9 @@ spec:
       namespace: mariadb-operator
     - server: https://kubernetes.default.svc
       namespace: wordpress
+    # Falco and Falcosidekick (step 7.1).
+    - server: https://kubernetes.default.svc
+      namespace: falco
   clusterResourceWhitelist:
     - group: "*"
       kind: "*"

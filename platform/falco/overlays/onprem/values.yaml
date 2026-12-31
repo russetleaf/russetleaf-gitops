@@ -1,0 +1,188 @@
+# Falco's values on rl-onprem (step 7.1; ADR 1015): the falcosecurity chart falco, a
+# DaemonSet on every node with the modern eBPF probe, embedded in Falco, so nothing is
+# downloaded or built against Talos's signed kernel; Falcosidekick as the chart's
+# dependency, sending events to Alertmanager and to Loki's security tenant. Images
+# carry their digest in the tag, which the chart prints after the repository; Renovate
+# moves them with the chart's version, and tools/validate_falco_rules.py checks the
+# custom rules with the same Falco image in CI.
+#
+# Pending decisions (step 7.1 spec):
+# decision 2, how the upstream rules are updated: PENDING, built as the spec's
+# recommended option B (falcoctl off, below), not the chart's default (option A);
+# decision 3, Kubernetes metadata, on which this file keeps the chart's default
+# (container annotations only, with collectors.kubernetes.enabled false).
+image:
+  registry: docker.io
+  repository: falcosecurity/falco
+  tag: "0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e"
+
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    # The chart's four capabilities (BPF, SYS_RESOURCE, PERFMON, SYS_PTRACE) instead of
+    # a privileged container. PENDING the operator: the four capabilities are row J1 of
+    # the statement of applicability, step 7.1's decision 7 (recommended: B, accepted,
+    # with Falco synced only once step 6.1's Kyverno exception falco-host-access is
+    # enforcing). With leastPrivileged, the chart also sets the AppArmor
+    # profile unconfined on the falco container (the annotation
+    # container.apparmor.security.beta.kubernetes.io/falco in templates/pod-template.tpl,
+    # chart 9.2.2). That the modern eBPF probe needs it under Talos is unverified:
+    # Falco's container setup page (https://falco.org/docs/setup/container/) asks for
+    # apparmor:unconfined only in the kernel module's least-privileged mode, and no
+    # Talos page on it was found; step 7.1's first rollout confirms it. PENDING the
+    # operator: the AppArmor profile unconfined is row J9 of the statement of
+    # applicability, decision 6 of the chart baseline deviations spec
+    # (russetleaf-docs pull request #750, which replaces #586).
+    leastPrivileged: true
+
+# All three nodes, the control plane's included (the chart's default tolerations).
+# Requests are the chart's until a first week's use sizes them (step 7.1); no CPU
+# limit (ADR 1026), and a memory limit, since Falco's memory grows with its rules and
+# the event rate.
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    # Helm merges these into the chart's limits, which include cpu: 1000m; null
+    # removes it.
+    cpu: null
+    memory: 1024Mi
+
+# The container plugin reads the pods' metadata from the container runtime. Talos
+# runs one, containerd's CRI, at /run/containerd/containerd.sock; the chart's other
+# engines are off, so the only runtime folder mounted from the host is /run/containerd
+# (by default the chart mounts six, /var/run among them). PENDING the operator: the
+# narrowing is step 7.1's decision 5, and the mount is writable (the CRI socket needs
+# write permission to connect), row J9 of the statement of applicability, decision 6
+# of the chart baseline deviations spec (russetleaf-docs pull request #750, which
+# replaces #586).
+collectors:
+  containerEngine:
+    engines:
+      docker:
+        enabled: false
+      podman:
+        enabled: false
+      containerd:
+        enabled: false
+      cri:
+        enabled: true
+        sockets:
+          - /run/containerd/containerd.sock
+      lxc:
+        enabled: false
+      libvirt_lxc:
+        enabled: false
+      bpm:
+        enabled: false
+
+# PENDING (step 7.1 decision 2, the operator's): option B, the spec's recommendation.
+# Falco loads the rules embedded in its image and downloads nothing at runtime, so the
+# rules change only when Renovate moves the Falco image and no egress to ghcr.io is
+# needed. The chart's default, option A (falcoctl installing and following
+# falco-rules:5), departs from ADR 1011. The image pin stays for an answer of A or C.
+falcoctl:
+  artifact:
+    install:
+      enabled: false
+    follow:
+      enabled: false
+  image:
+    registry: docker.io
+    repository: falcosecurity/falcoctl
+    tag: "0.14.3@sha256:2230fb4802aafe09455b58d38f8f1faedd8f09f042e9a18fffd397e63488c023"
+
+# The custom rules, one file per concern in platform/falco/base/falco-rules/, made
+# into the ConfigMap falco-custom-rules by base/kustomization.yaml and read from the
+# chart's rules.d folder. Falco reloads when a rules file changes
+# (falco.watch_config_files, true by default).
+mounts:
+  volumes:
+    - name: rl-custom-rules
+      configMap:
+        name: falco-custom-rules
+  volumeMounts:
+    - name: rl-custom-rules
+      mountPath: /etc/falco/rules.d
+      readOnly: true
+
+# Falco's metrics endpoint (metrics.enabled also turns on
+# webserver.prometheus_metrics_enabled), with kernel event counters for the dropped
+# events (falcosecurity_scap_n_drops_total, the alert FalcoEventsDropped), scraped by
+# the chart's ServiceMonitor; Prometheus selects every ServiceMonitor.
+metrics:
+  enabled: true
+serviceMonitor:
+  create: true
+
+falco:
+  # Every matching rule fires, not only the first (the default, "first"): an
+  # interactive shell in WordPress matches Falco's own "Terminal shell in container"
+  # (NOTICE) before this repo's shell rule, which must alert as well. PENDING the
+  # operator: step 7.1's decision 4 (russetleaf-docs pull request #750, which
+  # replaces #586), built as its option A, recommended.
+  rule_matching: all
+
+# PENDING the operator: the Falcosidekick chart passes this configuration to its
+# container as environment variables from the Secret falco-falcosidekick (envFrom,
+# with no value to mount it as a file; Checkov's CKV_K8S_35, CIS 5.4.1), row J5 of the
+# statement of applicability, step 7.1's decision 8 (recommended: C, accepted now,
+# with a move to a file before the first credential). The Secret holds no credential.
+falcosidekick:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: falcosecurity/falcosidekick
+    tag: "2.35.1@sha256:a9bb60d2c7742febd912315ca1155839abc0199bf322c58d3adbb8b0849fadb9"
+  # Within the restricted Pod Security profile, as UID 65532 rather than the chart's
+  # 1234 (Checkov's high-UID check).
+  podSecurityContext:
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 65532
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  # Falcosidekick's metrics (falcosecurity_falcosidekick_outputs_total, the alert
+  # FalcosidekickOutputErrors) are scraped by the ServiceMonitor falco-falcosidekick
+  # in platform/falco/base: the chart's own renders only when Helm is told the
+  # cluster serves monitoring.coreos.com/v1, which CI's render does not, so CI would
+  # not see it. The chart's own alert rules stay off: this repo's are in
+  # platform/falco/base/rules/.
+  serviceMonitor:
+    enabled: false
+  prometheusRules:
+    enabled: false
+  config:
+    # Slack through Alertmanager rather than Falcosidekick's own Slack output, so the
+    # one #rl-security receiver carries every security alert: events at warning and
+    # above, labeled team=security for the security route (platform/monitoring) and
+    # site=dev, which Alertmanager groups, inhibits and titles by.
+    # Alertmanager 0.27 removed its v1 API, the chart's default endpoint.
+    alertmanager:
+      hostport: http://monitoring-kube-prometheus-alertmanager.monitoring.svc:9093
+      endpoint: /api/v2/alerts
+      minimumpriority: warning
+      extralabels: "team:security,site:dev"
+    # Every event into Loki's security tenant, kept 90 days (ADR 1058; step 4.6's
+    # Loki, the Service logging-loki in logging).
+    loki:
+      hostport: http://logging-loki.logging.svc:3100
+      tenant: security
+      format: json
+      minimumpriority: ""

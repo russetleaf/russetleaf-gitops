@@ -49,6 +49,11 @@ jobs:
         # promtool check rules and promtool test rules on every PrometheusRule and its
         # unit tests (step 4.4); a broken rule or a failed test fails the build.
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/test_alert_rules.py
+      - name: Validate the Falco rules
+        # falco -V on platform/falco/base/falco-rules/, after the upstream rules, in
+        # the Falco image the values pin by digest, with no network (step 7.1); a rule
+        # Falco would refuse to load fails the build.
+        run: uv run --no-project --with 'pyyaml==6.0.5' python3 tools/validate_falco_rules.py
       - name: Test the render tool
         run: uv run --no-project --with 'pyyaml==6.0.5' python3 -m unittest discover -s tools/tests
       - name: Render the manifests

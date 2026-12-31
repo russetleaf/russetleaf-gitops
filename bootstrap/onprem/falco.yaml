@@ -1,0 +1,45 @@
+# Falco (step 7.1; ADR 1015): runtime detection on every node, from the falcosecurity
+# chart falco with Falcosidekick as its dependency, its values here, and
+# platform/falco's own objects: the namespace (privileged, for the probe's
+# capabilities and host paths), the custom rules and the health alerts. Wave 0, after
+# monitoring (wave -1), whose Alertmanager and Prometheus it sends to and is scraped
+# by; the ServiceMonitor and PrometheusRule kinds come from prometheus-operator-crds
+# (wave -6).
+#
+# PENDING (step 7.1's decisions 1 to 8, decisions 7 and 8 being rows J1 and J5 of the
+# statement of applicability, and row J9, the operator's): manual sync, with no
+# syncPolicy.automated, until they are answered; decision 7's recommended option B
+# also holds the first sync until step 6.1's Kyverno exception falco-host-access is on
+# main and enforcing. The root Application syncs this
+# folder, so an automated policy would deploy Falco, with kernel access on every node,
+# as soon as this file reached main. Once they are answered, a separate change adds
+# automated sync (prune, selfHeal) like the other platform Applications.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: falco
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://falcosecurity.github.io/charts
+      chart: falco
+      targetRevision: 9.2.2
+      helm:
+        releaseName: falco
+        valueFiles:
+          - $values/platform/falco/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: platform/falco/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: falco
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

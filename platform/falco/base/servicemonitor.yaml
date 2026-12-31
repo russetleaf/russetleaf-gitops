@@ -1,0 +1,20 @@
+# Falcosidekick's metrics (step 7.1), on its Service's http port, /metrics: the
+# outputs counter falcosecurity_falcosidekick_outputs_total that the alert
+# FalcosidekickOutputErrors reads. Kept here rather than in the chart, whose
+# ServiceMonitor is rendered only when Helm knows the cluster's API versions
+# (overlays/onprem/values.yaml). Falco's own ServiceMonitor, falco, comes from the
+# chart.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: falco-falcosidekick
+spec:
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: falcosidekick
+      app.kubernetes.io/instance: falco
+      app.kubernetes.io/component: core

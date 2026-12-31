@@ -134,6 +134,19 @@
         "ghcr.io/oliver006/redis_exporter"
       ],
       "groupName": "valkey"
+    },
+    {
+      "description": "Falco's chart and the images its values pin (Falco, falcoctl, Falcosidekick) in one pull request (step 7.1). CI validates the custom rules with the new Falco image (tools/validate_falco_rules.py).",
+      "matchPackageNames": [
+        "falco",
+        "docker.io/falcosecurity/falco",
+        "docker.io/falcosecurity/falcoctl",
+        "docker.io/falcosecurity/falcosidekick"
+      ],
+      "groupName": "falco",
+      "prBodyNotes": [
+        "Read Falco's changelog (`https://github.com/falcosecurity/falco/blob/master/CHANGELOG.md`) for removed or deprecated features, as v0.44.0 removed the gVisor engine, and compare the chart's capabilities and host paths with `.checkov-manifests.baseline` before merging (step 7.1)."
+      ]
     }
   ]
 }

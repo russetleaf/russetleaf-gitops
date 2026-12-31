@@ -104,8 +104,23 @@ alertmanager:
         # Staging never reaches #rl-critical.
         - receiver: onprem-staging
           matchers: ['env = "staging"']
+        # Security alerts go to #rl-security; one marked critical, such as
+        # FalcoNotRunning (step 7.1), goes to #rl-security and to the critical
+        # receiver. The two child routes do it: the first sends to security and
+        # continues, the second sends to critical. A continue on the security route
+        # itself would also let warnings fall through to the warning route below.
+        # PENDING the operator: the step 7.1 spec says continue: true on the route;
+        # the child routes are its decision 6 (russetleaf-docs pull request #782,
+        # into #750), built as its option A, recommended.
         - receiver: security
           matchers: ['team = "security"']
+          routes:
+            - receiver: security
+              matchers: ['severity = "critical"']
+              continue: true
+            - receiver: critical
+              matchers: ['severity = "critical"']
+              repeat_interval: 1h
         - receiver: mlops
           matchers: ['team = "mlops"']
         - receiver: costs

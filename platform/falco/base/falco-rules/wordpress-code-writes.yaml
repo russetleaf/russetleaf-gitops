@@ -1,0 +1,34 @@
+# Writes under the code tree the WordPress image serves read-only, /usr/src/wordpress
+# (step 7.1; step 5.1's read-only code path). The file system refuses the write, so
+# the attempt fails; Falco's open_write macro matches only opens that succeeded
+# (fd.num>=0), so this rule matches the open for writing whether it failed or not.
+#
+# Whether Falco fills in fs.path.name for a failed open is not documented (step 7.1
+# spec); the build's first test (touch /usr/src/wordpress/rl-falco-test, refused)
+# checks it, and the rule falls back to the event's path argument if it does not.
+- list: rl_wordpress_code_change_syscalls
+  items: [rename, renameat, renameat2, unlink, unlinkat, mkdir, mkdirat, rmdir, link, linkat, symlink, symlinkat]
+
+- macro: rl_wordpress_code_path
+  condition: >
+    (fs.path.name startswith /usr/src/wordpress/
+     or fs.path.source startswith /usr/src/wordpress/
+     or fs.path.target startswith /usr/src/wordpress/)
+
+- rule: RussetLeaf write under the WordPress code tree
+  desc: >
+    An open for writing, a rename, a link or a removal under /usr/src/wordpress in the
+    WordPress container, successful or refused by the read-only file system: an attempt
+    to change the code the site runs, such as a web shell.
+  condition: >
+    rl_wordpress_container
+    and ((evt.type in (open, openat, openat2) and evt.is_open_write = true)
+         or evt.type in (rl_wordpress_code_change_syscalls))
+    and rl_wordpress_code_path
+  output: >
+    Write under the WordPress code tree | path=%fs.path.name source=%fs.path.source target=%fs.path.target
+    evt_type=%evt.type failed=%evt.failed res=%evt.res process=%proc.name command=%proc.cmdline
+    parent=%proc.pname user=%user.name user_uid=%user.uid
+    k8s_ns=%k8s.ns.name k8s_pod=%k8s.pod.name container=%container.name image=%container.image.repository
+  priority: ERROR
+  tags: [russetleaf, container, filesystem, mitre_persistence, T1505.003]

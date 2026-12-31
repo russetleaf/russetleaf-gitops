@@ -1,0 +1,100 @@
+# Unit tests for rules/falco.yaml (tools/test_alert_rules.py).
+rule_files:
+  - falco.rules.yaml
+evaluation_interval: 1m
+tests:
+  # Three nodes; Falco's pod on one node stops at 5m and comes back at 30m.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="rl-onprem-cp01"}'
+        values: '1x40'
+      - series: 'kube_node_info{node="rl-onprem-cp02"}'
+        values: '1x40'
+      - series: 'kube_node_info{node="rl-onprem-cp03"}'
+        values: '1x40'
+      - series: 'kube_daemonset_status_number_ready{namespace="falco", daemonset="falco"}'
+        values: '3x4 2x25 3x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FalcoNotRunning
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: FalcoNotRunning
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: FalcoNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: security
+            exp_annotations:
+              summary: Falco is not running on every node
+              description: '1 node(s) have had no ready Falco pod for 10 minutes; nothing detects shells, writes or unlisted processes there.'
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcoNotRunning.md
+      - eval_time: 32m
+        alertname: FalcoNotRunning
+        exp_alerts: []
+  # No Falco DaemonSet at all (deleted, or its Application never synced).
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="rl-onprem-cp01"}'
+        values: '1x20'
+      - series: 'kube_node_info{node="rl-onprem-cp02"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: FalcoNotRunning
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: security
+            exp_annotations:
+              summary: Falco is not running on every node
+              description: '2 node(s) have had no ready Falco pod for 10 minutes; nothing detects shells, writes or unlisted processes there.'
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcoNotRunning.md
+  # Falcosidekick: Loki keeps failing from 5m; Alertmanager only succeeds.
+  - interval: 1m
+    input_series:
+      - series: 'falcosecurity_falcosidekick_outputs_total{namespace="falco", pod="falco-falcosidekick-a", destination="loki", status="error"}'
+        values: '0x5 1+1x30'
+      - series: 'falcosecurity_falcosidekick_outputs_total{namespace="falco", pod="falco-falcosidekick-a", destination="alertmanager", status="ok"}'
+        values: '0+2x35'
+      - series: 'falcosecurity_falcosidekick_outputs_total{namespace="falco", pod="falco-falcosidekick-a", destination="alertmanager", status="error"}'
+        values: '0x35'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FalcosidekickOutputErrors
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: FalcosidekickOutputErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              destination: loki
+            exp_annotations:
+              summary: Falcosidekick cannot deliver events to loki
+              description: Falcosidekick has failed to send Falco events to loki for 5 minutes; security alerts or their copies in Loki are being lost.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcosidekickOutputErrors.md
+  # Falco drops events on one node from 5m; the other never drops.
+  - interval: 1m
+    input_series:
+      - series: 'falcosecurity_scap_n_drops_total{namespace="falco", pod="falco-abcde"}'
+        values: '0x5 10+10x30'
+      - series: 'falcosecurity_scap_n_drops_total{namespace="falco", pod="falco-fghij"}'
+        values: '0x35'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FalcoEventsDropped
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: FalcoEventsDropped
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: security
+              pod: falco-abcde
+            exp_annotations:
+              summary: Falco in falco-abcde is dropping kernel events
+              description: Falco in falco-abcde has dropped kernel events for 5 minutes; rules may miss what happened on that node meanwhile.
+              runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/FalcoEventsDropped.md
