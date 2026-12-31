@@ -1,0 +1,125 @@
+# OpenCost's values on rl-onprem (step 7.3, ADR 1012). One replica on rl-onprem-cp03
+# (role: main, beside Prometheus), reading the existing Prometheus from step 4.4, with no
+# persistence and the Collector DataSource off (the chart's default), so allocation is
+# computed from Prometheus's 15 days. The UI and the API are reached with
+# kubectl port-forward; there is no Ingress or HTTPRoute. The images are pinned by tag
+# and digest; Renovate updates them with the chart's version.
+#
+# The weekly summary (decision 2) is not here: it waits for the operator's decision.
+
+# UID 1001 and a writable root file system: the UI image rewrites its own files in
+# /var/www at start, files its Dockerfile gives to UID 1001. Checkov's CKV_K8S_40 and
+# CKV_K8S_22 on this Deployment are PENDING the operator (step 7.3 spec, pending points).
+# The chart's networkPolicies value stays off: an option in the pending CKV2_K8S_6 row.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+
+opencost:
+  nodeSelector:
+    kubernetes.io/os: linux
+    role: main
+
+  exporter:
+    # The cluster's name in OpenCost's API and metrics.
+    defaultClusterId: rl-onprem
+    image:
+      registry: ghcr.io
+      repository: opencost/opencost
+      tag: 1.122.0@sha256:8e8f5ef74550f15878689de8ed57bafa3205e1a11e2f8c8b71f8f14b17ee65a1
+    replicas: 1
+    # The chart's example figures, corrected from the first week's real use. No CPU
+    # limit (ADR 1026).
+    resources:
+      requests:
+        cpu: 10m
+        memory: 55Mi
+      limits:
+        memory: 1Gi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+
+  ui:
+    enabled: true
+    image:
+      registry: ghcr.io
+      repository: opencost/opencost-ui
+      tag: 1.122.0@sha256:18a87fb496cd854f35d0d20ae0d0aec11645759afcc712747a4fcdbe2bb26efc
+    resources:
+      requests:
+        cpu: 10m
+        memory: 55Mi
+      limits:
+        memory: 1Gi
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+          - ALL
+
+  # PENDING the operator (step 7.3 spec, pending points): the chart's MCP server is off,
+  # since nothing in Phase 1 uses it and it would add an unauthenticated listener on
+  # the Service.
+  mcp:
+    enabled: false
+
+  # The existing Prometheus (step 4.4); the chart's defaults point elsewhere.
+  prometheus:
+    internal:
+      enabled: true
+      serviceName: monitoring-kube-prometheus-prometheus
+      namespaceName: monitoring
+      port: 9090
+
+  metrics:
+    # Step 4.4's kube-state-metrics already runs, so OpenCost's own v1 copies are off,
+    # as OpenCost's Helm page gives, to avoid duplicate series.
+    kubeStateMetrics:
+      emitKsmV1Metrics: false
+      emitKsmV1MetricsOnly: false
+    # Prometheus reads every namespace's ServiceMonitors
+    # (serviceMonitorSelectorNilUsesHelmValues: false).
+    serviceMonitor:
+      enabled: true
+
+  # PENDING step 7.3 decision 1 (reopened 2026-12-30, pending the operator: money, a
+  # possible power meter): the prices below follow option A, built ahead of the answer.
+  #
+  # On-premises prices (decision 1, option A: electricity only). OpenCost's custom
+  # prices are cluster-wide (one CPU and one RAM price for every node), assumed to be
+  # USD per vCPU-hour and per GiB-hour from the metric names node_cpu_hourly_cost and
+  # node_ram_hourly_cost; the first sync checks the units against those metrics.
+  #
+  # Derivation: the cluster's hourly electricity cost C = (sum of the three nodes'
+  # average draw in W / 1000) x the rate per kWh is split between CPU and RAM in the
+  # ratio of OpenCost's default prices (CPU 0.031611, RAM 0.004237), and divided by the
+  # cluster's 14 vCPUs (4 + 4 + 6) and 32 GiB (8 + 8 + 16):
+  #   k   = C / (14 x 0.031611 + 32 x 0.004237) = C / 0.578138
+  #   CPU = 0.031611 x k, RAM = 0.004237 x k
+  #
+  # PROVISIONAL until the operator's readings (the step's first task): 15 W average per
+  # node (45 W in all) and USD 0.15 per kWh, both assumed, giving C = 0.00675 USD per
+  # hour (about USD 4.93 a month) and the prices below. Replace both figures with the
+  # readings, recompute, and record the result in ADR 1012.
+  #
+  # Storage is 0, because the disks' electricity is already in the two prices above,
+  # and the network prices are 0, because the internet connection is flat-rate.
+  customPricing:
+    enabled: true
+    provider: custom
+    createConfigmap: true
+    costModel:
+      description: rl-onprem electricity only (option A; PENDING step 7.3 decision 1, reopened 2026-12-30)
+      # Quoted, so Helm does not write RAM in exponent form.
+      CPU: "0.000369"
+      RAM: "0.0000495"
+      storage: 0
+      zoneNetworkEgress: 0
+      regionNetworkEgress: 0
+      internetNetworkEgress: 0

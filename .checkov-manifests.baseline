@@ -623,6 +623,26 @@
             ]
         },
         {
+            "file": "/rendered/opencost.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.opencost.opencost",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_22",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Pod.opencost.opencost.app.kubernetes.io/name-opencost.app.kubernetes.io/instance-opencost",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/secret-rotation.yaml",
             "findings": [
                 {
