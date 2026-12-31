@@ -104,6 +104,17 @@ controller:
   # Every workflow runs as online-eval-runner, on rl-onprem-cp03, with the restricted
   # profile and the labels Kyverno's require-labels asks for. A finished workflow and
   # its pods are kept for a while to read their logs with kubectl, then deleted.
+  #
+  # Pods (Argo Workflows' field reference, PodGC: "Strategy is the strategy to use. One
+  # of "OnPodCompletion", "OnPodSuccess", "OnWorkflowCompletion", "OnWorkflowSuccess".
+  # If unset, does not delete Pods"; "DeleteDelayDuration specifies the duration before
+  # pods in the GC queue get deleted."): OnPodSuccess queues only the pods that
+  # succeeded, deleted 24 hours later, so a successful run's logs can still be read the
+  # next morning. A failed pod is never queued, so it stays for the runbook
+  # OnlineEvalStale's Check 3 (kubectl logs) until ttlStrategy deletes its workflow
+  # after 7 days, and the pod with it, since the controller makes the Workflow the
+  # pod's controller owner reference. OnWorkflowCompletion would delete the failed
+  # pods as soon as the workflow finished, before anyone could read them.
   workflowDefaults:
     metadata:
       labels:
@@ -130,7 +141,8 @@ controller:
         secondsAfterSuccess: 259200
         secondsAfterFailure: 604800
       podGC:
-        strategy: OnWorkflowCompletion
+        strategy: OnPodSuccess
+        deleteDelayDuration: 24h
 
 # The workflow pods' wait container (the executor) and main containers.
 executor:
