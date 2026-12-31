@@ -85,7 +85,7 @@ kubectl config current-context
     argo submit -n online-eval --from cronwf/online-eval-daily
     ```
 
-    Pending the build: the `argo` CLI, which uses the operator's kubeconfig, is not yet installed by the workstation setup script; the build adds it, or replaces this command with a `kubectl create` of a `Workflow` from the same template, and the verifier checks the command before the runbook is rehearsed. Record the run in the incident thread.
+    Pending the operator, decision 12 of the [step 4.6 spec](https://docs.russetleaf.dev/specs/phase-2/4.6-online-evaluation-and-drift/) ([russetleaf-docs pull request #1141](https://github.com/russetleaf/russetleaf-docs/pull/1141) until it merges): the `argo` CLI, which uses the operator's kubeconfig, is not installed. The recommended option B replaces this command with a `kubectl create` of a `Workflow` built from the `CronWorkflow`'s `workflowSpec`; option A pins the CLI in this repository's `.mise.toml`. The verifier checks the command before the runbook is rehearsed. Record the run in the incident thread.
 
     **Expected:** a new workflow in Check 2 that ends `Succeeded`, and Check 4's value under 86400; the alert resolves.
 
