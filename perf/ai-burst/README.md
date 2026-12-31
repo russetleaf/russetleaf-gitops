@@ -74,20 +74,35 @@ Expected: `500`, then `configmap/burst-ids created`.
 
 Each run, once the queue and the summarizer are back at zero, with the digest of the summarizer image staging runs (read from the staging overlay, as WordPress's is above), the run's name and its count. **PENDING:** the overlay `apps/post-summarizer/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names step 2.4's chart sets, as the sweep's value is above, and which image runs the sender waits on step 2.6's decision 1 (the comment at the top of `send-job.yaml`).
 
+First, check the digest before anything is created:
+
 ```bash
 SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' apps/post-summarizer/overlays/onprem-staging/values.yaml)"
 echo "${SUMMARIZER_DIGEST}"
-sed -e "s/IMAGE_DIGEST/${SUMMARIZER_DIGEST}/" -e 's/RUN_NAME/burst-200-1/g' -e 's/"COUNT"/"200"/' perf/ai-burst/send-job.yaml | kubectl create -f -
-kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-send-burst-200-1
-kubectl -n wordpress-staging logs job/burst-send-burst-200-1 | grep '^RL_BURST '
 ```
 
-Expected: first `sha256:` followed by 64 hexadecimal characters (if the line is empty, the overlay has no digest: stop and check the overlay's file); then one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time.
+Expected: `sha256:` followed by 64 hexadecimal characters. If the line is empty, the overlay has no digest: stop here and check the overlay's file before going on.
+
+Then start the run. The block reads the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing if the digest is empty:
+
+```bash
+SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' apps/post-summarizer/overlays/onprem-staging/values.yaml)"
+if [ -z "${SUMMARIZER_DIGEST}" ]; then
+  echo "No summarizer digest in the staging overlay: nothing created"
+else
+  sed -e "s/IMAGE_DIGEST/${SUMMARIZER_DIGEST}/" -e 's/RUN_NAME/burst-200-1/g' -e 's/"COUNT"/"200"/' perf/ai-burst/send-job.yaml | kubectl create -f -
+  kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-send-burst-200-1
+  kubectl -n wordpress-staging logs job/burst-send-burst-200-1 | grep '^RL_BURST '
+fi
+```
+
+Expected: `job.batch/burst-send-burst-200-1 created`, then `job.batch/burst-send-burst-200-1 condition met`, then one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time. If it prints `No summarizer digest in the staging overlay: nothing created`, go back to the check above.
 
 Between runs, clear the summaries so the next run summarizes every post again:
 
 ```bash
 kubectl -n wordpress-staging delete job burst-posts-reset --ignore-not-found
+WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
 sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/reset/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
 kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-posts-reset
 ```
@@ -99,6 +114,7 @@ Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Su
 After the last run, remove the posts, the tag, the ConfigMaps, the network policies and the Jobs:
 
 ```bash
+WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
 sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
 kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
 kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
