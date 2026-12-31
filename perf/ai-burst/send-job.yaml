@@ -2,7 +2,9 @@
 # perf/burst.py, which puts the first COUNT burst-test posts' IDs on the staging summary
 # queue at once and prints one RL_BURST line with the run's figures. Created by hand for
 # each run (README.md), which replaces three placeholders:
-#   - IMAGE_DIGEST: the digest of the summarizer image staging runs;
+#   - IMAGE_DIGEST: the digest of the summarizer image staging runs (image.digest in
+#     apps/post-summarizer/overlays/onprem-staging/values.yaml, a placeholder until
+#     step 2.4's chart sets the names);
 #   - RUN_NAME: the run's name, burst-<count>-<n> or throttle-<count>-<n>;
 #   - COUNT: 200, 350 or 500.
 # The IDs come from the ConfigMap burst-ids, made from the posts Job's RL_BURST_IDS line.

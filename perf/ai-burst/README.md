@@ -38,7 +38,7 @@ git push -u origin 2.6-sweep-suspend
 gh pr create --title "Step 2.6: suspend the staging summary sweep for the burst test" --body-file .github/pull_request_template.md
 ```
 
-Expected: the commit signed, the branch pushed, and the pull request's address printed. On GitHub, fill in the pull request's summary and checklist (**Edit** on its description, then **Update comment**).
+Expected: the commit signed, the branch pushed, and the pull request's address printed. On GitHub, fill in the pull request's summary, its **Change** section and its checklist (**Edit** on its description, then **Update comment**): the pull request changes what Argo CD syncs, so it is a production change ([ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/)), and its **Change** section gives the type, risk, impact, test, rollback and window of the suspension.
 
 Merge it once its checks pass, and check the `CronJob` once Argo CD has synced it:
 
@@ -72,16 +72,17 @@ kubectl -n wordpress-staging create configmap burst-ids --from-file=ids.txt="${X
 
 Expected: `500`, then `configmap/burst-ids created`.
 
-Each run, once the queue and the summarizer are back at zero, with the summarizer image's digest, the run's name and its count:
+Each run, once the queue and the summarizer are back at zero, with the digest of the summarizer image staging runs (read from the staging overlay, as WordPress's is above), the run's name and its count. **PENDING:** the overlay `apps/post-summarizer/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names step 2.4's chart sets, as the sweep's value is above, and which image runs the sender waits on step 2.6's decision 1 (the comment at the top of `send-job.yaml`).
 
 ```bash
-SUMMARIZER_DIGEST='<the digest staging runs>'
+SUMMARIZER_DIGEST="$(sed -n 's/^  digest: //p' apps/post-summarizer/overlays/onprem-staging/values.yaml)"
+echo "${SUMMARIZER_DIGEST}"
 sed -e "s/IMAGE_DIGEST/${SUMMARIZER_DIGEST}/" -e 's/RUN_NAME/burst-200-1/g' -e 's/"COUNT"/"200"/' perf/ai-burst/send-job.yaml | kubectl create -f -
 kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-send-burst-200-1
 kubectl -n wordpress-staging logs job/burst-send-burst-200-1 | grep '^RL_BURST '
 ```
 
-Expected: one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time.
+Expected: first `sha256:` followed by 64 hexadecimal characters (if the line is empty, the overlay has no digest: stop and check the overlay's file); then one `RL_BURST` line whose `sent` equals `count` and whose `failed` is `0`; its `started_at` is the run's start for the drain time.
 
 Between runs, clear the summaries so the next run summarizes every post again:
 
