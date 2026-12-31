@@ -35,12 +35,12 @@ mail:
   # verifies.
   fromName: RussetLeaf
 
-# Personal-data exports need no value here: by decision 8A (2026-12-29) the image's
-# privacy-exports must-use plugin always writes them to the media bucket's root,
-# wp-personal-data-exports/, outside uploads/*, and the privacyExports value is removed
-# from the chart by decision 8A. This depends on russetleaf-wordpress pull request #40
-# (agent/5.2-wordpress-deploy-fix) merging first: until it does, the chart on the
-# russetleaf-wordpress prep branches still requires privacyExports.location.
+# Personal-data exports need no value here: by step 5.2 decision 8A (2026-12-29) the
+# image's privacy-exports must-use plugin always writes them to the media bucket's root,
+# wp-personal-data-exports/, outside uploads/*. The privacyExports value is removed from
+# the chart by russetleaf-wordpress pull request #40 (agent/5.2-wordpress-deploy-fix),
+# which merges first: until it does, the chart on the russetleaf-wordpress prep branches
+# still requires privacyExports.location.
 
 replicaCount: 2
 
