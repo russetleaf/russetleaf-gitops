@@ -3,8 +3,10 @@
 # site fails, on staging (the TestRun is the same wherever spec 7.12 decision 1 places
 # the breakpoint; under its option B, SITE_HOST becomes russetleaf.dev).
 # PENDING the operator (spec 7.12 decision 1): where the breakpoint runs (staging as
-# built here, then production under option B, or a production-sized staging under C);
-# not run before the answer. One runner
+# built here under option A, then production under option B, a production-sized
+# staging for the breakpoint alone under C, or under D, which the spec recommends, a
+# production-sized staging overlay, onprem-staging-perf, for the breakpoint and the
+# soak, with the spike in production); not run before the answer. One runner
 # (parallelism 1), so its thresholds see every request, until the rehearsal with two
 # runners shows that each stops; its CPU limit is raised to 2 cores, so the generator
 # is not what saturates first, and the rl-k6 dashboard shows its CPU against it.
