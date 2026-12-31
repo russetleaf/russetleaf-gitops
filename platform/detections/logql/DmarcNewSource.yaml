@@ -1,0 +1,28 @@
+# Hand-written (step 7.16): the condition compares the last hour's report records with
+# the 30 days before it, which one Sigma rule cannot express (ADR 1058).
+# tools/build_detections.py drops `tags`, which tools/attack_map.py reads.
+#
+# A sending address that appears in a report record for russetleaf.dev in the last hour
+# and in none of the 30 days before it. Each address seen in the last hour is a series;
+# the addresses also seen in the earlier 30 days are removed, so what is left is new. The
+# alert lasts as long as the address stays in the one-hour window. The tenant security
+# keeps 90 days (spec 7.15, "Retention"), so the 30-day look-back has its data.
+alert: DmarcNewSource
+expr: |
+  count by (source_ip_address) (
+    count_over_time({job="parsedmarc", report_type="aggregate"} | json header_from, source_ip_address | header_from="russetleaf.dev" | source_ip_address!="" [1h])
+  )
+  unless on (source_ip_address)
+  count by (source_ip_address) (
+    count_over_time({job="parsedmarc", report_type="aggregate"} | json header_from, source_ip_address | header_from="russetleaf.dev" | source_ip_address!="" [30d] offset 1h)
+  )
+tags:
+  - attack.initial-access
+  - attack.t1566
+labels:
+  severity: warning
+  team: security
+annotations:
+  summary: A new address, {{ $labels.source_ip_address }}, sent mail as russetleaf.dev
+  description: No report in the 30 days before named this address as a sender for russetleaf.dev; check that it is a service the project uses.
+  runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcNewSource.md

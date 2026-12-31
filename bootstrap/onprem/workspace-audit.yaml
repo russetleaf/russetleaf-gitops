@@ -1,0 +1,53 @@
+# The Workspace audit job (step 7.16; russetleaf-docs spec 7.16, ADR 1058): the Google
+# Workspace login and admin events into Loki's tenant security
+# (platform/workspace-audit/README.md). Wave 3: its ExternalSecret uses the AWS store of
+# wave 1, and it pushes to Loki, wave 2. The namespace runs at the restricted Pod
+# Security level.
+#
+# Argo CD ignores workspace-audit-state's data, which the job writes, so a sync never
+# empties it (RespectIgnoreDifferences keeps the ignored fields out of the sync, too).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: workspace-audit
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/workspace-audit/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: workspace-audit
+  ignoreDifferences:
+    - kind: ConfigMap
+      name: workspace-audit-state
+      jsonPointers:
+        - /data
+  # Manual sync only: no syncPolicy.automated until the step 7.16 build is approved, so
+  # merging this file changes nothing on the cluster until an operator syncs it.
+  # PENDING step 7.16 spec decision 5 (which accounts keep a paid Workspace license,
+  # improvement I1-148): option B moves the reports account to Cloud Identity Free, keeping
+  # only the Reports role and the admin.reports.audit.readonly scope for this job, while the
+  # refresh token shared with parsedmarc today grants both scopes. The sync waits on it.
+  syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        russetleaf.dev/external-secrets: "true"
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

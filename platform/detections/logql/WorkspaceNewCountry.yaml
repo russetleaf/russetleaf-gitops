@@ -1,0 +1,30 @@
+# Hand-written (step 7.16): the condition compares the last hour's sign-ins with the 90
+# days before it, which one Sigma rule cannot express (ADR 1058).
+# tools/build_detections.py drops `tags`, which tools/attack_map.py reads.
+#
+# A successful sign-in to a russetleaf.dev account from a country (the Reports API's
+# networkInfo.regionCode, ISO 3166-1 alpha-2) seen in the last hour and in none of the 90
+# days before it. The look-back is 2159h with an offset of 1h, so together they reach back
+# 2160h, the tenant security's retention (90 days, spec 7.15, "Retention"), and never ask
+# for data the compactor has already deleted. Loki refuses a query longer than
+# max_query_length, raised to 2161h for this rule in the tenant security's override in
+# platform/logging/overlays/onprem/values.yaml.
+alert: WorkspaceNewCountry
+expr: |
+  count by (region_code) (
+    count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [1h])
+  )
+  unless on (region_code)
+  count by (region_code) (
+    count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [2159h] offset 1h)
+  )
+tags:
+  - attack.initial-access
+  - attack.t1078.004
+labels:
+  severity: warning
+  team: security
+annotations:
+  summary: A sign-in to a russetleaf.dev account from a new country, {{ $labels.region_code }}
+  description: No successful sign-in in the 90 days before came from this country; check that the operator was there or used a VPN.
+  runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceNewCountry.md

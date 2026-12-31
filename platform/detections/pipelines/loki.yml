@@ -8,6 +8,19 @@
 # extracts only the fields the rules use, under the label names step 4.6's hand-written
 # rules used, so the alerts' labels, Alertmanager's routes and the runbooks' queries stay
 # the same. A rule that needs another audit field adds it to both lists here.
+#
+# DMARC aggregate reports (product parsedmarc, service aggregate; step 7.16): the stream
+# {job="parsedmarc", report_type="aggregate"} in the tenant security, one JSON line per
+# report record from parsedmarc's Loki output (platform/dmarc). `domain` is a stream
+# label there, so the parser leaves it out (a label extracted under a stream label's name
+# would be renamed).
+#
+# Google Workspace audit events (product google_workspace; step 7.16): the streams
+# {job="workspace-audit", application="login"} (service login) and application="admin"
+# (service admin), one JSON line per event from the audit job
+# (scripts/workspace-audit/workspace_audit.py); service activity reads both, for a rule
+# whose events come from either log. The field names are the job's own, so they need no
+# mapping.
 name: RussetLeaf Loki
 priority: 100
 transformations:
@@ -46,3 +59,57 @@ transformations:
       - type: logsource
         product: kubernetes
         service: audit
+  - id: dmarc_aggregate_stream
+    type: set_custom_log_source
+    selection:
+      job: parsedmarc
+      report_type: aggregate
+    rule_conditions:
+      - type: logsource
+        product: parsedmarc
+        service: aggregate
+  - id: dmarc_aggregate_parser
+    type: set_custom_attribute
+    attribute: loki_parser
+    value: >-
+      json header_from="header_from", dmarc_aligned="dmarc_aligned",
+      source_ip_address="source_ip_address", source_asn="source_asn"
+    rule_conditions:
+      - type: logsource
+        product: parsedmarc
+        service: aggregate
+  - id: workspace_login_stream
+    type: set_custom_log_source
+    selection:
+      job: workspace-audit
+      application: login
+    rule_conditions:
+      - type: logsource
+        product: google_workspace
+        service: login
+  - id: workspace_admin_stream
+    type: set_custom_log_source
+    selection:
+      job: workspace-audit
+      application: admin
+    rule_conditions:
+      - type: logsource
+        product: google_workspace
+        service: admin
+  - id: workspace_activity_stream
+    type: set_custom_log_source
+    selection:
+      job: workspace-audit
+    rule_conditions:
+      - type: logsource
+        product: google_workspace
+        service: activity
+  - id: workspace_parser
+    type: set_custom_attribute
+    attribute: loki_parser
+    value: >-
+      json event_name="event_name", event_type="event_type", actor_email="actor_email",
+      ip_address="ip_address", region_code="region_code"
+    rule_conditions:
+      - type: logsource
+        product: google_workspace

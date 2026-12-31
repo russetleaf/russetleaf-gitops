@@ -1,0 +1,15 @@
+# The Workspace audit job's script as a ConfigMap (step 7.16), for
+# platform/workspace-audit/base. A kustomization of its own, beside the script, rather
+# than an entry in scripts/kustomization.yaml: that one is a resource of the logging-host
+# Application, which would then own this ConfigMap too. The script is Python and sources
+# no shared library, so it needs nothing outside this folder. Its tests are in
+# tools/tests/test_workspace_audit.py, which CI's manifests job runs.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: workspace-audit-script
+    namespace: workspace-audit
+    files:
+      - workspace_audit.py
+generatorOptions:
+  disableNameSuffixHash: true

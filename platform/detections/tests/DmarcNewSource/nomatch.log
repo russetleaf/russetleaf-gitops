@@ -1,0 +1,7 @@
+# Both addresses seen now were already seen two days ago; a new address sending for
+# another domain does not count.
+@{"age":"48h"} {"report_id":"sample-1","domain":"russetleaf.dev","source_ip_address":"209.85.220.41","source_base_domain":"google.com","count":5,"dmarc_aligned":true,"header_from":"russetleaf.dev","report_type":"aggregate"}
+@{"age":"48h"} {"report_id":"sample-1","domain":"russetleaf.dev","source_ip_address":"54.240.8.20","source_base_domain":"amazonses.com","count":2,"dmarc_aligned":true,"header_from":"russetleaf.dev","report_type":"aggregate"}
+{"report_id":"sample-2","domain":"russetleaf.dev","source_ip_address":"209.85.220.41","source_base_domain":"google.com","count":4,"dmarc_aligned":true,"header_from":"russetleaf.dev","report_type":"aggregate"}
+{"report_id":"sample-2","domain":"russetleaf.dev","source_ip_address":"54.240.8.20","source_base_domain":"amazonses.com","count":1,"dmarc_aligned":true,"header_from":"russetleaf.dev","report_type":"aggregate"}
+{"report_id":"sample-2","domain":"russetleaf.dev","source_ip_address":"203.0.113.9","source_base_domain":"other.example","count":1,"dmarc_aligned":false,"header_from":"other.example","report_type":"aggregate"}

@@ -1,0 +1,4 @@
+# A passkey enrolled and 2-Step Verification turned on: the sign-in gets stronger, not
+# weaker.
+@{"labels":{"application":"login"}} {"actor_email":"operator@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"login","event_name":"passkey_enrolled","event_type":"account_state","ip_address":"192.0.2.10","parameters":{},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"13"}
+@{"labels":{"application":"login"}} {"actor_email":"operator@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"login","event_name":"2sv_enroll","event_type":"account_state","ip_address":"192.0.2.10","parameters":{},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"14"}

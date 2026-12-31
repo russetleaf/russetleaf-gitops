@@ -56,11 +56,16 @@ loki:
   # runtimeConfig): Loki's retention page gives a global retention_period "that applies
   # to all tenants (unless overridden by configuring per-tenant overrides)". The tenant
   # security keeps 90 days (spec 7.15, "Retention"), so the detections that look back 30
-  # and 90 days have the data; apps stays at the global seven.
+  # and 90 days have the data; apps stays at the global seven. The tenant security's
+  # max_query_length is above Loki's default of 721h (30 days and an hour), since its
+  # detection WorkspaceNewCountry compares the last hour with the 90 days before it (step
+  # 7.16) and Loki refuses a longer query; limits_config is per tenant (Loki's
+  # configuration reference: "global and per-tenant limits"), so apps keeps the default.
   runtimeConfig:
     overrides:
       security:
         retention_period: 2160h
+        max_query_length: 2161h
   compactor:
     retention_enabled: true
     delete_request_store: s3

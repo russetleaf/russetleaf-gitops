@@ -17,11 +17,15 @@ The [MITRE ATT&CK® terms of use](https://attack.mitre.org/resources/legal-and-b
 | Technique | Tactics | Detections |
 | --- | --- | --- |
 | [T1053.007](https://attack.mitre.org/techniques/T1053/007/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |
+| [T1078.004](https://attack.mitre.org/techniques/T1078/004/) | initial-access | WorkspaceNewCountry (LogQL); WorkspaceSuspiciousSignIn (Sigma) |
 | [T1098.001](https://attack.mitre.org/techniques/T1098/001/) | credential-access, persistence | KubeTokenSecretCreated (Sigma) |
+| [T1098.003](https://attack.mitre.org/techniques/T1098/003/) | persistence, privilege-escalation | WorkspaceAdminChange (Sigma) |
 | [T1098.006](https://attack.mitre.org/techniques/T1098/006/) | persistence, privilege-escalation | KubeRBACChangedOutsideArgoCD (Sigma) |
 | [T1546](https://attack.mitre.org/techniques/T1546/) | persistence, privilege-escalation | KubeAdmissionWebhookChanged (Sigma) |
 | [T1552.007](https://attack.mitre.org/techniques/T1552/007/) | credential-access | KubeUnexpectedSecretRead (Sigma) |
+| [T1556.006](https://attack.mitre.org/techniques/T1556/006/) | credential-access, persistence | WorkspaceSecondFactorChange (Sigma) |
+| [T1566](https://attack.mitre.org/techniques/T1566/) | initial-access | DmarcNewSource (LogQL); DmarcSpoofedSender (Sigma) |
 | [T1609](https://attack.mitre.org/techniques/T1609/) | execution | KubeExecIntoProdPod (Sigma) |
 | [T1610](https://attack.mitre.org/techniques/T1610/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |
 | [T1613](https://attack.mitre.org/techniques/T1613/) | discovery | KubeAnonymousOrForbiddenSpike (Sigma) |
-| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | KubeAuditLogMissing (LogQL) |
+| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | DmarcReportsStopped (LogQL); KubeAuditLogMissing (LogQL) |

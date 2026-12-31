@@ -1,0 +1,146 @@
+# parsedmarc (step 7.16, spec 7.16): one replica, in watch mode, reading the DMARC
+# aggregate reports from the reports mailbox russetleaf-dmarc-reports@russetleaf.dev
+# through the Gmail API with that account's own refresh token (decision 3 D), and pushing
+# each report record to Loki's tenant security. The image is the project's own release
+# (ghcr.io/domainaware/parsedmarc, Apache-2.0), which installs every extra, Gmail's
+# included. The pod runs as 10001 rather than the image's user parsedmarc (1000), a UID
+# no host account uses (Checkov's CKV_K8S_40); parsedmarc needs no file of that user,
+# since HOME, the cache and the temporary files are in /tmp.
+#
+# mailsuite writes the refreshed token back to its token_file, so the init container
+# copies the token from the Secret into the emptyDir state, writable by the user only;
+# the root filesystem stays read-only. The probes check only the start: mailsuite
+# writes the file, with an access token, once, after the refresh at start-up, and later
+# refreshes happen in memory without rewriting it (so its `expiry` goes stale within an
+# hour, and comparing it with the time would fail a healthy pod). A token refused at
+# start leaves parsedmarc waiting on a browser flow that never comes, with no access
+# token in the file, so the pod is never ready and the liveness probe restarts it. A
+# token revoked later, while the pod runs, is not seen by the probes: the Gmail calls
+# fail in parsedmarc's log, and DmarcReportsStopped fires after three days without a
+# record.
+#
+# No CPU limits (ADR 1026): requests only, so the containers are not throttled while the
+# node has idle CPU; memory limits stay.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: parsedmarc
+  namespace: dmarc
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parsedmarc
+  namespace: dmarc
+spec:
+  replicas: 1
+  # One reader of the mailbox at a time.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: parsedmarc
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: parsedmarc
+    spec:
+      serviceAccountName: parsedmarc
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: token
+          # Tag and digest: the images list in kustomization.yaml.
+          image: ghcr.io/domainaware/parsedmarc
+          command: ["install", "-m", "0600", "/etc/parsedmarc/token/token.json", "/var/lib/parsedmarc/token.json"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: token
+              mountPath: /etc/parsedmarc/token
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/parsedmarc
+      containers:
+        - name: parsedmarc
+          image: ghcr.io/domainaware/parsedmarc
+          args: ["-c", "/etc/parsedmarc/parsedmarc.ini"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
+          readinessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - "import json, sys; sys.exit(0 if json.load(open('/var/lib/parsedmarc/token.json')).get('token') else 1)"
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - "import json, sys; sys.exit(0 if json.load(open('/var/lib/parsedmarc/token.json')).get('token') else 1)"
+            initialDelaySeconds: 120
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/parsedmarc/parsedmarc.ini
+              subPath: parsedmarc.ini
+              readOnly: true
+            - name: token
+              mountPath: /etc/parsedmarc/token
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/parsedmarc
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: parsedmarc-config
+        - name: token
+          secret:
+            secretName: parsedmarc-gmail-token
+            defaultMode: 0440
+        - name: state
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

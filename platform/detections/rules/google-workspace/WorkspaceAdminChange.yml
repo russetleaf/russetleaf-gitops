@@ -1,0 +1,42 @@
+title: WorkspaceAdminChange
+id: 73f3a790-bb1e-4c58-b458-2a0e07968d58
+status: experimental
+description: An administrator role or privilege was granted, removed or changed in Google Workspace, or a domain setting changed; outside a recorded change, treat it as possible misuse of the super administrator.
+summary: "{{ $labels.actor_email }}: {{ $labels.event_name }} in Google Workspace"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceAdminChange.md
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1098.003
+logsource:
+  product: google_workspace
+  service: admin
+detection:
+  selection_roles:
+    event_type: DELEGATED_ADMIN_SETTINGS
+    event_name:
+      - ASSIGN_ROLE
+      - UNASSIGN_ROLE
+      - CREATE_ROLE
+      - DELETE_ROLE
+      - ADD_PRIVILEGE
+      - REMOVE_PRIVILEGE
+      - UPDATE_ROLE
+      - RENAME_ROLE
+  selection_grants:
+    event_name:
+      - GRANT_ADMIN_PRIVILEGE
+      - REVOKE_ADMIN_PRIVILEGE
+      - GRANT_DELEGATED_ADMIN_PRIVILEGES
+  selection_domain:
+    event_type: DOMAIN_SETTINGS
+  condition: 1 of selection_*
+fields:
+  - actor_email
+  - event_name
+falsepositives:
+  - A change the operator made, recorded in the change log
+level: high

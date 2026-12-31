@@ -5,6 +5,41 @@ groups:
 - name: security-detections
   interval: 1m
   rules:
+  - alert: DmarcNewSource
+    expr: |
+      count by (source_ip_address) (
+        count_over_time({job="parsedmarc", report_type="aggregate"} | json header_from, source_ip_address | header_from="russetleaf.dev" | source_ip_address!="" [1h])
+      )
+      unless on (source_ip_address)
+      count by (source_ip_address) (
+        count_over_time({job="parsedmarc", report_type="aggregate"} | json header_from, source_ip_address | header_from="russetleaf.dev" | source_ip_address!="" [30d] offset 1h)
+      )
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: A new address, {{ $labels.source_ip_address }}, sent mail as russetleaf.dev
+      description: No report in the 30 days before named this address as a sender for russetleaf.dev; check that it is a service the project uses.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcNewSource.md
+  - alert: DmarcReportsStopped
+    expr: |
+      absent_over_time({job="parsedmarc", report_type="aggregate"}[3d])
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: No DMARC aggregate report has reached Loki for three days
+      description: parsedmarc, its Gmail token, the reports mailbox, the dmarc-reports group or the DMARC record is broken, so the DMARC alerts cannot see spoofed mail.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcReportsStopped.md
+  - alert: DmarcSpoofedSender
+    expr: sum by (source_ip_address) (count_over_time({job=`parsedmarc`,report_type=`aggregate`} | json header_from="header_from", dmarc_aligned="dmarc_aligned", source_ip_address="source_ip_address", source_asn="source_asn" | header_from=`russetleaf.dev` and dmarc_aligned=`false` and source_asn!=`15169` | line_format "{{.source_ip_address}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: Mail failing DMARC for russetleaf.dev from {{ $labels.source_ip_address }}
+      description: A receiver reported mail claiming to be from russetleaf.dev that failed DMARC, sent from an address outside Google's network (AS15169, looked up from the sending address in parsedmarc's bundled IP database, never from reverse DNS, which the address's owner controls); someone may be sending as the domain. SES is not exempted, since SES signs the domain's mail with aligned DKIM and so passes DMARC, and an SES record that fails is a problem too.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/DmarcSpoofedSender.md
   - alert: KubeAdmissionWebhookChanged
     expr: sum by (resource, name, user) (count_over_time({job=`kube-audit`} | json stage="stage", verb="verb", user="user.username", namespace="objectRef.namespace", resource="objectRef.resource", subresource="objectRef.subresource", name="objectRef.name", api_group="objectRef.apiGroup", code="responseStatus.code", uri="requestURI" | (resource=`validatingwebhookconfigurations` or resource=`mutatingwebhookconfigurations`) and (verb=`create` or verb=`update` or verb=`patch` or verb=`delete` or verb=`deletecollection`) and stage!=`RequestReceived` and user!=`system:serviceaccount:argocd:argocd-application-controller` and user!=`system:serviceaccount:cert-manager:cert-manager-cainjector` and user!=`system:serviceaccount:external-secrets:external-secrets-cert-controller` and user!=`system:serviceaccount:monitoring:monitoring-kube-prometheus-admission` and user!=`system:serviceaccount:keda:keda-operator` | line_format "{{.resource}} {{.name}} {{.user}}" [5m])) > 0
     labels:
@@ -86,3 +121,46 @@ groups:
       summary: '{{ $labels.user }} created {{ $labels.resource }} in {{ $labels.namespace }} outside Argo CD'
       description: Workloads are created by Argo CD and the controllers that own them; anything else is a possible persistence mechanism (ADR 1034).
       runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/KubeWorkloadCreatedOutsideArgoCD.md
+  - alert: WorkspaceAdminChange
+    expr: sum by (actor_email, event_name) (count_over_time({job=`workspace-audit`,application=`admin`} | json event_name="event_name", event_type="event_type", actor_email="actor_email", ip_address="ip_address", region_code="region_code" | event_type=`DELEGATED_ADMIN_SETTINGS` and (event_name=`ASSIGN_ROLE` or event_name=`UNASSIGN_ROLE` or event_name=`CREATE_ROLE` or event_name=`DELETE_ROLE` or event_name=`ADD_PRIVILEGE` or event_name=`REMOVE_PRIVILEGE` or event_name=`UPDATE_ROLE` or event_name=`RENAME_ROLE`) or event_name=`GRANT_ADMIN_PRIVILEGE` or event_name=`REVOKE_ADMIN_PRIVILEGE` or event_name=`GRANT_DELEGATED_ADMIN_PRIVILEGES` or event_type=`DOMAIN_SETTINGS` | line_format "{{.actor_email}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.actor_email }}: {{ $labels.event_name }} in Google Workspace'
+      description: An administrator role or privilege was granted, removed or changed in Google Workspace, or a domain setting changed; outside a recorded change, treat it as possible misuse of the super administrator.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceAdminChange.md
+  - alert: WorkspaceNewCountry
+    expr: |
+      count by (region_code) (
+        count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [1h])
+      )
+      unless on (region_code)
+      count by (region_code) (
+        count_over_time({job="workspace-audit", application="login"} | json event_name, region_code | event_name="login_success" | region_code!="" [2159h] offset 1h)
+      )
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: A sign-in to a russetleaf.dev account from a new country, {{ $labels.region_code }}
+      description: No successful sign-in in the 90 days before came from this country; check that the operator was there or used a VPN.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceNewCountry.md
+  - alert: WorkspaceSecondFactorChange
+    expr: sum by (actor_email, event_name) (count_over_time({job=`workspace-audit`} | json event_name="event_name", event_type="event_type", actor_email="actor_email", ip_address="ip_address", region_code="region_code" | event_name=`2sv_disable` or event_name=`passkey_removed` or event_name=`titanium_unenroll` or event_name=`SECURITY_KEY_REGISTERED_FOR_USER` or event_name=`REVOKE_SECURITY_KEY` or event_name=`PASSKEY_REVOKED` | line_format "{{.actor_email}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.event_name }} for an account, by {{ $labels.actor_email }}'
+      description: A russetleaf.dev account's second factor changed (2-Step Verification turned off, a passkey or security key removed or registered by an administrator, or the account left Advanced Protection); an attacker who holds the password weakens the sign-in this way.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceSecondFactorChange.md
+  - alert: WorkspaceSuspiciousSignIn
+    expr: sum by (actor_email) (count_over_time({job=`workspace-audit`,application=`login`} | json event_name="event_name", event_type="event_type", actor_email="actor_email", ip_address="ip_address", region_code="region_code" | event_name=`suspicious_login` | line_format "{{.actor_email}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: Google flagged a suspicious sign-in for {{ $labels.actor_email }}
+      description: Google flagged a sign-in to a russetleaf.dev account as suspicious (the login event suspicious_login); the account's password may be known to someone else.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/WorkspaceSuspiciousSignIn.md

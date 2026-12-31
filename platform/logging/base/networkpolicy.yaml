@@ -1,6 +1,8 @@
 # Who may reach Loki (spec 4.6, decision 3; ADR 1035): Grafana and Prometheus from
-# monitoring, Alloy from logging-host, CrowdSec's agent from crowdsec (step 7.9), Loki itself (its ring and its ruler's queries), and
-# the node, for the kubelet's probes on their ports only. Ingress only: Loki's egress (S3, Alertmanager for
+# monitoring, Alloy from logging-host, CrowdSec's agent from crowdsec (step 7.9),
+# parsedmarc from dmarc and the audit job from workspace-audit (step 7.16, pushing to
+# the tenant security), Loki itself (its ring and its ruler's queries), and the node,
+# for the kubelet's probes on their ports only. Ingress only: Loki's egress (S3, Alertmanager for
 # the ruler, the API server for the rules sidecar, DNS) stays open until step 6.3's
 # default-deny policies, which add its egress rules.
 apiVersion: cilium.io/v2
@@ -24,8 +26,17 @@ spec:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: prometheus
+        # parsedmarc and the audit job push to the tenant security directly (step 7.16).
+        # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: dmarc
+            app.kubernetes.io/name: parsedmarc
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: workspace-audit
+            app.kubernetes.io/name: workspace-audit
         # CrowdSec's agent, which reads the logs it parses from Loki (step 7.9, decision
         # 2, A); its egress rule to Loki is in platform/crowdsec/base/networkpolicy.yaml.
+        # PENDING P1 6.3 decision 20.
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: crowdsec
             app.kubernetes.io/name: crowdsec

@@ -1,0 +1,3 @@
+# An ordinary sign-in and a failed one.
+{"actor_email":"operator@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"login","event_name":"login_success","event_type":"login","ip_address":"192.0.2.10","parameters":{"login_challenge_method":["password","security_key"],"login_type":"google_password"},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"2"}
+{"actor_email":"operator@russetleaf.dev","actor_profile_id":"100000000000000000001","application":"login","event_name":"login_failure","event_type":"login","ip_address":"192.0.2.10","parameters":{"login_type":"google_password"},"region_code":"US","subdivision_code":"US-01","time":"2026-12-29T11:58:00.000Z","unique_qualifier":"3"}

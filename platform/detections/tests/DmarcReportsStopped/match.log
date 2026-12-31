@@ -1,0 +1,2 @@
+# No report record in the last three days: the last one is four days old.
+@{"age":"96h"} {"report_id":"sample-1","domain":"russetleaf.dev","source_ip_address":"209.85.220.41","source_base_domain":"google.com","count":5,"dmarc_aligned":true,"header_from":"russetleaf.dev","report_type":"aggregate"}

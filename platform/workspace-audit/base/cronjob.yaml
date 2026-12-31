@@ -1,0 +1,93 @@
+# The Workspace audit job (step 7.16, spec 7.16): every 15 minutes, the Reports API's
+# login and admin activities since the last run, with a 10-minute overlap, into Loki's
+# tenant security (scripts/workspace-audit/workspace_audit.py, from the ConfigMap
+# workspace-audit-script). It authenticates with the reports mailbox's refresh token
+# (decision 3 D) and keeps its state in the ConfigMap workspace-audit-state. The image is
+# the official Python image: the script uses the standard library only.
+#
+# A run that fails is not retried: the next one, 15 minutes later, starts from the same
+# point, since the state is saved only after Loki accepts every line, and the Reports API
+# keeps 180 days. A failed Job raises kube-prometheus-stack's KubeJobFailed (step 4.4).
+# No CPU limit (ADR 1026): a CPU request and a memory limit only.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-audit
+  namespace: workspace-audit
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: workspace-audit
+        spec:
+          restartPolicy: Never
+          serviceAccountName: workspace-audit
+          # The job reads and writes its state ConfigMap through the API server.
+          automountServiceAccountToken: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: audit
+              # Tag and digest: the images list in kustomization.yaml.
+              image: docker.io/library/python
+              command: ["python3", "/opt/workspace-audit/workspace_audit.py"]
+              args:
+                - --token-file
+                - /etc/workspace-audit/token.json
+                # PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
+                - --loki-url
+                - http://logging-loki.logging.svc:3100
+                - --tenant
+                - security
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 20m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /opt/workspace-audit
+                  readOnly: true
+                - name: token
+                  mountPath: /etc/workspace-audit
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: script
+              configMap:
+                name: workspace-audit-script
+                defaultMode: 0444
+            - name: token
+              secret:
+                secretName: workspace-audit-token
+                defaultMode: 0440
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

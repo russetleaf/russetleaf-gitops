@@ -1,0 +1,42 @@
+# The audit job's identity (step 7.16): it may read and replace the one ConfigMap that
+# holds its state, workspace-audit-state, and nothing else. The ConfigMap is created
+# empty here; Argo CD ignores its data, which the job writes (the Application's
+# ignoreDifferences).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workspace-audit
+  namespace: workspace-audit
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workspace-audit
+  namespace: workspace-audit
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["workspace-audit-state"]
+    verbs: ["get", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workspace-audit
+  namespace: workspace-audit
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workspace-audit
+subjects:
+  - kind: ServiceAccount
+    name: workspace-audit
+    namespace: workspace-audit
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workspace-audit-state
+  namespace: workspace-audit
+data: {}

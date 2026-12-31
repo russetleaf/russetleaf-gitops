@@ -1,0 +1,40 @@
+# parsedmarc (step 7.16; russetleaf-docs spec 7.16, ADR 1058): the DMARC aggregate
+# reports from the reports mailbox into Loki's tenant security
+# (platform/dmarc/README.md). Wave 3: its ExternalSecret uses the AWS store of wave 1,
+# and it pushes to Loki, wave 2. The namespace runs at the restricted Pod Security level.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dmarc
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+    targetRevision: main
+    path: platform/dmarc/overlays/onprem
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dmarc
+  # Manual sync only: no syncPolicy.automated until the step 7.16 build is approved and
+  # spec 7.16 decision 5 (parsedmarc's mailbox access) is answered, so merging this
+  # file changes nothing on the cluster until an operator syncs it.
+  syncPolicy:
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: v1.36
+        russetleaf.dev/external-secrets: "true"
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m
