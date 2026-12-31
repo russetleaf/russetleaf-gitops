@@ -46,6 +46,18 @@
       ],
       "datasourceTemplate": "github-releases",
       "depNameTemplate": "kubernetes-sigs/gateway-api"
+    },
+    {
+      "customType": "regex",
+      "description": "The Bottlerocket release in the EC2NodeClass's AMI alias (platform/karpenter, Phase 3 step 2.3), so a new node image comes only through a reviewed pull request, never from @latest. A new release is merged once its notes are read for the aws-k8s variant of the cluster's Kubernetes version.",
+      "managerFilePatterns": [
+        "/^platform/karpenter/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "alias: bottlerocket@(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)"
+      ],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "bottlerocket-os/bottlerocket"
     }
   ],
   "packageRules": [

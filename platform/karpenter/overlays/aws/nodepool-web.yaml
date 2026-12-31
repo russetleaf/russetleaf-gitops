@@ -1,0 +1,92 @@
+# The NodePool web (Phase 3 step 2.3; step 1.4 spec, decision 2, decided C
+# (2026-12-29), recorded by russetleaf-docs #1020):
+# WordPress's dedicated nodes, so the internet-facing WordPress pods share a kernel
+# only with other WordPress pods and the node agents, never with a platform pod
+# (host pinning by sensitivity, NIST SP 800-190 section 4.3.4; ADR 1009's 2026-12-29
+# Update).
+#
+# - The label workload=wordpress, for the required node affinity in WordPress's AWS
+#   overlay (step 3.1), and the taint dedicated=wordpress:NoSchedule, which only the
+#   WordPress pods and the node agents' DaemonSets tolerate; both follow the Phase 2
+#   LLM node (workload=llm, dedicated=llm:NoSchedule).
+# - The general pool's requirements, sizes large and xlarge only, and its disruption
+#   settings; the Cilium startup taint of ADR 3003.
+# - limits.cpu 6: three large nodes, one per zone for WordPress's topology spread.
+#   With the general pool's 10, the two stay within the Spot vCPU quota of 16.
+#   PENDING the operator, decision 3 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending), built as its option A, recommended.
+# - PENDING the operator, decision 4 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending): the name web, its option A, recommended (the naming standard gives
+#   objects inside a cluster no site), where the step 1.4 brief wrote rl-use1-web;
+#   option B renames this NodePool and its EC2NodeClass rl-use1-web. The label and
+#   taint are the agent's choice, reversible in a pull request.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: web
+spec:
+  template:
+    metadata:
+      labels:
+        workload: wordpress
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: web
+      taints:
+        - key: dedicated
+          value: wordpress
+          effect: NoSchedule
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values:
+            - spot
+            - on-demand
+        - key: kubernetes.io/arch
+          operator: In
+          values:
+            - amd64
+        - key: kubernetes.io/os
+          operator: In
+          values:
+            - linux
+        - key: karpenter.k8s.aws/instance-family
+          operator: In
+          values:
+            - c5
+            - c5a
+            - c6a
+            - c6i
+            - c7a
+            - c7i
+            - m5
+            - m5a
+            - m6a
+            - m6i
+            - m7a
+            - m7i
+            - r5
+            - r5a
+            - r6a
+            - r6i
+            - r7a
+            - r7i
+        - key: karpenter.k8s.aws/instance-size
+          operator: In
+          values:
+            - large
+            - xlarge
+      startupTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
+      expireAfter: 24h
+  limits:
+    cpu: "6"
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+    budgets:
+      - nodes: 10%

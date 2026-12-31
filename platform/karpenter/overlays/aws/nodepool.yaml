@@ -1,0 +1,88 @@
+# The NodePool general (Phase 3 step 2.3; ADR 3008): the worker nodes for everything
+# the system node group rl-use1-sys does not run. The values are the agent's choice,
+# each following the plan, a decided quota or Karpenter's documented defaults, and
+# reversible in a pull request (step 2.3 spec, "Approach").
+#
+# - Spot first, on-demand as the fallback: Karpenter prefers spot when both capacity
+#   types are allowed.
+# - amd64 only: the WordPress image is built for amd64 alone.
+# - PENDING the operator, decision 3 of the step 1.9 spec (the allowed instance
+#   families): the families below are its option A, recommended, less t3 and t3a,
+#   which only the managed node group uses; option B would replace this requirement
+#   with instance categories c, m and r and a minimum generation. Sizes from large to
+#   2xlarge.
+# - The startup taint of ADR 3003: no pod is scheduled on a new node until the Cilium
+#   agent runs there and removes the taint.
+# - PENDING the operator, decision 3 of the step 2.3 spec (proposed in
+#   russetleaf-docs #781, pending): limits.cpu 10, its option A, recommended, lowered from the spec's
+#   16 so that with the NodePool web's 6 (nodepool-web.yaml, WordPress's pool, step
+#   1.4 spec decision 2: C) the two stay within the Spot vCPU quota of 16 from step
+#   0.1, and Karpenter never launches more than the account's quota lets it run.
+#   Option B restores 16; option C restores 16 and raises the quota to 22.
+# - Consolidation of empty and underused nodes after a minute, the default budget of
+#   10% of the nodes written out, and nodes replaced after 24 hours, since no demo
+#   lasts a day and an older node is a leftover.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: general
+spec:
+  template:
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: general
+      requirements:
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values:
+            - spot
+            - on-demand
+        - key: kubernetes.io/arch
+          operator: In
+          values:
+            - amd64
+        - key: kubernetes.io/os
+          operator: In
+          values:
+            - linux
+        - key: karpenter.k8s.aws/instance-family
+          operator: In
+          values:
+            - c5
+            - c5a
+            - c6a
+            - c6i
+            - c7a
+            - c7i
+            - m5
+            - m5a
+            - m6a
+            - m6i
+            - m7a
+            - m7i
+            - r5
+            - r5a
+            - r6a
+            - r6i
+            - r7a
+            - r7i
+        - key: karpenter.k8s.aws/instance-size
+          operator: In
+          values:
+            - large
+            - xlarge
+            - 2xlarge
+      startupTaints:
+        - key: node.cilium.io/agent-not-ready
+          value: "true"
+          effect: NoExecute
+      expireAfter: 24h
+  limits:
+    cpu: "10"
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+    budgets:
+      - nodes: 10%
