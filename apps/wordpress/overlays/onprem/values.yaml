@@ -17,7 +17,7 @@ site:
   title: RussetLeaf
 
 install:
-  # PENDING: the WordPress user naming rule (rl-<role>), proposed to the operator.
+  # The naming standard's rule for WordPress users, rl-<role> (decided 2026-12-27).
   adminUser: rl-admin
   # A Google group (step 5.2; named as step 5.12's decision on group names settles).
   adminEmail: russetleaf-wordpress-admin@russetleaf.dev
@@ -35,9 +35,12 @@ mail:
   # verifies.
   fromName: RussetLeaf
 
-# PENDING: decision 8; bucket-root is option A, the recommendation.
-privacyExports:
-  location: bucket-root
+# Personal-data exports need no value here: by step 5.2 decision 8A (2026-12-29) the
+# image's privacy-exports must-use plugin always writes them to the media bucket's root,
+# wp-personal-data-exports/, outside uploads/*. The privacyExports value is removed from
+# the chart by russetleaf-wordpress pull request #40 (agent/5.2-wordpress-deploy-fix),
+# which merges first: until it does, the chart on the russetleaf-wordpress prep branches
+# still requires privacyExports.location.
 
 replicaCount: 2
 
@@ -50,7 +53,7 @@ placement:
 apache:
   maxRequestWorkers: 10
 
-# Decision 4A: set to false once a test pod runs with user namespaces on the nodes.
+# Decision 4A (answered 2026-12-27): set to false once a test pod runs with user namespaces on the nodes.
 hostUsers: null
 
 exporter:
