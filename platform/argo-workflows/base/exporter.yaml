@@ -77,8 +77,15 @@ spec:
       app.kubernetes.io/name: online-eval-exporter
   template:
     metadata:
+      # The labels Kyverno's require-labels asks of a pod. The kustomization's labels
+      # (part-of and env) reach the Deployment's own metadata but not its pod template,
+      # since they set neither includeSelectors nor includeTemplates, so the template
+      # names them itself, as the workflow pods' do (overlays/onprem/values.yaml,
+      # workflowDefaults).
       labels:
         app.kubernetes.io/name: online-eval-exporter
+        app.kubernetes.io/part-of: argo-workflows
+        env: prod
     spec:
       automountServiceAccountToken: false
       securityContext:
