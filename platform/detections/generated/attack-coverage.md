@@ -17,11 +17,21 @@ The [MITRE ATT&CK® terms of use](https://attack.mitre.org/resources/legal-and-b
 | Technique | Tactics | Detections |
 | --- | --- | --- |
 | [T1053.007](https://attack.mitre.org/techniques/T1053/007/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |
+| [T1078.004](https://attack.mitre.org/techniques/T1078/004/) | initial-access, persistence, privilege-escalation | AwsBreakGlassSession (Sigma); AwsConsoleSignInWithoutMfa (Sigma); AwsRootUserActivity (Sigma) |
 | [T1098.001](https://attack.mitre.org/techniques/T1098/001/) | credential-access, persistence | KubeTokenSecretCreated (Sigma) |
+| [T1098.003](https://attack.mitre.org/techniques/T1098/003/) | persistence, privilege-escalation | AwsIamPolicyChanged (Sigma) |
 | [T1098.006](https://attack.mitre.org/techniques/T1098/006/) | persistence, privilege-escalation | KubeRBACChangedOutsideArgoCD (Sigma) |
+| [T1110](https://attack.mitre.org/techniques/T1110/) | credential-access | AwsConsoleAuthenticationFailures (Sigma) |
+| [T1485](https://attack.mitre.org/techniques/T1485/) | impact | AwsKmsKeyDisabledOrScheduledForDeletion (Sigma) |
+| [T1526](https://attack.mitre.org/techniques/T1526/) | discovery | AwsUnauthorizedApiCalls (Sigma) |
+| [T1530](https://attack.mitre.org/techniques/T1530/) | collection, exfiltration | AwsS3BucketPolicyChanged (Sigma) |
+| [T1537](https://attack.mitre.org/techniques/T1537/) | collection, exfiltration | AwsS3BucketPolicyChanged (Sigma) |
 | [T1546](https://attack.mitre.org/techniques/T1546/) | persistence, privilege-escalation | KubeAdmissionWebhookChanged (Sigma) |
 | [T1552.007](https://attack.mitre.org/techniques/T1552/007/) | credential-access | KubeUnexpectedSecretRead (Sigma) |
+| [T1580](https://attack.mitre.org/techniques/T1580/) | discovery | AwsUnauthorizedApiCalls (Sigma) |
 | [T1609](https://attack.mitre.org/techniques/T1609/) | execution | KubeExecIntoProdPod (Sigma) |
 | [T1610](https://attack.mitre.org/techniques/T1610/) | execution, persistence | KubeWorkloadCreatedOutsideArgoCD (Sigma) |
 | [T1613](https://attack.mitre.org/techniques/T1613/) | discovery | KubeAnonymousOrForbiddenSpike (Sigma) |
-| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | KubeAuditLogMissing (LogQL) |
+| [T1685](https://attack.mitre.org/techniques/T1685/) | defense-impairment | KubeAuditLogMissing (LogQL); AwsConfigChanged (Sigma) |
+| [T1685.002](https://attack.mitre.org/techniques/T1685/002/) | defense-impairment | AwsCloudTrailChanged (Sigma) |
+| [T1686.001](https://attack.mitre.org/techniques/T1686/001/) | defense-impairment | AwsNetworkAclChanged (Sigma); AwsNetworkGatewayChanged (Sigma); AwsRouteTableChanged (Sigma); AwsSecurityGroupChanged (Sigma); AwsVpcBlockPublicAccessChanged (Sigma); AwsVpcChanged (Sigma) |

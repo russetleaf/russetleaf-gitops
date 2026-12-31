@@ -1,5 +1,8 @@
 # The GuardDuty finding types the project routes into the tenant security, each with its
-# ATT&CK tags in Sigma's form, for tools/attack_map.py (step 7.15). Empty until the AWS
-# forwarding path (spec 7.15, decision 1) and the AWS rules are built; each finding type
-# the EventBridge rule forwards is added here then, with its tactics and techniques.
+# ATT&CK tags in Sigma's form, for tools/attack_map.py (step 7.15). The forwarding path
+# (spec 7.15, decision 1) sends every finding, as job=aws-guardduty, and step 2.1b's
+# EventBridge alert already posts medium and higher findings to #rl-security, so no
+# Sigma rule alerts on them again. Still empty: each finding type's tactics and
+# techniques need a published mapping to quote, which is not yet chosen; a finding type
+# is added here, with its source, when it is.
 findings: []

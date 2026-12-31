@@ -1,0 +1,35 @@
+title: AwsConfigChanged
+id: 088b0826-0dd3-4589-8000-8c8e401bcfd7
+status: stable
+description: AWS Config's recorder or delivery channel was stopped, changed or deleted (CIS CloudWatch.9). Config records every resource's history for the Security Hub checks; stopping it hides later changes.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-9
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsConfigChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1685
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.9's filter: {($.eventSource=config.amazonaws.com) &&
+  # (($.eventName=StopConfigurationRecorder) || ($.eventName=DeleteDeliveryChannel) ||
+  # ($.eventName=PutDeliveryChannel) || ($.eventName=PutConfigurationRecorder))}
+  selection:
+    eventSource: config.amazonaws.com
+    eventName:
+      - StopConfigurationRecorder
+      - DeleteDeliveryChannel
+      - PutDeliveryChannel
+      - PutConfigurationRecorder
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply, or AWS Config's own service-linked set-up
+level: high

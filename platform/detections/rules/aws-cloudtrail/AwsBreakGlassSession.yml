@@ -1,0 +1,32 @@
+title: AwsBreakGlassSession
+id: 8fd7dfcf-7792-48a5-877a-5ad81bfdd8e0
+status: stable
+description: A session of the break-glass permission set's role started, in the console or the CLI (step 2.1b decision 8). The break-glass access is used only when IAM Identity Center's normal access fails, and every use is an incident or a recorded test.
+summary: "{{ $labels.user_name }} started a break-glass session in {{ $labels.account_id }} from {{ $labels.source_ip }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/singlesignon/latest/userguide/logging-using-cloudtrail.html
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsBreakGlassSession.md
+tags:
+  - attack.initial-access
+  - attack.privilege-escalation
+  - attack.t1078.004
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # The permission set's role is aws-reserved/sso.amazonaws.com/AWSReservedSSO_break-glass_<id>,
+  # the prefix the console sign-in alert of step 2.1b matches (envs/security/alerts.tf)
+  selection:
+    eventSource: sts.amazonaws.com
+    eventName: AssumeRoleWithSAML
+    requestParameters.roleArn|contains: /AWSReservedSSO_break-glass_
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.userName
+  - sourceIPAddress
+falsepositives:
+  - The break-glass test, recorded beforehand
+level: high

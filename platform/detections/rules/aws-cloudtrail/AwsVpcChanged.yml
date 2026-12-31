@@ -1,0 +1,39 @@
+title: AwsVpcChanged
+id: b8f87537-3b3b-4b49-8471-520028ec8674
+status: stable
+description: A VPC, a VPC peering connection or a VPC's ClassicLink was created, changed or deleted (CIS CloudWatch.14). VPCs change through OpenTofu; any other change may join networks the design keeps apart.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-14
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsVpcChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.14's filter: the eleven VPC calls
+  selection:
+    eventName:
+      - CreateVpc
+      - DeleteVpc
+      - ModifyVpcAttribute
+      - AcceptVpcPeeringConnection
+      - CreateVpcPeeringConnection
+      - DeleteVpcPeeringConnection
+      - RejectVpcPeeringConnection
+      - AttachClassicLinkVpc
+      - DetachClassicLinkVpc
+      - DisableVpcClassicLink
+      - EnableVpcClassicLink
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium

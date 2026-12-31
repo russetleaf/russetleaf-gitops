@@ -5,6 +5,150 @@ groups:
 - name: security-detections
   interval: 1m
   rules:
+  - alert: AwsBreakGlassSession
+    expr: sum by (account_id, user_name, source_ip) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`sts.amazonaws.com` and event_name=`AssumeRoleWithSAML` and role_arn=~`(?i).*/AWSReservedSSO_break\-glass_.*` | line_format "{{.account_id}} {{.user_name}} {{.source_ip}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_name }} started a break-glass session in {{ $labels.account_id }} from {{ $labels.source_ip }}'
+      description: A session of the break-glass permission set's role started, in the console or the CLI (step 2.1b decision 8). The break-glass access is used only when IAM Identity Center's normal access fails, and every use is an incident or a recorded test.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsBreakGlassSession.md
+  - alert: AwsCloudTrailChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`CreateTrail` or event_name=`UpdateTrail` or event_name=`DeleteTrail` or event_name=`StartLogging` or event_name=`StopLogging` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A trail was created, changed, deleted, started or stopped (CIS CloudWatch.5). The organization trail changes only through OpenTofu; any other change, above all StopLogging or DeleteTrail, is a possible attempt to hide activity.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsCloudTrailChanged.md
+  - alert: AwsConfigChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`config.amazonaws.com` and (event_name=`StopConfigurationRecorder` or event_name=`DeleteDeliveryChannel` or event_name=`PutDeliveryChannel` or event_name=`PutConfigurationRecorder`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: AWS Config's recorder or delivery channel was stopped, changed or deleted (CIS CloudWatch.9). Config records every resource's history for the Security Hub checks; stopping it hides later changes.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsConfigChanged.md
+  - alert: AwsConsoleAuthenticationFailures
+    expr: sum by (account_id, user_arn, source_ip) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`ConsoleLogin` and error_message=`Failed authentication` | line_format "{{.account_id}} {{.user_arn}} {{.source_ip}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: A failed console sign-in to {{ $labels.account_id }} as {{ $labels.user_arn }} from {{ $labels.source_ip }}
+      description: A console sign-in failed authentication (CIS CloudWatch.6). A mistyped password, or a password-guessing attempt against a root user or an IAM user.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsConsoleAuthenticationFailures.md
+  - alert: AwsConsoleSignInWithoutMfa
+    expr: sum by (account_id, user_arn, source_ip) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`ConsoleLogin` and user_type=`IAMUser` and console_login=`Success` and mfa_used!=`Yes` | line_format "{{.account_id}} {{.user_arn}} {{.source_ip}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} signed in to the console of {{ $labels.account_id }} without MFA from {{ $labels.source_ip }}'
+      description: An IAM user signed in to the console without MFA (CIS CloudWatch.3). People sign in through IAM Identity Center with security keys, so an IAM user's console sign-in is unexpected, and one without MFA is a possible stolen password.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsConsoleSignInWithoutMfa.md
+  - alert: AwsIamPolicyChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`iam.amazonaws.com` and (event_name=`DeleteGroupPolicy` or event_name=`DeleteRolePolicy` or event_name=`DeleteUserPolicy` or event_name=`PutGroupPolicy` or event_name=`PutRolePolicy` or event_name=`PutUserPolicy` or event_name=`CreatePolicy` or event_name=`DeletePolicy` or event_name=`CreatePolicyVersion` or event_name=`DeletePolicyVersion` or event_name=`AttachRolePolicy` or event_name=`DetachRolePolicy` or event_name=`AttachUserPolicy` or event_name=`DetachUserPolicy` or event_name=`AttachGroupPolicy` or event_name=`DetachGroupPolicy`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: An IAM policy was created, changed, attached, detached or deleted (CIS CloudWatch.4). Policies change through OpenTofu; a change by any other identity is a possible privilege escalation or persistence.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsIamPolicyChanged.md
+  - alert: AwsKmsKeyDisabledOrScheduledForDeletion
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`kms.amazonaws.com` and (event_name=`DisableKey` or event_name=`ScheduleKeyDeletion`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A customer managed KMS key was disabled or scheduled for deletion (CIS CloudWatch.7). Data encrypted under the key becomes unreadable; outside a planned retirement, a possible destructive attack.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsKmsKeyDisabledOrScheduledForDeletion.md
+  - alert: AwsNetworkAclChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`CreateNetworkAcl` or event_name=`CreateNetworkAclEntry` or event_name=`DeleteNetworkAcl` or event_name=`DeleteNetworkAclEntry` or event_name=`ReplaceNetworkAclEntry` or event_name=`ReplaceNetworkAclAssociation` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A network ACL or one of its entries was created, changed or deleted (CIS CloudWatch.11). Network ACLs change through OpenTofu; any other change may open a path into the accounts.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsNetworkAclChanged.md
+  - alert: AwsNetworkGatewayChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`CreateCustomerGateway` or event_name=`DeleteCustomerGateway` or event_name=`AttachInternetGateway` or event_name=`CreateInternetGateway` or event_name=`DeleteInternetGateway` or event_name=`DetachInternetGateway` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A customer or internet gateway was created, attached, detached or deleted (CIS CloudWatch.12). Gateways change through OpenTofu; any other change may open a path between a VPC and the internet.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsNetworkGatewayChanged.md
+  - alert: AwsRootUserActivity
+    expr: sum by (account_id, event_name, source_ip) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | user_type=`Root` and invoked_by=`` and event_type!=`AwsServiceEvent` | line_format "{{.account_id}} {{.event_name}} {{.source_ip}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: The root user of {{ $labels.account_id }} called {{ $labels.event_name }} from {{ $labels.source_ip }}
+      description: A root user signed in or made a call (CIS CloudWatch.1). The root users are used only for the tasks that need them, recorded beforehand; anything else is a possible account takeover.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsRootUserActivity.md
+  - alert: AwsRouteTableChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`ec2.amazonaws.com` and (event_name=`CreateRoute` or event_name=`CreateRouteTable` or event_name=`ReplaceRoute` or event_name=`ReplaceRouteTableAssociation` or event_name=`DeleteRouteTable` or event_name=`DeleteRoute` or event_name=`DisassociateRouteTable`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A route or route table was created, changed, disassociated or deleted (CIS CloudWatch.13). Routes change through OpenTofu; any other change may send traffic around the network's controls.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsRouteTableChanged.md
+  - alert: AwsS3BucketPolicyChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`s3.amazonaws.com` and (event_name=`PutBucketAcl` or event_name=`PutBucketPolicy` or event_name=`PutBucketCors` or event_name=`PutBucketLifecycle` or event_name=`PutBucketReplication` or event_name=`DeleteBucketPolicy` or event_name=`DeleteBucketCors` or event_name=`DeleteBucketLifecycle` or event_name=`DeleteBucketReplication`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A bucket's policy, ACL, CORS, lifecycle or replication was changed (CIS CloudWatch.8). Buckets change through OpenTofu; any other change may open a bucket to read or copy its data out.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsS3BucketPolicyChanged.md
+  - alert: AwsSecurityGroupChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`AuthorizeSecurityGroupIngress` or event_name=`AuthorizeSecurityGroupEgress` or event_name=`RevokeSecurityGroupIngress` or event_name=`RevokeSecurityGroupEgress` or event_name=`CreateSecurityGroup` or event_name=`DeleteSecurityGroup` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A security group or one of its rules was created, changed or deleted (CIS CloudWatch.10). Security groups change through OpenTofu; any other change may open a path into the accounts.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsSecurityGroupChanged.md
+  - alert: AwsUnauthorizedApiCalls
+    expr: sum by (account_id, user_arn, event_name, error_code) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | error_code=~`(?i).*UnauthorizedOperation$` or error_code=~`(?i)^AccessDenied.*` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}} {{.error_code}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} was refused {{ $labels.event_name }} ({{ $labels.error_code }}) in {{ $labels.account_id }}'
+      description: A call was refused as unauthorized or access denied (CIS CloudWatch.2). Repeated refusals for one identity point to a probe with stolen credentials, or to a role missing a permission.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsUnauthorizedApiCalls.md
+  - alert: AwsVpcBlockPublicAccessChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_source=`ec2.amazonaws.com` and (event_name=`CreateVpcBlockPublicAccessExclusion` or event_name=`ModifyVpcBlockPublicAccessExclusion` or event_name=`DeleteVpcBlockPublicAccessExclusion` or event_name=`ModifyVpcBlockPublicAccessOptions`) | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A VPC Block Public Access exclusion was created, changed or deleted, or its options changed. The organization's declarative policy (step 2.0) sets Block Public Access; an exclusion opens a VPC or subnet to the internet.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsVpcBlockPublicAccessChanged.md
+  - alert: AwsVpcChanged
+    expr: sum by (account_id, user_arn, event_name) (count_over_time({job=`aws-cloudtrail`} | json event_source="detail.eventSource", event_name="detail.eventName", event_type="detail.eventType", error_code="detail.errorCode", error_message="detail.errorMessage", user_type="detail.userIdentity.type", user_arn="detail.userIdentity.arn", user_name="detail.userIdentity.userName", invoked_by="detail.userIdentity.invokedBy", mfa_used="detail.additionalEventData.MFAUsed", console_login="detail.responseElements.ConsoleLogin", role_arn="detail.requestParameters.roleArn", source_ip="detail.sourceIPAddress", account_id="detail.recipientAccountId", aws_region="detail.awsRegion" | event_name=`CreateVpc` or event_name=`DeleteVpc` or event_name=`ModifyVpcAttribute` or event_name=`AcceptVpcPeeringConnection` or event_name=`CreateVpcPeeringConnection` or event_name=`DeleteVpcPeeringConnection` or event_name=`RejectVpcPeeringConnection` or event_name=`AttachClassicLinkVpc` or event_name=`DetachClassicLinkVpc` or event_name=`DisableVpcClassicLink` or event_name=`EnableVpcClassicLink` | line_format "{{.account_id}} {{.user_arn}} {{.event_name}}" [5m])) > 0
+    labels:
+      severity: warning
+      team: security
+    annotations:
+      summary: '{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}'
+      description: A VPC, a VPC peering connection or a VPC's ClassicLink was created, changed or deleted (CIS CloudWatch.14). VPCs change through OpenTofu; any other change may join networks the design keeps apart.
+      runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsVpcChanged.md
   - alert: KubeAdmissionWebhookChanged
     expr: sum by (resource, name, user) (count_over_time({job=`kube-audit`} | json stage="stage", verb="verb", user="user.username", namespace="objectRef.namespace", resource="objectRef.resource", subresource="objectRef.subresource", name="objectRef.name", api_group="objectRef.apiGroup", code="responseStatus.code", uri="requestURI" | (resource=`validatingwebhookconfigurations` or resource=`mutatingwebhookconfigurations`) and (verb=`create` or verb=`update` or verb=`patch` or verb=`delete` or verb=`deletecollection`) and stage!=`RequestReceived` and user!=`system:serviceaccount:argocd:argocd-application-controller` and user!=`system:serviceaccount:cert-manager:cert-manager-cainjector` and user!=`system:serviceaccount:external-secrets:external-secrets-cert-controller` and user!=`system:serviceaccount:monitoring:monitoring-kube-prometheus-admission` and user!=`system:serviceaccount:keda:keda-operator` | line_format "{{.resource}} {{.name}} {{.user}}" [5m])) > 0
     labels:

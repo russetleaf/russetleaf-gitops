@@ -1,0 +1,30 @@
+title: AwsConsoleAuthenticationFailures
+id: 1af8cf55-f6bc-4793-8af0-109140a71f08
+status: stable
+description: A console sign-in failed authentication (CIS CloudWatch.6). A mistyped password, or a password-guessing attempt against a root user or an IAM user.
+summary: "A failed console sign-in to {{ $labels.account_id }} as {{ $labels.user_arn }} from {{ $labels.source_ip }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-6
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsConsoleAuthenticationFailures.md
+tags:
+  - attack.credential-access
+  - attack.t1110
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.6's filter: {($.eventName=ConsoleLogin) &&
+  # ($.errorMessage="Failed authentication")}
+  selection:
+    eventName: ConsoleLogin
+    errorMessage: Failed authentication
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - sourceIPAddress
+falsepositives:
+  - A mistyped password by the operator, recorded in the session
+level: medium

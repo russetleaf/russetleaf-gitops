@@ -1,0 +1,46 @@
+title: AwsIamPolicyChanged
+id: 65debd9d-5a5b-49d0-a71e-50d09e86d708
+status: stable
+description: An IAM policy was created, changed, attached, detached or deleted (CIS CloudWatch.4). Policies change through OpenTofu; a change by any other identity is a possible privilege escalation or persistence.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-4
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsIamPolicyChanged.md
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1098.003
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.4's filter: the sixteen IAM policy calls on iam.amazonaws.com
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName:
+      - DeleteGroupPolicy
+      - DeleteRolePolicy
+      - DeleteUserPolicy
+      - PutGroupPolicy
+      - PutRolePolicy
+      - PutUserPolicy
+      - CreatePolicy
+      - DeletePolicy
+      - CreatePolicyVersion
+      - DeletePolicyVersion
+      - AttachRolePolicy
+      - DetachRolePolicy
+      - AttachUserPolicy
+      - DetachUserPolicy
+      - AttachGroupPolicy
+      - DetachGroupPolicy
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply, or IAM Identity Center provisioning a permission set's role
+level: medium

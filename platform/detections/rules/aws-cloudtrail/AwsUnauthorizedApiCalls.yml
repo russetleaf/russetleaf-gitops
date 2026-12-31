@@ -1,0 +1,33 @@
+title: AwsUnauthorizedApiCalls
+id: 53d65b88-24fb-4200-97fa-eb33a8e29093
+status: stable
+description: A call was refused as unauthorized or access denied (CIS CloudWatch.2). Repeated refusals for one identity point to a probe with stolen credentials, or to a role missing a permission.
+summary: "{{ $labels.user_arn }} was refused {{ $labels.event_name }} ({{ $labels.error_code }}) in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-2
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsUnauthorizedApiCalls.md
+tags:
+  - attack.discovery
+  - attack.t1580
+  - attack.t1526
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.2's filter: {($.errorCode="*UnauthorizedOperation") ||
+  # ($.errorCode="AccessDenied*")}
+  selection:
+    - errorCode|endswith: UnauthorizedOperation
+    - errorCode|startswith: AccessDenied
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+  - errorCode
+falsepositives:
+  - A role or a person missing a permission the task needs
+  - The console reading a page the permission set may not read
+level: medium

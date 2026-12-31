@@ -1,0 +1,32 @@
+title: AwsKmsKeyDisabledOrScheduledForDeletion
+id: 1bb09314-dcf6-4439-8a05-5db9991e524f
+status: stable
+description: A customer managed KMS key was disabled or scheduled for deletion (CIS CloudWatch.7). Data encrypted under the key becomes unreadable; outside a planned retirement, a possible destructive attack.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-7
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsKmsKeyDisabledOrScheduledForDeletion.md
+tags:
+  - attack.impact
+  - attack.t1485
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.7's filter: {($.eventSource=kms.amazonaws.com) &&
+  # (($.eventName=DisableKey) || ($.eventName=ScheduleKeyDeletion))}
+  selection:
+    eventSource: kms.amazonaws.com
+    eventName:
+      - DisableKey
+      - ScheduleKeyDeletion
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - A key retired through OpenTofu
+level: high

@@ -1,0 +1,34 @@
+title: AwsNetworkGatewayChanged
+id: 6be5052e-8b8e-4f13-a493-68ebad437781
+status: stable
+description: A customer or internet gateway was created, attached, detached or deleted (CIS CloudWatch.12). Gateways change through OpenTofu; any other change may open a path between a VPC and the internet.
+summary: "{{ $labels.user_arn }} called {{ $labels.event_name }} in {{ $labels.account_id }}"
+author: RussetLeaf
+date: 2026-12-29
+references:
+  - https://docs.aws.amazon.com/securityhub/latest/userguide/cloudwatch-controls.html#cloudwatch-12
+  - https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/AwsNetworkGatewayChanged.md
+tags:
+  - attack.defense-impairment
+  - attack.t1686.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  # CloudWatch.12's filter: the six gateway calls
+  selection:
+    eventName:
+      - CreateCustomerGateway
+      - DeleteCustomerGateway
+      - AttachInternetGateway
+      - CreateInternetGateway
+      - DeleteInternetGateway
+      - DetachInternetGateway
+  condition: selection
+fields:
+  - recipientAccountId
+  - userIdentity.arn
+  - eventName
+falsepositives:
+  - An OpenTofu apply
+level: medium
