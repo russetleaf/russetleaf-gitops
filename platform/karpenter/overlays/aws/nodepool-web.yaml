@@ -1,5 +1,5 @@
-# The NodePool web (Phase 3 step 2.3; step 1.4 spec, decision 2, answered C;
-# record pending in russetleaf-docs agent/p3-1.4-d2-record (not yet merged)):
+# The NodePool web (Phase 3 step 2.3; step 1.4 spec, decision 2, decided C
+# (2026-12-29), recorded by russetleaf-docs #1020):
 # WordPress's dedicated nodes, so the internet-facing WordPress pods share a kernel
 # only with other WordPress pods and the node agents, never with a platform pod
 # (host pinning by sensitivity, NIST SP 800-190 section 4.3.4; ADR 1009's 2026-12-29
