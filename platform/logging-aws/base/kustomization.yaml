@@ -1,0 +1,9 @@
+# platform/logging-aws's own objects (step 7.15, decision 1: A), beside Alloy's chart in
+# the same Application: Firehose's access key, the network policy and the HTTPRoute
+# from the public Gateway for aws-events.russetleaf.dev.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret.yaml
+  - networkpolicy.yaml
+  - route.yaml

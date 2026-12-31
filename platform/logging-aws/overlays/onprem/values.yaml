@@ -1,0 +1,184 @@
+# Alloy in logging-aws on rl-onprem (step 7.15, decision 1: A; russetleaf-docs spec
+# 7.15, ADR 1058): one Deployment, apart from the node DaemonSet in logging-host, that
+# receives the security events Firehose rl-org-security-events pushes from Security
+# Tooling (envs/security in russetleaf-infra) at https://aws-events.russetleaf.dev,
+# through the tunnel and the HTTPRoute alloy, and sends them to Loki's security tenant
+# as job=aws-guardduty (GuardDuty findings) or job=aws-cloudtrail (everything else).
+# It is the cluster's only endpoint that AWS reaches, so it runs at the restricted Pod
+# Security level, as the unprivileged user nobody (65534, as the chart's config
+# reloader does), with no host access, no API token and no AWS key.
+fullnameOverride: logging-aws
+
+global:
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+
+alloy:
+  livenessProbe:
+    httpGet:
+      path: /-/ready
+      port: 12345
+    periodSeconds: 30
+    failureThreshold: 3
+  # Every component used here is generally available.
+  stabilityLevel: generally-available
+  enableReporting: false
+  storagePath: /var/lib/alloy
+  mounts:
+    extra:
+      - name: storage
+        mountPath: /var/lib/alloy
+      - name: firehose-key
+        mountPath: /etc/alloy-firehose
+        readOnly: true
+  extraPorts:
+    - name: firehose
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    # PENDING THE OPERATOR: the CPU limit departs from ADR 1026, whose list of workloads
+    # allowed a CPU limit (llama.cpp, the CI runners, k6) does not include this Alloy. It
+    # is the same question as decision 3 of the Phase 3 step 2.2 spec (a controller's CPU
+    # limit), in russetleaf-docs pull request #636, which lists this limit with the others
+    # it found; it is not the agent's choice. The case for it: this is the cluster's only
+    # public endpoint whose callers are machines (threat model B15), so a flood of requests
+    # from the internet must not take the CPU that etcd and the platform need on the same
+    # node, and the threat model's B15 denial-of-service row counts Alloy's CPU and memory
+    # limits. Until the operator answers, the 500m limit stays as first built; the memory
+    # limit stays either way.
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  configMap:
+    content: |
+      logging {
+        level  = "info"
+        format = "logfmt"
+      }
+
+      // Firehose's access key (ExternalSecret logging-aws-firehose), compared with the
+      // X-Amz-Firehose-Access-Key header of each request.
+      local.file "firehose_key" {
+        filename  = "/etc/alloy-firehose/access-key"
+        is_secret = true
+      }
+
+      // Firehose's HTTP endpoint delivery, at /awsfirehose/api/v1/push. Each record is
+      // one EventBridge event, as JSON.
+      loki.source.awsfirehose "aws" {
+        http {
+          listen_address = "0.0.0.0"
+          listen_port    = 8080
+        }
+        access_key = local.file.firehose_key.content
+        forward_to = [loki.process.aws.receiver]
+      }
+
+      loki.process "aws" {
+        // The event's own time, its source, account and Region.
+        stage.json {
+          expressions = {
+            time       = "time",
+            aws_source = "source",
+            account    = "account",
+            region     = "region",
+          }
+        }
+        stage.timestamp {
+          source            = "time"
+          format            = "RFC3339"
+          action_on_failure = "skip"
+        }
+        stage.static_labels {
+          values = { job = "aws-cloudtrail", app = "aws", env = "prod" }
+        }
+        stage.labels {
+          values = { aws_source = "" }
+        }
+        stage.match {
+          selector = "{aws_source=\"aws.guardduty\"}"
+          stage.static_labels {
+            values = { job = "aws-guardduty" }
+          }
+        }
+        // The account and the Region into structured metadata, not labels.
+        stage.structured_metadata {
+          values = { account = "", region = "" }
+        }
+        stage.label_drop {
+          values = ["aws_source"]
+        }
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      // Alloy pushes to Loki's Service on 3100 with its own tenant_id.
+      // PENDING: switch to Loki's gateway when gitops #140 merges (P1 6.3 decision 7B; 7.16 spec).
+      // PENDING 6.3 decision 25 (pending the operator): this direct push departs from
+      // answered P1 6.3 decision 7B until the switch above.
+      loki.write "loki" {
+        endpoint {
+          url       = "http://logging-loki.logging.svc:3100/loki/api/v1/push"
+          tenant_id = "security"
+        }
+        external_labels = {
+          site    = "dev",
+          cluster = "rl-onprem",
+        }
+      }
+
+controller:
+  type: deployment
+  replicas: 1
+  volumes:
+    extra:
+      - name: storage
+        emptyDir:
+          sizeLimit: 100Mi
+      - name: firehose-key
+        secret:
+          secretName: logging-aws-firehose
+          defaultMode: 0440
+
+# The chart's default security context for the reloader is already restricted
+# (non-root 65534, no capabilities, read-only root filesystem).
+configReloader:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 50Mi
+    limits:
+      memory: 100Mi
+
+image:
+  tag: v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+
+# No discovery: this Alloy reads nothing from the API server.
+rbac:
+  create: false
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+
+crds:
+  create: false
+
+serviceMonitor:
+  enabled: true

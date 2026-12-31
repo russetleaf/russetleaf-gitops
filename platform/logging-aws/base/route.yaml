@@ -1,0 +1,26 @@
+# aws-events.russetleaf.dev (the tunnel's route and DNS record in envs/onprem of
+# russetleaf-infra): only Firehose's POST to loki.source.awsfirehose's path reaches
+# Alloy; every other path or method gets the Gateway's 404.
+# PENDING: step 7.15 decision 6, pending the operator: how Cloudflare Access in front of
+# the hostname admits Firehose if the single-header token is not passed on. The route
+# works only once Access admits Firehose.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: alloy
+  namespace: logging-aws
+spec:
+  parentRefs:
+    - name: ingress-public
+      namespace: ingress
+  hostnames:
+    - aws-events.russetleaf.dev
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /awsfirehose/api/v1/push
+      backendRefs:
+        - name: logging-aws
+          port: 8080
