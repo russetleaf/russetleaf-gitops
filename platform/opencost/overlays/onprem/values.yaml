@@ -115,7 +115,7 @@ opencost:
     provider: custom
     createConfigmap: true
     costModel:
-      description: rl-onprem electricity only (step 7.3, decision 1 A); provisional
+      description: rl-onprem electricity only (option A; PENDING step 7.3 decision 1, reopened 2026-12-30)
       # Quoted, so Helm does not write RAM in exponent form.
       CPU: "0.000369"
       RAM: "0.0000495"
