@@ -51,16 +51,31 @@ Expected: every check passing and the pull request merged; then `true` (if it pr
 
 After the clean-up below, resume the sweep the same way, on a branch `2.6-sweep-resume` with `suspend: false`, and check that the last command prints `false`.
 
-Create the script's ConfigMap and the posts, with the digest staging WordPress runs:
+The posts Jobs run in the image staging WordPress runs, by its digest, read from WordPress's staging overlay. **PENDING:** the overlay `apps/wordpress/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names Phase 1 [step 5.6](https://docs.russetleaf.dev/specs/phase-1/5.6-on-demand-staging/) (on-demand staging) sets when it builds the overlay; neither exists on `main` yet.
+
+First, check the digest before anything is created:
 
 ```bash
 WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-kubectl apply -k perf/ai-burst
-sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/create/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
-kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-create
+echo "${WP_DIGEST}"
 ```
 
-Expected: `configmap/burst-posts`, the three `ciliumnetworkpolicy.cilium.io` objects and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`.
+Expected: `sha256:` followed by 64 hexadecimal characters. If the line is empty, the overlay has no digest: stop here and check the overlay's file before going on.
+
+Then create the script's ConfigMap and the posts. The block reads the digest again, since a logged block runs in a child shell and sees nothing an earlier block set, and creates nothing if the digest is empty:
+
+```bash
+WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
+if [ -z "${WP_DIGEST}" ]; then
+  echo "No WordPress digest in the staging overlay: nothing created"
+else
+  kubectl apply -k perf/ai-burst
+  sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/create/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+  kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-create
+fi
+```
+
+Expected: `configmap/burst-posts`, the three `ciliumnetworkpolicy.cilium.io` objects and `job.batch/burst-posts-create` created, then `job.batch/burst-posts-create condition met`. If it prints `No WordPress digest in the staging overlay: nothing created`, go back to the check above.
 
 Turn the posts' IDs into the ConfigMap `burst-ids` that the sender reads (the IDs are not secret):
 
@@ -72,7 +87,7 @@ kubectl -n wordpress-staging create configmap burst-ids --from-file=ids.txt="${X
 
 Expected: `500`, then `configmap/burst-ids created`.
 
-Each run, once the queue and the summarizer are back at zero, with the digest of the summarizer image staging runs (read from the staging overlay, as WordPress's is above), the run's name and its count. **PENDING:** the overlay `apps/post-summarizer/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names step 2.4's chart sets, as the sweep's value is above, and which image runs the sender waits on step 2.6's decision 1 (the comment at the top of `send-job.yaml`).
+Each run, once the queue and the summarizer are back at zero, with the digest of the summarizer image staging runs (read from the summarizer's staging overlay, in the same way as WordPress's digest above), the run's name and its count. **PENDING:** the overlay `apps/post-summarizer/overlays/onprem-staging/values.yaml` and its `image.digest` key are placeholders for the names step 2.4's chart sets, as the sweep's value is above, and which image runs the sender waits on step 2.6's decision 1 (the comment at the top of `send-job.yaml`).
 
 First, check the digest before anything is created:
 
@@ -101,13 +116,17 @@ Expected: `job.batch/burst-send-burst-200-1 created`, then `job.batch/burst-send
 Between runs, clear the summaries so the next run summarizes every post again:
 
 ```bash
-kubectl -n wordpress-staging delete job burst-posts-reset --ignore-not-found
 WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/reset/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
-kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-posts-reset
+if [ -z "${WP_DIGEST}" ]; then
+  echo "No WordPress digest in the staging overlay: nothing created"
+else
+  kubectl -n wordpress-staging delete job burst-posts-reset --ignore-not-found
+  sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/reset/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+  kubectl -n wordpress-staging wait --for=condition=complete --timeout=10m job/burst-posts-reset
+fi
 ```
 
-Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Summaries cleared on 500 burst-test posts.`
+Expected: `job.batch/burst-posts-reset condition met`; its log ends `Success: Summaries cleared on 500 burst-test posts.` If it prints `No WordPress digest in the staging overlay: nothing created`, go back to the digest check above.
 
 ## Clean-up
 
@@ -115,15 +134,19 @@ After the last run, remove the posts, the tag, the ConfigMaps, the network polic
 
 ```bash
 WP_DIGEST="$(sed -n 's/^  digest: //p' apps/wordpress/overlays/onprem-staging/values.yaml)"
-sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
-kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
-kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
-kubectl delete -k perf/ai-burst
-kubectl -n wordpress-staging delete configmap burst-ids
-rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
+if [ -z "${WP_DIGEST}" ]; then
+  echo "No WordPress digest in the staging overlay: nothing created"
+else
+  sed -e "s/IMAGE_DIGEST/${WP_DIGEST}/" -e 's/ACTION/delete/g' perf/ai-burst/posts-job.yaml | kubectl create -f -
+  kubectl -n wordpress-staging wait --for=condition=complete --timeout=20m job/burst-posts-delete
+  kubectl -n wordpress-staging delete jobs -l 'app.kubernetes.io/name in (burst-posts,burst-send)'
+  kubectl delete -k perf/ai-burst
+  kubectl -n wordpress-staging delete configmap burst-ids
+  rm -f "${XDG_RUNTIME_DIR}/burst-ids.txt"
+fi
 ```
 
-Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs, the ConfigMap `burst-posts`, the three network policies and the ConfigMap `burst-ids` deleted.
+Expected: the delete Job's log ends `Success: 500 burst-test posts and the burst-test tag deleted.`, then the Jobs, the ConfigMap `burst-posts`, the three network policies and the ConfigMap `burst-ids` deleted. If it prints `No WordPress digest in the staging overlay: nothing created`, nothing was removed: go back to the digest check above, then run this block again.
 
 ## Network flows
 
