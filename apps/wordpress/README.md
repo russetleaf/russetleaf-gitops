@@ -46,7 +46,7 @@ Decision 4, user namespaces, was answered 4A on 2026-12-27 (test them now): `hos
 
 The administrator's user name `rl-admin` follows the naming standard's rule for WordPress users, `rl-<role>`, decided on 2026-12-27.
 
-Decision 8, personal-data exports, is answered (option A, 2026-12-29): the image's must-use plugin `privacy-exports` always writes the exports to the media bucket's root, `wp-personal-data-exports/`, outside `uploads/*`, and the `privacyExports` value is removed from the chart by decision 8A, so the overlay sets none. This depends on `russetleaf-wordpress` pull request [#40](https://github.com/russetleaf/russetleaf-wordpress/pull/40) (`agent/5.2-wordpress-deploy-fix`) merging first: until it does, the chart on the `russetleaf-wordpress` prep branches still requires `privacyExports.location`.
+Decision 8, personal-data exports, is answered (option A, 2026-12-29): the image's must-use plugin `privacy-exports` always writes the exports to the media bucket's root, `wp-personal-data-exports/`, outside `uploads/*`, so the overlay sets no export location. The `privacyExports` value is removed from the chart by `russetleaf-wordpress` pull request [#40](https://github.com/russetleaf/russetleaf-wordpress/pull/40) (`agent/5.2-wordpress-deploy-fix`), which merges first: until it does, the chart on the `russetleaf-wordpress` prep branches still requires `privacyExports.location`.
 
 ## References
 
