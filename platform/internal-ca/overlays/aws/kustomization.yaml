@@ -1,0 +1,26 @@
+# The internal CA on rl-use1 (Phase 3 step 2.4; ADR 1028): the on-premises issuers and
+# bundle, with the CA certificates' common names naming this cluster, so a certificate
+# from one site is never mistaken for the other's. The root is created by cert-manager at
+# each demo-up and dies with the cluster at demo-down: nothing outside the cluster trusts
+# it, so it has no copy in Bitwarden, unlike the on-premises root.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  - target:
+      group: cert-manager.io
+      kind: Certificate
+      name: internal-ca-root
+    patch: |-
+      - op: replace
+        path: /spec/commonName
+        value: RussetLeaf rl-use1 internal root CA
+  - target:
+      group: cert-manager.io
+      kind: Certificate
+      name: internal-ca-intermediate
+    patch: |-
+      - op: replace
+        path: /spec/commonName
+        value: RussetLeaf rl-use1 internal intermediate CA

@@ -63,7 +63,8 @@ resources:
     cpu: 200m
     memory: 128Mi
 
-# The ServiceMonitor waits for monitoring on EKS (Phase 3 step 2.4), since the Prometheus
-# Operator's CRDs do not exist on rl-use1 before then.
+# The ServiceMonitor, now that monitoring runs on EKS (Phase 3 step 2.4): the Prometheus
+# Operator's CRDs come from prometheus-operator-crds, synced in an earlier wave, and
+# Prometheus reads ServiceMonitors from every namespace.
 serviceMonitor:
-  enabled: false
+  enabled: true

@@ -16,10 +16,10 @@ prometheus:
   prometheusSpec:
     image:
       sha: 733d21052814f68f8d65a336342f7f6e946a9c0575cf5a61da8a5f81dec9dba7
-    # Prometheus and Alertmanager keep their data on rl-onprem-cp03 (role=main).
+    # Where Prometheus and Alertmanager keep their data (the node and the StorageClass)
+    # is in placement-values.yaml, which only rl-onprem's Application lists.
     nodeSelector:
       kubernetes.io/os: linux
-      role: main
     retention: 15d
     retentionSize: 20GiB
     # The control-plane agents' remote writes (base/control-plane-agent.yaml); until
@@ -38,7 +38,6 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: local-path
           accessModes: ["ReadWriteOnce"]
           resources:
             requests:
@@ -57,11 +56,9 @@ alertmanager:
       sha: 5d57a25a99ac084a36319709404298a93cfe6f04b676724828457059aeb82983
     nodeSelector:
       kubernetes.io/os: linux
-      role: main
     storage:
       volumeClaimTemplate:
         spec:
-          storageClassName: local-path
           accessModes: ["ReadWriteOnce"]
           resources:
             requests:

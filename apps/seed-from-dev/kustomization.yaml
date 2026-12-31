@@ -1,0 +1,61 @@
+# The seed Job of aws.russetleaf.dev (Phase 3 step 3.2): copies russetleaf.dev's latest
+# database dump and its media into the demo stack, once for the first demo and again
+# only by a deliberate manual sync of the Application seed-from-dev
+# (bootstrap/aws/seed-from-dev.yaml), which has no automated sync. Every other demo-up
+# restores the newest final snapshot instead (step 1.6) and never runs this Job.
+#
+# The values below are the ones that carry a part AWS or another step assigns. Each
+# PENDING value is listed in README.md beside this file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress
+labels:
+  - pairs:
+      app.kubernetes.io/name: seed-from-dev
+      app.kubernetes.io/part-of: wordpress
+      env: prod
+    includeSelectors: false
+resources:
+  - serviceaccount.yaml
+  - networkpolicy.yaml
+  - job.yaml
+# The same tags and digests as apps/db-setup/kustomization.yaml.
+images:
+  - name: docker.io/amazon/aws-cli
+    newTag: 2.44.10@sha256:6666d51cf623c206e4539b35bcedffa80114c2440a0322bf268921e7565b8ec9
+  - name: docker.io/library/mariadb
+    newTag: 11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+  # PENDING the first wordpress image build (Phase 1 step 5.1): its tag, in the
+  # v<major>.<minor>.<patch> form of the step 5.1 spec's decision 8, and its digest, the
+  # same image as image.digest in apps/wordpress/overlays/aws/values.yaml, promoted
+  # with it (step 5.3).
+  - name: ghcr.io/russetleaf/russetleaf-wordpress
+    newTag: v0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000
+generatorOptions:
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: seed-from-dev-config
+    literals:
+      # PENDING (blocked by Phase 1 step 4.5): russetleaf.dev's dump bucket,
+      # rl-onprem-db-backups-<suffix> in russetleaf-onprem, and the dumps' prefix and
+      # name, which step 4.5 fixes ("databases: [wordpress]", gzip, under mariadb/).
+      - BACKUP_BUCKET=rl-onprem-db-backups-pending
+      - BACKUP_PREFIX=mariadb/
+      - BACKUP_SUFFIX=.sql.gz
+      # russetleaf.dev's media bucket (Phase 1 step 2.3), read only.
+      # PENDING: its suffix, read from envs/onprem's output when the grant of step 1.7
+      # is applied; the suffix is not a secret, but it is written here only once the
+      # bucket policy that names rl-aws-seed-job-copy exists.
+      - MEDIA_SOURCE_BUCKET=rl-onprem-media-pending
+      # PENDING: rl-aws-media-<suffix> from step 1.2 (envs/aws-edge's output), the same
+      # value as media.bucket in apps/wordpress/overlays/aws/values.yaml.
+      - MEDIA_TARGET_BUCKET=rl-aws-media-pending
+      # PENDING: the proxy endpoint of rl-aws-wordpress (step 1.6 output
+      # db_proxy_endpoint), the same value as database.host in the WordPress values.
+      - PROXY_HOST=rl-aws-wordpress.proxy-pending.us-east-1.rds.amazonaws.com
+      # PENDING: the Valkey primary endpoint (step 1.6), the same value as cache.host in
+      # the WordPress values.
+      - CACHE_HOST=master.rl-aws-wordpress.pending.use1.cache.amazonaws.com
+      # PENDING (decision 1 of the step 3.2 spec): SEED_PERSONAL_DATA is left out on
+      # purpose; the Job refuses to run without it (job.yaml). The build of decision 1
+      # adds it here with the answer.

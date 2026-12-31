@@ -1,0 +1,36 @@
+# Cilium on rl-use1 (Phase 3 step 2.4): Argo CD takes over the release that
+# russetleaf-infra installs right after the managed node group (step 1.4), with the
+# values in platform/cilium/overlays/aws. The chart version is the one cilium.tf
+# installs (cilium_version, 1.20.6), so the takeover is no up- or downgrade; on
+# premises runs 1.20.5. As on premises, the Application has no automated sync: a change
+# to the CNI is synced by hand, and its agents restarted, in a demo session. The root
+# Application and the AppProjects of bootstrap/aws/, and the final sync waves, come
+# from Phase 3 step 2.1; until then this file is rendered and checked by CI only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cilium
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: https://helm.cilium.io
+      chart: cilium
+      targetRevision: 1.20.6
+      helm:
+        releaseName: cilium
+        valueFiles:
+          - $values/platform/cilium/overlays/aws/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true

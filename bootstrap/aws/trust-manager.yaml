@@ -1,0 +1,35 @@
+# trust-manager on rl-use1 (Phase 3 step 2.4; ADR 1028): the chart with the on-premises
+# values, unchanged, since nothing in them is site-specific. After cert-manager. The
+# root Application and the AppProjects of bootstrap/aws/, and the final sync waves, come
+# from Phase 3 step 2.1; until then this file is rendered and checked by CI only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trust-manager
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  sources:
+    - repoURL: quay.io/jetstack/charts
+      chart: trust-manager
+      targetRevision: v0.26.0
+      helm:
+        releaseName: trust-manager
+        valueFiles:
+          - $values/platform/trust-manager/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

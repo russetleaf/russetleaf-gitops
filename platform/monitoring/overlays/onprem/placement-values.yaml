@@ -1,0 +1,22 @@
+# Where Prometheus and Alertmanager keep their data on rl-onprem (step 4.4): on
+# rl-onprem-cp03 (role=main), in local-path volumes. Only rl-onprem's Application lists
+# this file, after values.yaml; it is apart because Helm cannot remove a key that an
+# earlier value file sets, and rl-use1's Application (Phase 3 step 2.4) layers its own
+# values on values.yaml, with no role=main node and gp3 as the default StorageClass.
+prometheus:
+  prometheusSpec:
+    nodeSelector:
+      role: main
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+
+alertmanager:
+  alertmanagerSpec:
+    nodeSelector:
+      role: main
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path

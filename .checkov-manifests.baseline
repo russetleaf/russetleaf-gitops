@@ -140,6 +140,60 @@
             ]
         },
         {
+            "file": "/rendered/aws/cilium.yaml",
+            "findings": [
+                {
+                    "resource": "Job.kube-system.hubble-generate-certs-bc4d9417c6",
+                    "check_ids": [
+                        "CKV_K8S_10",
+                        "CKV_K8S_11",
+                        "CKV_K8S_12",
+                        "CKV_K8S_13",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium-envoy.k8s-app-cilium-envoy.name-cilium-envoy.app.kubernetes.io/name-cilium-envoy.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium-operator.io.cilium/app-operator.name-cilium-operator.app.kubernetes.io/part-of-cilium.app.kubernetes.io/name-cilium-operator.helm.sh/chart-cilium-1.20.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.cilium.k8s-app-cilium.app.kubernetes.io/name-cilium-agent.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.hubble-generate-certs-bc4d9417c6.k8s-app-hubble-generate-certs",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.hubble-relay.k8s-app-hubble-relay.app.kubernetes.io/name-hubble-relay.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                },
+                {
+                    "resource": "Pod.kube-system.hubble-ui.k8s-app-hubble-ui.app.kubernetes.io/name-hubble-ui.app.kubernetes.io/part-of-cilium.helm.sh/chart-cilium-1.20.6",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
             "file": "/rendered/aws/external-dns.yaml",
             "findings": [
                 {

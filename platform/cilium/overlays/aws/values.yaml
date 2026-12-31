@@ -1,0 +1,77 @@
+# Cilium's values on rl-use1 (Phase 3 step 2.4). russetleaf-infra installs Cilium with
+# OpenTofu's Helm provider right after the managed node group (modules/eks-cluster,
+# cilium.tf, step 1.4) and then ignores changes to the release, so Argo CD takes it over
+# with these values. The first block is the same as that install's, so the takeover
+# changes nothing in the datapath; the second turns on what step 1.4 left off.
+#
+# Not the on-premises values: those are Talos's (kube-proxy replacement through
+# KubePrism, Talos's cgroup and capability settings, the Gateway API), none of which
+# applies on EKS, where Cilium runs in chaining mode beside the VPC CNI and kube-proxy
+# (ADR 3003; step 1.4 decision 1, answered B).
+#
+# Chaining with the VPC CNI, as cilium.tf sets it (Cilium's "AWS VPC CNI plugin" page).
+cni:
+  chainingMode: aws-cni
+  exclusive: false
+  # Required with CNI chaining when WireGuard is on (Cilium's WireGuard page).
+  enableRouteMTUForCNIChaining: true
+enableIPv4Masquerade: false
+routingMode: native
+# PENDING the operator, decision 9 of the step 1.4 spec (WireGuard between the EKS
+# nodes, a cryptographic control): on, as russetleaf-infra's wireguard_enabled is by
+# default. If the answer turns it off, both this block and enableRouteMTUForCNIChaining
+# above change with the infra variable, in the same demo.
+encryption:
+  enabled: true
+  type: wireguard
+#
+# What step 1.4 left off until the Prometheus Operator exists (the plan's step 2.4,
+# "Cilium and Hubble metrics"): the same metrics as on premises, the agent's, the
+# operator's and Hubble's, each with its metrics Service; their ServiceMonitors, alert
+# rules and dashboards come from platform/monitoring/base, as on premises.
+prometheus:
+  enabled: true
+  metricsService: true
+  serviceMonitor:
+    enabled: false
+operator:
+  prometheus:
+    enabled: true
+    metricsService: true
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+  # The Phase 1 design's metric set, with a small label set, as on premises.
+  metrics:
+    enableOpenMetrics: true
+    enabled:
+      - dns
+      - drop
+      - tcp
+      - flow
+      - port-distribution
+      - "httpV2:exemplars=true;labelsContext=source_namespace,source_workload,destination_namespace,destination_workload,traffic_direction"
+  # The Hubble UI, reached by kubectl port-forward only: there is no Cloudflare Access
+  # on this site, and its Service stays ClusterIP.
+  ui:
+    enabled: true
+    frontend:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+    backend:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 200m
+          memory: 128Mi
+  tls:
+    auto:
+      method: cronJob

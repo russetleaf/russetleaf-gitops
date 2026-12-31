@@ -1,0 +1,156 @@
+# The db-setup Job (Phase 3 step 3.1, spec approach 4): an Argo CD PreSync hook of the
+# Application wordpress, so it runs before every sync of WordPress and the user exists
+# before any WordPress pod starts. Its statements (setup.sql) are idempotent, so real
+# work happens only on the first demo; the user survives in the final snapshot.
+#
+# It connects straight to the RDS instance rl-aws-wordpress as the master user, never
+# through RDS Proxy, so the proxy never holds the master credential (step 1.6 decision 8,
+# answered B), over TLS verified against the RDS CA bundle for us-east-1 (the ConfigMap
+# db-setup-rds-ca); require_secure_transport refuses a connection without TLS.
+#
+# Two containers share a memory-backed volume and nothing else:
+# - get-credentials (the AWS CLI), with the Pod Identity role rl-aws-db-setup-secrets of
+#   the service account db-setup, looks up the instance's address and its RDS-managed
+#   master secret by the instance's name, so no address and no ARN (which carry values
+#   AWS assigns, and the account ID) is written in Git, and writes the master user's
+#   name and password to /run/db, readable only by the pod's user;
+# - setup (the MariaDB client) reads them and runs setup.sql.
+# Neither prints the password; the client takes it from MYSQL_PWD, set only for its own
+# process.
+#
+# PENDING (operator, step 3.1 spec decision 7, recommended B): the lookup by name below
+# needs rds:DescribeDBInstances on the instance; option A has demo-up write the address
+# and the master secret's ARN into a ConfigMap outside Git instead.
+# The role needs rds:DescribeDBInstances on the instance as well as
+# secretsmanager:GetSecretValue on the master secret and kms:Decrypt through Secrets
+# Manager on alias/rl-aws-secrets; its Pod Identity association names the service
+# account wordpress/db-setup (both russetleaf-infra, step 1.7).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-setup
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-setup
+        app.kubernetes.io/part-of: wordpress
+    spec:
+      serviceAccountName: db-setup
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: get-credentials
+          # jq comes with the image: its Dockerfile (aws/aws-cli, docker/Dockerfile at
+          # tag 2.44.10) installs it with dnf. Check again when Renovate bumps the tag.
+          # Tag and digest: the images list in kustomization.yaml.
+          image: docker.io/amazon/aws-cli
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              umask 077
+              read -r address secret_arn < <(aws rds describe-db-instances \
+                --db-instance-identifier rl-aws-wordpress \
+                --query 'DBInstances[0].[Endpoint.Address,MasterUserSecret.SecretArn]' \
+                --output text)
+              secret="$(aws secretsmanager get-secret-value --secret-id "${secret_arn}" \
+                --query SecretString --output text)"
+              jq -r .password <<<"${secret}" >/run/db/password
+              printf '[client]\nhost=%s\nport=3306\nuser=%s\nssl-ca=/etc/rds-ca/us-east-1-bundle.pem\nssl-verify-server-cert\n' \
+                "${address}" "$(jq -r .username <<<"${secret}")" >/run/db/client.cnf
+              echo "credentials for ${address} written"
+          env:
+            - name: AWS_REGION
+              value: us-east-1
+            - name: HOME
+              value: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: credentials
+              mountPath: /run/db
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: setup
+          image: docker.io/library/mariadb
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              MYSQL_PWD="$(cat /run/db/password)" exec mariadb \
+                --defaults-extra-file=/run/db/client.cnf --batch \
+                --execute='source /sql/setup.sql; SHOW STATUS LIKE "Ssl_version";'
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              # PENDING (ADR 1026, improvement I1-211): the CPU limit departs from ADR 1026,
+              # which names no neighbor it protects; removed, with Checkov's CKV_K8S_11
+              # recorded in the baseline, or kept under an update to the ADR, with decision
+              # 3 of the Phase 3 step 2.2 spec (russetleaf-docs #636).
+              cpu: 500m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: credentials
+              mountPath: /run/db
+              readOnly: true
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+            - name: rds-ca
+              mountPath: /etc/rds-ca
+              readOnly: true
+      volumes:
+        - name: credentials
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: sql
+          configMap:
+            name: db-setup-sql
+        - name: rds-ca
+          configMap:
+            name: db-setup-rds-ca

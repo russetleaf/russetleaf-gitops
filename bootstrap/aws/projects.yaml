@@ -1,0 +1,116 @@
+# The AppProjects of rl-use1 (Phase 3 step 2.1), the same three as on premises. Each
+# limits its Applications to their repositories, destination namespaces and resource kinds,
+# and warns about objects in those namespaces that no Application owns (ADR 1034). The
+# on-premises-only repositories and namespaces (cloudflared, local-path, MariaDB, Valkey,
+# the ARC runners) are left out, so an Application for them cannot sync here even by
+# mistake. Each step that adds an Application to bootstrap/aws/ adds its chart repository
+# and namespace here in the same change, as on premises, so the projects list only what
+# the folder's Applications use.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bootstrap
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The root Application and the AppProjects. Admin-only, like any app of apps.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+  namespaceResourceWhitelist:
+    - group: argoproj.io
+      kind: Application
+    - group: argoproj.io
+      kind: AppProject
+  orphanedResources:
+    warn: false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: Cluster services on rl-use1, Argo CD among them.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+    - https://argoproj.github.io/argo-helm
+    # The prometheus-operator CRDs (Phase 3 step 2.1); kube-prometheus-stack and the
+    # blackbox exporter (Phase 3 step 2.4).
+    - https://prometheus-community.github.io/helm-charts
+    # ExternalDNS and the AWS Load Balancer Controller (Phase 3 step 2.2).
+    - https://kubernetes-sigs.github.io/external-dns/
+    - https://aws.github.io/eks-charts
+    # Cilium; cert-manager and trust-manager (OCI); External Secrets (Phase 3 step 2.4).
+    - https://helm.cilium.io
+    - quay.io/jetstack/charts
+    - https://charts.external-secrets.io
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+    # ExternalDNS (Phase 3 step 2.2).
+    - server: https://kubernetes.default.svc
+      namespace: external-dns
+    # cert-manager, trust-manager and the internal CA; External Secrets and its AWS
+    # store; monitoring (Phase 3 step 2.4).
+    - server: https://kubernetes.default.svc
+      namespace: cert-manager
+    - server: https://kubernetes.default.svc
+      namespace: external-secrets
+    - server: https://kubernetes.default.svc
+      namespace: monitoring
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true
+    ignore:
+      # Written by OpenTofu from Secrets Manager at every demo-up (Phase 3 step 1.8).
+      - kind: Secret
+        name: argocd-notifications-secret
+      # Helm's release records of the argo-cd chart and the root Application's chart,
+      # which OpenTofu's Helm provider installs at every demo-up (Phase 3 step 1.8).
+      - kind: Secret
+        name: sh.helm.release.v1.*
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+  labels:
+    cluster: rl-use1
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  description: The applications. No cluster-wide objects but their namespaces.
+  sourceRepos:
+    - https://github.com/russetleaf/russetleaf-gitops.git
+    # WordPress's chart, an OCI source in Argo CD's native form (Phase 3 step 3.1).
+    - oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
+  destinations:
+    # WordPress, its db-setup hook and the seed Job (Phase 3 steps 3.1 and 3.2).
+    - server: https://kubernetes.default.svc
+      namespace: wordpress
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  orphanedResources:
+    warn: true

@@ -1,0 +1,79 @@
+# The db-setup Job's network policies (Phase 3 step 3.1): a Kubernetes NetworkPolicy
+# that admits no ingress at all, and a CiliumNetworkPolicy that allows egress only to
+# what the Job needs, by name, which a Kubernetes NetworkPolicy cannot express: DNS through kube-dns; the EKS Pod Identity Agent on
+# the node (169.254.170.23, port 80) for the role's credentials; the RDS and Secrets
+# Manager APIs in us-east-1 on 443; and the instance rl-aws-wordpress on 3306 (step 1.6
+# decision 8, B), by name, with Cilium's "*" where AWS assigns the part. Both are
+# PreSync hooks, one wave before the Job, so they are in place when its pod starts.
+#
+# PENDING the operator, Phase 2 step 5.1 spec decision 4 (the naming rule for a second
+# network policy on one component): the name db-setup-deny-ingress. The naming
+# standard names a network policy after the component it selects, which the
+# CiliumNetworkPolicy below takes (db-setup), and has no rule for a second policy on
+# the same component; this name may change with the rule that decision sets.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-setup-deny-ingress
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: db-setup
+  policyTypes:
+    - Ingress
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: db-setup
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: db-setup
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toCIDR:
+        - 169.254.170.23/32
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: rds.us-east-1.amazonaws.com
+        - matchName: secretsmanager.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Cilium's "*" matches one DNS label, so this also matches the proxy's default
+    # endpoint rl-aws-wordpress.proxy-<id>.us-east-1.rds.amazonaws.com. The instance's
+    # exact name needs <id>, which AWS assigns for the account and Region and which is
+    # unknown before the first apply; the step 3.1 spec's decision 8 (PENDING) records
+    # this. The proxy accepts wordpress with IAM only and holds no master credential
+    # (step 1.6 decision 8, B), and this Job holds only the master credential.
+    - toFQDNs:
+        - matchPattern: rl-aws-wordpress.*.us-east-1.rds.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
