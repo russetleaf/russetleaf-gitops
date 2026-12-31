@@ -146,8 +146,8 @@ class Render(unittest.TestCase):
     def test_header_carries_mitre_notice_and_pending_decision(self):
         text = am.render([])
         # MITRE's terms of use: a copy reproduces the copyright designation and the license.
-        self.assertIn('"© 2026 The MITRE Corporation. This work is reproduced and distributed '
-                      'with the permission of The MITRE Corporation."', text)
+        self.assertIn(f'"© {am.MITRE_COPYRIGHT_YEAR} The MITRE Corporation. This work is reproduced '
+                      'and distributed with the permission of The MITRE Corporation."', text)
         self.assertIn('hereby grants you a non-exclusive, royalty-free license to use ATT&CK® '
                       'for research, development, and commercial purposes.', text)
         self.assertIn("reproduce MITRE's copyright designation and this license in any such copy.", text)

@@ -38,6 +38,12 @@ SIGMA_TECHNIQUE = re.compile(r'^attack\.t(\d{4}(?:\.\d{3})?)$')
 FALCO_TECHNIQUE = re.compile(r'^T(\d{4}(?:\.\d{3})?)$')
 SIGMA_TACTIC = re.compile(r'^attack\.([a-z]+(?:-[a-z]+)*)$')
 FALCO_TACTIC = re.compile(r'^mitre_([a-z]+(?:_[a-z]+)*)$')
+# The year in MITRE's copyright designation, kept in this one constant (the tests read it).
+# It is the year of the ATT&CK release the tags follow, not the date the map is generated,
+# so --check stays stable across a new year; change it when the tags move to a later release.
+MITRE_COPYRIGHT_YEAR = 2026
+MITRE_DESIGNATION = (f'© {MITRE_COPYRIGHT_YEAR} The MITRE Corporation. This work is reproduced and '
+                     'distributed with the permission of The MITRE Corporation.')
 HEADER = """\
 # ATT&CK coverage
 
@@ -59,12 +65,12 @@ The [MITRE ATT&CK® terms of use](https://attack.mitre.org/resources/legal-and-b
 development, and commercial purposes. Any copy you make for such purposes is authorized provided that you reproduce \
 MITRE's copyright designation and this license in any such copy.
 >
-> "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
+> "{designation}"
 <!-- vale on -->
 
 | Technique | Tactics | Detections |
 | --- | --- | --- |
-"""
+""".format(designation=MITRE_DESIGNATION)
 
 
 def techniques(tags):
