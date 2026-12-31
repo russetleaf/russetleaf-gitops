@@ -1,0 +1,50 @@
+# The breakpoint test (step 7.12): the request mix from the baseline rate up to 100
+# times that rate over an hour, stopped by its own thresholds (abortOnFail) when the
+# site fails, on staging (the TestRun is the same wherever spec 7.12 decision 1 places
+# the breakpoint; under its option B, SITE_HOST becomes russetleaf.dev).
+# PENDING the operator (spec 7.12 decision 1): where the breakpoint runs (staging as
+# built here under option A, then production under option B, a production-sized
+# staging for the breakpoint alone under C, or under D, which the spec recommends, a
+# production-sized staging overlay, onprem-staging-perf, for the breakpoint and the
+# soak, with the spike in production); not run before the answer. One runner
+# (parallelism 1), so its thresholds see every request, until the rehearsal with two
+# runners shows that each stops; its CPU limit is raised to 2 cores, so the generator
+# is not what saturates first, and the rl-k6 dashboard shows its CPU against it.
+# Applied by hand, watched; TESTID is set per run (README). Stopped with
+# kubectl -n k6-operator delete testrun k6-breakpoint.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: TestRun
+      name: k6-test
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: k6-breakpoint
+      - op: replace
+        path: /spec/script/configMap/file
+        value: breakpoint.js
+      - op: replace
+        path: /spec/initializer/env/0/value
+        value: breakpoint
+      - op: replace
+        path: /spec/runner/env/0/value
+        value: breakpoint
+      - op: replace
+        path: /spec/initializer/env/2/value
+        value: breakpoint-manual
+      - op: replace
+        path: /spec/runner/env/2/value
+        value: breakpoint-manual
+      - op: replace
+        path: /spec/runner/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: "2"
+            memory: 1Gi

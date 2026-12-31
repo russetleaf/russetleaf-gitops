@@ -16,6 +16,11 @@ configMapGenerator:
       - rest-api.js
       - admin-sign-in.js
       - mix.js
+      - spike.js
+      - soak.js
+      - breakpoint.js
+      - levels.js
+      - stress-recovery.js
 generatorOptions:
   disableNameSuffixHash: true
   labels:

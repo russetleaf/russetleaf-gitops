@@ -17,7 +17,7 @@ To check a change locally, render it and run the same checks as CI:
 
 ```bash
 python3 tools/render_manifests.py --out rendered
-for test in smoke load baseline; do kustomize build "perf/${test}" > "rendered/perf-${test}.yaml"; done
+for test in smoke load baseline spike spike-production soak breakpoint aws-edge aws-load aws-spike aws-stress; do kustomize build "perf/${test}" > "rendered/perf-${test}.yaml"; done
 kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 1.36.8 -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' rendered
 checkov -d rendered --framework kubernetes --compact --baseline .checkov-manifests.baseline
 ```
