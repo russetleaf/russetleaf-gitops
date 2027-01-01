@@ -1,0 +1,142 @@
+# The online evaluation's alerts (Phase 2 step 4.6; russetleaf-docs spec
+# docs/specs/phase-2/4.6-online-evaluation-and-drift.md): the daily CronWorkflow
+# online-eval-daily scores a sample of the day's summaries and compares the day's posts
+# with the evaluation set, and serves its figures as gauges that keep each run's value
+# until the next run replaces it (the Pushgateway, or the ConfigMap exporter, whichever
+# the build finds Phase 1 provides). All three carry team=mlops, which Alertmanager's
+# routes send to #rl-mlops (platform/monitoring/overlays/onprem/values.yaml). Each
+# threshold below is the spec's, written with its reason, and adjusted after the first
+# month's figures. Each runbook_url points to docs/runbooks/<alert>.md in this
+# repository (ADR 1046; SummaryQualityDegraded.md is not yet written, I2-15). Unit
+# tests in tests/online-eval.yaml.
+#
+# PENDING: every for: period below. The spec sets them "from the first month's figures"
+# (its Lead times); the values here are placeholders until then.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: online-eval
+spec:
+  groups:
+    - name: online-eval
+      # The figures change once a day, and the 28-day subquery below is the heaviest
+      # expression, so every 5 minutes is often enough.
+      interval: 5m
+      rules:
+        # Two conditions per model and prompt version, each labeled with its reason so
+        # both can fire at once:
+        # - pass_ratio: the 3-day pass ratio below 0.95, the target of the SLO "Daily
+        #   online-evaluation pass rate (quality)" (Phase 2 design, SLOs).
+        # - judge_score: the 3-day judge mean more than 0.5 below its 28-day average
+        #   (the spec's figure).
+        # Both need at least 10 samples in the 3 days, so a canary at a small share of
+        # traffic, or a quiet week, does not alert on a handful of summaries (spec, Risks).
+        # Both are weighted by sample size: each run's gauges hold for the day until the
+        # next run, so hourly steps of value * sample size, summed over the window and
+        # divided by the summed sample sizes, weigh each run by the summaries it scored;
+        # the summed sample sizes divided by 24 are the samples of the window's runs.
+        # PENDING the operator: the spec's decision 5 (the 28-day window against
+        # Prometheus's retention), recommended A since 2027-01-01: keep the 30-day
+        # retention Phase 1 step 5.2 decision 5A set (retention: 30d, retentionSize:
+        # 20GiB, built on pull request #109). Under A, the 28-day expression needs #109
+        # merged first: until then platform/monitoring/overlays/onprem/values.yaml keeps
+        # retention: 15d, and the "28-day average" is the average of the days Prometheus
+        # still holds. The 20 GiB cap can also delete the oldest blocks before 30 days
+        # if the series grow, which shortens the window the same way.
+        - alert: SummaryQualityDegraded
+          expr: |
+            label_replace(
+              (
+                sum_over_time((
+                  max by (model, prompt_version) (summarizer_online_eval_pass_ratio)
+                  * on (model, prompt_version)
+                  max by (model, prompt_version) (summarizer_online_eval_sample_size)
+                )[3d:1h])
+                /
+                sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size))[3d:1h])
+              ) < 0.95
+              and on (model, prompt_version)
+              sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size))[3d:1h]) / 24 >= 10,
+              "reason", "pass_ratio", "", ""
+            )
+            or
+            label_replace(
+              (
+                sum_over_time((
+                  max by (model, prompt_version) (summarizer_online_eval_judge_score{stat="mean"})
+                  * on (model, prompt_version)
+                  max by (model, prompt_version) (summarizer_online_eval_sample_size)
+                )[3d:1h])
+                /
+                sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size))[3d:1h])
+              )
+              < on (model, prompt_version)
+              (
+                sum_over_time((
+                  max by (model, prompt_version) (summarizer_online_eval_judge_score{stat="mean"})
+                  * on (model, prompt_version)
+                  max by (model, prompt_version) (summarizer_online_eval_sample_size)
+                )[28d:1h])
+                /
+                sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size))[28d:1h])
+                - 0.5
+              )
+              and on (model, prompt_version)
+              sum_over_time((max by (model, prompt_version) (summarizer_online_eval_sample_size))[3d:1h]) / 24 >= 10,
+              "reason", "judge_score", "", ""
+            )
+          # PENDING: from the first month's figures (spec, Lead times).
+          for: 1h
+          labels:
+            severity: warning
+            team: mlops
+          annotations:
+            summary: 'Summary quality fell for {{ $labels.model }}, prompt {{ $labels.prompt_version }}'
+            description: '{{ if eq $labels.reason "pass_ratio" }}The 3-day online-evaluation pass ratio is {{ printf "%.2f" $value }}, below the SLO target of 0.95.{{ else }}The 3-day judge mean is {{ printf "%.2f" $value }}, more than 0.5 below its 28-day average.{{ end }}'
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/SummaryQualityDegraded.md
+        # Evidently's dataset drift: by default "at least 50% of columns drift", so a
+        # drift share of 0.5 or more, on 3 runs in a row. The runs are daily, so a 50-hour
+        # window holds the last 3 runs' values from 2 hours after the latest run (two
+        # 24-hour intervals, with 2 hours for the daylight-saving change of the 02:00 New
+        # York schedule and the run's own length); its minimum at or over 0.5 means all
+        # three drifted. The changes() term asks for at least two new runs in the window,
+        # so a new series does not alert on its first runs.
+        # PENDING the operator: with severity info, the chart's InfoInhibitor silences
+        # this alert whenever no warning or critical alert without a namespace fires with
+        # it (the inhibit rule in platform/monitoring/overlays/onprem/values.yaml), so as
+        # written it seldom reaches #rl-mlops; SecretRotationSucceeded uses notice for
+        # that reason.
+        - alert: InputDriftDetected
+          expr: |
+            max(min_over_time(summarizer_input_drift_share[50h])) >= 0.5
+            and on ()
+            max(changes(summarizer_online_eval_last_success_timestamp_seconds[50h])) >= 2
+          # PENDING: from the first month's figures (spec, Lead times).
+          for: 5m
+          labels:
+            severity: info
+            team: mlops
+          annotations:
+            summary: The day's posts drifted from the evaluation set on 3 runs in a row
+            description: 'Evidently found dataset drift (at least half of the descriptor columns drifted) on each of the last 3 daily runs; the lowest drift share of the three is {{ printf "%.2f" $value }}.'
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/InputDriftDetected.md
+        # No successful run for 36 hours: one missed daily run (24 hours) plus half a day
+        # for a slow or retried run, so a late run does not alert but a missed day does.
+        # The second branch fires when the timestamp has been missing for 36 hours, as
+        # when the metrics path is broken; it also fires from the rule's first deployment
+        # until the first run, so the rule ships with the CronWorkflow and the first run
+        # is started by hand.
+        - alert: OnlineEvalStale
+          expr: |
+            time() - max(summarizer_online_eval_last_success_timestamp_seconds) > 36 * 3600
+            or
+            absent_over_time(summarizer_online_eval_last_success_timestamp_seconds[36h])
+          # PENDING: from the first month's figures (spec, Lead times).
+          for: 5m
+          labels:
+            severity: warning
+            team: mlops
+          annotations:
+            summary: No successful online evaluation for 36 hours
+            description: The CronWorkflow online-eval-daily has not completed a successful run for over 36 hours, or its timestamp is missing; the quality and drift figures, and their alerts, are out of date.
+            runbook_url: https://github.com/russetleaf/russetleaf-gitops/blob/main/docs/runbooks/OnlineEvalStale.md
