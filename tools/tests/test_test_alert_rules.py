@@ -169,6 +169,10 @@ class RunTest(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs, {'cwd': '/tmp', 'check': False})
 
 
+# PENDING: step 5.2 decision 22 (the alert-rules skip). Whether this test skips a
+# rules folder that holds only Loki ruler ConfigMaps is the operator's decision,
+# pending in the step 5.2 spec. Built for now without a skip, with the Loki rule
+# WordPressPHPFatalErrors on agent/5.2-loki-wordpress-rules, after step 4.6 (#106).
 class RepoRulesTest(unittest.TestCase):
     """Every rules folder in the repo has PrometheusRule objects with distinct names."""
 

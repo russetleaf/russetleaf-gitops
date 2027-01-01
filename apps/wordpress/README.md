@@ -10,7 +10,7 @@ russetleaf.dev, deployed by the Application `wordpress` ([`bootstrap/onprem/word
 | `base/externalsecrets.yaml` | The Secrets the chart mounts that no other Application makes: `wordpress-salts` (generated in the cluster), `wordpress-media-access-key` and `wordpress-ses-smtp` (from Secrets Manager) |
 | `base/rules/` | The alerts `WordPressCronBacklog`, `WordPressObjectCacheHitRatioLow` and `WordPressApacheWorkersSaturated`, with their `promtool` tests |
 
-The chart makes the rest: the Deployment `wordpress` with the `apache_exporter` sidecar, the Service, the PodDisruptionBudget, the CronJob `wordpress-cron`, the first-run Job `wordpress-install`, the HTTPRoute, the CiliumNetworkPolicy and the ServiceMonitor. The Secrets `wordpress-db-active` and `valkey-users` come from step 4.5's Applications `secret-rotation` and `valkey`, the namespace and its labels from `mariadb`. The log alert `WordPressPHPFatalErrors` is a Loki rule, `platform/logging/base/rules/wordpress.yaml`, on the branch `agent/5.2-loki-wordpress-rules`, which follows step 4.6's pull request #106, since that folder and its `kustomization.yaml` come with step 4.6.
+The chart makes the rest: the Deployment `wordpress` with the `apache_exporter` sidecar, the Service, the PodDisruptionBudget, the CronJob `wordpress-cron`, the first-run Job `wordpress-install`, the HTTPRoute, the CiliumNetworkPolicy and the ServiceMonitor. The Secrets `wordpress-db-active` and `valkey-users` come from step 4.5's Applications `secret-rotation` and `valkey`, the namespace and its labels from `mariadb`. The log alert `WordPressPHPFatalErrors` is a Loki rule, `platform/logging/base/rules/wordpress.yaml`, on the branch `agent/5.2-loki-wordpress-rules`, which follows step 4.6's pull request #106, since that folder and its `kustomization.yaml` come with step 4.6 (PENDING: step 5.2 decision 22, the alert-rules skip; see "Decisions still open").
 
 ## Sync order
 
@@ -48,6 +48,7 @@ The rotation job ([`platform/secret-rotation/README.md`](../../platform/secret-r
 These are marked `PENDING` in the files until the operator answers them in the spec:
 
 - **Decision 11, WordPress core's HMAC-MD5 in `wp_hash` (cryptography):** pending the operator. Option A accepts it as a controlled deviation; option B, the brief's recommendation, overrides `wp_hash()` with SHA-256 in a must-use plugin. Until it is answered, the Application `wordpress` syncs only by hand (`bootstrap/onprem/wordpress.yaml`).
+- **Decision 22, the alert-rules skip:** pending the operator. It asks whether the test `RepoRulesTest` (`tools/tests/test_test_alert_rules.py`) skips a rules folder that holds only Loki ruler ConfigMaps, or whether the Loki rules move, or follow step 4.6. Built for now as the brief's option C, with the test unchanged and `WordPressPHPFatalErrors` on the branch `agent/5.2-loki-wordpress-rules`, which follows step 4.6's pull request #106. That is not yet the operator's answer, and this pull request is not merged before it.
 
 Decision 4, user namespaces, was answered 4A on 2026-12-27 (test them now): `hostUsers` is left out until a test pod runs with user namespaces on the nodes; then the overlay sets it to `false`.
 
