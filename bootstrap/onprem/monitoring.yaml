@@ -2,14 +2,16 @@
 # node-exporter, kube-state-metrics) and the blackbox exporter, with their values here,
 # and platform/monitoring's own objects: the ServiceMonitors, rules, dashboards and
 # probe of the platform's components, and node-exporter's namespace. After the
-# components whose metrics it reads.
+# components whose metrics it reads, and in wave 2, after the store external-secrets-aws
+# (wave 1), since Alertmanager's and Grafana's Secrets are ExternalSecrets that use it
+# (bootstrap/onprem/README.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: monitoring
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-wave: "2"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -44,6 +46,11 @@ spec:
       labels:
         pod-security.kubernetes.io/enforce: restricted
         pod-security.kubernetes.io/enforce-version: v1.36
+        # May use the ClusterSecretStore external-secrets-aws. PENDING (step 4.4 spec,
+        # the pending decision on I1-106's store scope, the operator's): this label
+        # widens the store's reach to monitoring; the brief recommends B, waiting for
+        # I1-33's Kyverno policy (step 6.1).
+        russetleaf.dev/external-secrets: "true"
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true

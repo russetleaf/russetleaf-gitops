@@ -85,21 +85,6 @@ spec:
   orphanedResources:
     warn: true
     ignore:
-      # Created by hand from Bitwarden until step 4.2 makes it an ExternalSecret.
-      - kind: Secret
-        name: argocd-notifications-secret
-      # The tunnel's token, created by hand from OpenTofu's output until External
-      # Secrets has its AWS store (step 4.3).
-      - kind: Secret
-        name: cloudflared-tunnel-token
-      # Made by hand from Bitwarden (step 4.4): the Slack token and the heartbeat URL
-      # until External Secrets has its AWS store; Grafana's admin until Dex.
-      - kind: Secret
-        name: monitoring-slack-token
-      - kind: Secret
-        name: monitoring-heartbeat-url
-      - kind: Secret
-        name: monitoring-grafana-admin
       # External Secrets' own AWS key, created by hand from Secrets Manager (step 4.2),
       # until keyless access replaces it (step 9.1).
       - kind: Secret

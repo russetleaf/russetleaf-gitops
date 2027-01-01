@@ -2,6 +2,13 @@
 # hostname (russetleaf-infra envs/onprem). Their routes live here, since their
 # namespaces belong to the charts that install them; a ReferenceGrant in each target
 # namespace lets a route in ingress reach its Service.
+#
+# Rule: a route whose target namespace is created by an Application in a later sync wave
+# than ingress (wave -1) lives with that Application, not here, or a fresh bootstrap
+# deadlocks (the route is Degraded until the namespace exists, which holds back the later
+# wave). Grafana's route and its ReferenceGrant are therefore in
+# platform/monitoring/base/route.yaml, still in the namespace ingress, synced by the
+# monitoring Application at wave 2 (russetleaf-gitops #87, answered A on 2027-01-01).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -63,34 +70,3 @@ spec:
     - group: ""
       kind: Service
       name: hubble-ui
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: grafana
-  namespace: ingress
-spec:
-  parentRefs:
-    - name: ingress-public
-  hostnames:
-    - monitoring.russetleaf.dev
-  rules:
-    - backendRefs:
-        - name: monitoring-grafana
-          namespace: monitoring
-          port: 80
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: ReferenceGrant
-metadata:
-  name: ingress-grafana
-  namespace: monitoring
-spec:
-  from:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      namespace: ingress
-  to:
-    - group: ""
-      kind: Service
-      name: monitoring-grafana

@@ -5,3 +5,8 @@ metadata:
   labels:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: v1.36
+    # May use the ClusterSecretStore external-secrets-aws (the tunnel token). PENDING
+    # (step 4.4 spec, the pending decision on I1-106's store scope, the operator's):
+    # this label widens the store's reach to cloudflared; the brief recommends B,
+    # waiting for I1-33's Kyverno policy (step 6.1).
+    russetleaf.dev/external-secrets: "true"

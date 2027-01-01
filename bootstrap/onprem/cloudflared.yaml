@@ -1,11 +1,13 @@
-# cloudflared for the Cloudflare Tunnel rl-onprem (step 4.3), after cert-manager and External Secrets.
+# cloudflared for the Cloudflare Tunnel rl-onprem (step 4.3). Wave 2, after the store
+# external-secrets-aws (wave 1), since its token is an ExternalSecret that uses it
+# (bootstrap/onprem/README.md).
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: cloudflared
   namespace: argocd
   annotations:
-    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/sync-wave: "2"
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:

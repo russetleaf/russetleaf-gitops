@@ -1,0 +1,8 @@
+# Argo CD's Secrets from Secrets Manager (improvement I1-106), an Application of their
+# own, argocd-secrets, in wave 2, after the store external-secrets-aws (wave 1): Argo CD
+# itself is in wave -4, before External Secrets, so its own Application cannot hold an
+# ExternalSecret that waits for the store (bootstrap/onprem/README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - externalsecret.yaml

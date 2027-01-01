@@ -66,8 +66,8 @@ alertmanager:
           resources:
             requests:
               storage: 1Gi
-    # Mounted at /etc/alertmanager/secrets/<name>/<key>; both made by hand from
-    # Bitwarden until External Secrets has its AWS store (spec 4.4, decision 1).
+    # Mounted at /etc/alertmanager/secrets/<name>/<key>; both synced by External
+    # Secrets from Secrets Manager (platform/monitoring/base/externalsecrets.yaml).
     secrets:
       - monitoring-slack-token
       - monitoring-heartbeat-url
@@ -187,7 +187,8 @@ alertmanager:
 
 grafana:
   # The admin account behind Cloudflare Access until Dex (step 4.7); the Secret
-  # monitoring-grafana-admin (keys admin-user, admin-password) is made by hand.
+  # monitoring-grafana-admin (keys admin-user, admin-password) is synced by External
+  # Secrets from Secrets Manager (platform/monitoring/base/externalsecrets.yaml).
   admin:
     existingSecret: monitoring-grafana-admin
     userKey: admin-user
