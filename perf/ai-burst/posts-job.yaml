@@ -1,0 +1,126 @@
+# The burst test's staging posts (Phase 2 step 2.6): WP-CLI runs burst-posts.php
+# (the ConfigMap burst-posts, kustomization.yaml) with one action, created by hand for
+# the test session (README.md), which replaces two placeholders:
+#   - ACTION: create (500 posts tagged burst-test, their IDs printed on one
+#     RL_BURST_IDS line), reset (their summaries cleared between runs) or delete (the
+#     clean-up: the posts and the tag removed);
+#   - IMAGE_DIGEST: the digest staging WordPress runs (image.digest in
+#     apps/wordpress/overlays/onprem-staging/values.yaml), so WP-CLI is the release's own.
+#
+# Built as the staging scrub's Job (step 5.6): the staging database user wordpress (the
+# Secret wordpress-db-active), over TLS with MariaDB's certificate checked against the
+# internal CA, throwaway keys and salts written to an emptyDir (the Job signs no cookie
+# and checks no nonce), and no Valkey (staging has none). SUMMARY_QUEUE_URL is not set,
+# so the summary-queue plugin registers no hook and publishing the posts queues nothing.
+# No retry: a failed action is read from the log and run again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: burst-posts-ACTION
+  namespace: wordpress-staging
+  labels:
+    app.kubernetes.io/name: burst-posts
+    app.kubernetes.io/part-of: wordpress
+    env: staging
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1200
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: burst-posts
+        app.kubernetes.io/part-of: wordpress
+        env: staging
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      nodeSelector:
+        role: secondary
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10033
+        runAsGroup: 10033
+        fsGroup: 10033
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: posts
+          image: ghcr.io/russetleaf/russetleaf-wordpress@IMAGE_DIGEST
+          command:
+            - /bin/sh
+            - -c
+            # Eight throwaway keys and salts, 48 random bytes each, as wp-config.php
+            # needs to load (the scrub's salts.php does the same), then the action.
+            - >-
+              mkdir -m 0700 /tmp/salts &&
+              php -r 'foreach (["AUTH_KEY","SECURE_AUTH_KEY","LOGGED_IN_KEY","NONCE_KEY","AUTH_SALT","SECURE_AUTH_SALT","LOGGED_IN_SALT","NONCE_SALT"] as $n) { file_put_contents("/tmp/salts/$n", base64_encode(random_bytes(48))) || exit(1); }' &&
+              exec wp eval-file /opt/burst-posts/burst-posts.php ACTION 500
+          env:
+            - name: WP_HOME
+              value: https://staging.russetleaf.dev
+            - name: WP_SITEURL
+              value: https://staging.russetleaf.dev
+            - name: WP_ENVIRONMENT_TYPE
+              value: staging
+            - name: WORDPRESS_DB_HOST
+              value: mariadb
+            - name: WORDPRESS_DB_NAME
+              value: wordpress
+            - name: WORDPRESS_DB_USER_FILE
+              value: /run/secrets/wordpress-db/username
+            - name: WORDPRESS_DB_PASSWORD_FILE
+              value: /run/secrets/wordpress-db/password
+            - name: WORDPRESS_DB_SSL_CA
+              value: /etc/russetleaf/internal-ca/ca.crt
+            - name: WORDPRESS_SALTS_DIR
+              value: /tmp/salts
+            - name: WORDPRESS_REDIS_DISABLED
+              value: "true"
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: wordpress-db
+              mountPath: /run/secrets/wordpress-db
+              readOnly: true
+            - name: internal-ca
+              mountPath: /etc/russetleaf/internal-ca
+              readOnly: true
+            - name: scripts
+              mountPath: /opt/burst-posts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: wordpress-db
+          secret:
+            secretName: wordpress-db-active
+            defaultMode: 0440
+            items:
+              - key: username
+                path: username
+              - key: password
+                path: password
+        - name: internal-ca
+          configMap:
+            name: internal-ca-bundle
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: scripts
+          configMap:
+            name: burst-posts
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

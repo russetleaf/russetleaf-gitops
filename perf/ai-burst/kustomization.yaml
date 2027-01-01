@@ -1,0 +1,24 @@
+# The burst test's script (Phase 2 step 2.6), as the ConfigMap burst-posts in
+# wordpress-staging, and the Jobs' network policies (networkpolicy.yaml), applied by
+# hand with kubectl apply -k perf/ai-burst for the test session and deleted after it
+# with kubectl delete -k perf/ai-burst; Argo CD never syncs perf/. The Jobs beside this file
+# (posts-job.yaml, send-job.yaml) are not listed here: each is created per action or
+# run with its placeholders filled in (README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: wordpress-staging
+labels:
+  - pairs:
+      app.kubernetes.io/name: burst-test
+      app.kubernetes.io/part-of: wordpress
+      env: staging
+    includeSelectors: false
+resources:
+  - networkpolicy.yaml
+generatorOptions:
+  # The Job names the ConfigMap; a hashed name would change with every edit.
+  disableNameSuffixHash: true
+configMapGenerator:
+  - name: burst-posts
+    files:
+      - burst-posts.php

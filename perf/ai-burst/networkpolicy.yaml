@@ -1,0 +1,111 @@
+# The burst test's network policies (Phase 2 step 2.6; improvement I2-11), applied and
+# deleted with the rest of perf/ai-burst for the test session, in the form of step 6.3's
+# per-component CiliumNetworkPolicies (the database's backup Job, the rotation job).
+#
+# - burst-posts: WP-CLI reads and writes the staging database through MariaDB on 3306,
+#   as the staging scrub's Job does; it calls nothing else (no Valkey, no queue).
+# - burst-send: perf/burst.py sends the post IDs to the staging summary queue in SQS,
+#   at the endpoint of the queue URL's host, sqs.us-east-1.amazonaws.com, on 443, signed
+#   with the send-only key in files, so it needs no STS. toFQDNs needs DNS through
+#   kube-dns with a DNS rule, without which Cilium never learns the name's addresses.
+# - burst-posts-mariadb: the staging database's side of the first flow, so that a
+#   MariaDB policy in wordpress-staging that lists its clients still admits the posts
+#   Job. Cilium adds the allows of every policy that selects a pod, and with
+#   enableDefaultDeny off this one never denies anything on its own.
+#
+# Nothing comes into either Job: an empty ingress rule, as Cilium's ingress default-deny
+# example has it.
+#
+# Rollout stage (Phase 1 spec 6.3, decision 1A): enableDefaultDeny is off in both
+# directions, so nothing is dropped until step 6.3 enforces its policies; the pull
+# request that removes those lines from step 6.3's policies removes them here too
+# (README.md, "Network flows").
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: burst-posts
+  namespace: wordpress-staging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: burst-posts
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: mariadb
+            app.kubernetes.io/instance: mariadb
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: burst-send
+  namespace: wordpress-staging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: burst-send
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: sqs.us-east-1.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: burst-posts-mariadb
+  namespace: wordpress-staging
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb
+      app.kubernetes.io/instance: mariadb
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: burst-posts
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
