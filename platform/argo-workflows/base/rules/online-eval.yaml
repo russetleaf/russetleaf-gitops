@@ -7,7 +7,7 @@
 # routes send to #rl-mlops (platform/monitoring/overlays/onprem/values.yaml). Each
 # threshold below is the spec's, written with its reason, and adjusted after the first
 # month's figures. Each runbook_url points to docs/runbooks/<alert>.md in this
-# repository (ADR 1046; SummaryQualityDegraded.md is not yet written, I1-227). Unit
+# repository (ADR 1046; SummaryQualityDegraded.md is not yet written, I2-15). Unit
 # tests in tests/online-eval.yaml.
 #
 # PENDING: every for: period below. The spec sets them "from the first month's figures"

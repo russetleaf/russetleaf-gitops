@@ -20,7 +20,7 @@ The step moves `application.yaml` to `bootstrap/onprem/argo-workflows.yaml` and 
 - The Prometheus endpoint: the cluster has no Pushgateway, so it is the `ConfigMap` exporter, built in `base/exporter.yaml` with its network policy in `base/networkpolicy.yaml` (where it runs is **PENDING the operator, decision 7**). Left to do, with the `CronWorkflow`: the `ConfigMap` `online-eval-metrics` itself and the runner's right to write it.
 - The gateway's and MLflow's network policies admit `online-eval`.
 - **The CRDs are covered by the existing grant, so nothing is pending:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own rights. The AppProject `platform` already allows every cluster kind (`clusterResourceWhitelist` with `group: "*"` and `kind: "*"`, [`bootstrap/onprem/projects.yaml`](../../bootstrap/onprem/projects.yaml) lines 79 to 81), as it does for the CRDs of cert-manager, External Secrets and the other platform charts, so no new permission is granted.
-- The baseline `.checkov-manifests.baseline` gains the controller's findings listed below.
+- The baseline `.checkov-manifests.baseline` gains the controller's findings and the exporter's (`CKV2_K8S_6` on the Pod `online-eval-exporter`) listed below.
 
 The decisions are in the step's spec ([russetleaf-docs pull request #1141](https://github.com/russetleaf/russetleaf-docs/pull/1141) until it merges).
 
@@ -39,11 +39,12 @@ kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 
 checkov -d /tmp/argo-workflows --framework kubernetes --compact
 ```
 
-kubeconform finds 17 resources valid (it skips the 8 CRDs). Checkov reports three findings, all on the controller's Deployment:
+kubeconform finds 22 resources valid (it skips the 8 CRDs). Checkov reports four findings, three on the controller's Deployment and one on the exporter's:
 
 - `CKV_K8S_9` (no readiness probe): the chart has no value for one (above).
 - `CKV_K8S_38` (service account token mounted): the controller calls the API server, so it needs its token.
 - `CKV2_K8S_6` (no Kubernetes `NetworkPolicy`): the pod has the `CiliumNetworkPolicy` `argo-workflows-controller`, which Checkov does not read; the same finding is in `.checkov-manifests.baseline` for the platform's other Cilium-only components.
+- `CKV2_K8S_6` on the Pod `online-eval-exporter`: the pod has the `CiliumNetworkPolicy` `online-eval-exporter`, which Checkov does not read, as for the controller.
 
 ## What is here
 
