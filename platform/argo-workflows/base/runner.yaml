@@ -1,0 +1,42 @@
+# The workflow pods' service account (Phase 2 step 4.6 spec, Approach, "Controller": "a
+# ServiceAccount online-eval-runner for the workflow pods with only the rights the
+# executor needs"). The executor (the wait container) reports each step's outputs as a
+# WorkflowTaskResult, which is all it writes; it reads nothing else from the API server.
+# These are the executor's rules from the chart's own workflow Role.
+#
+# Not yet granted: the write of the metrics ConfigMap, if the build serves the figures
+# from a ConfigMap rather than a Pushgateway (spec, Approach, "Metrics to Prometheus");
+# that rule comes with the exporter, so no right is granted before a step uses it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: online-eval-runner
+  namespace: online-eval
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: online-eval-runner
+  namespace: online-eval
+rules:
+  - apiGroups:
+      - argoproj.io
+    resources:
+      - workflowtaskresults
+    verbs:
+      - create
+      - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: online-eval-runner
+  namespace: online-eval
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: online-eval-runner
+subjects:
+  - kind: ServiceAccount
+    name: online-eval-runner
+    namespace: online-eval

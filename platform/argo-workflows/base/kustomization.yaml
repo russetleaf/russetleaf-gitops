@@ -1,0 +1,21 @@
+# Argo Workflows' own objects beside its chart (Phase 2 step 4.6; ADR 2001 in
+# russetleaf-docs): the namespaces argo-workflows and online-eval, the controller's Role
+# in online-eval, the workflow pods' service account and Role, the network policies and
+# the online evaluation's alerts (their promtool tests are in rules/tests/). Each object
+# names its namespace, since they span two; the alerts, which name none, go to the
+# Application's destination, argo-workflows. DRAFT: no Application syncs this folder
+# until the step is built (the folder's README); decisions 1 and 2 of the step's spec are
+# PENDING the operator.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: argo-workflows
+      env: prod
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - controller-rbac.yaml
+  - runner.yaml
+  - networkpolicy.yaml
+  - rules/online-eval.yaml

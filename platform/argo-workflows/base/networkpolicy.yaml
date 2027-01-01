@@ -1,0 +1,146 @@
+# The online evaluation's network policies (Phase 2 step 4.6 spec, Approach, "Network
+# policy": "the workflow pods reach the gateway, MLflow, WordPress's in-cluster Service
+# (decision 2) and the Prometheus endpoint chosen above, and nothing else; the controller
+# reaches the API server only"), and the Phase 2 design's network-policy table (the
+# controller's inbound: Prometheus). One CiliumNetworkPolicy per component, named after
+# it. The kubelet's probes come from the node, which Cilium admits by default.
+#
+# Rollout stage (Phase 1 spec 6.3, decision 1A): each policy has enableDefaultDeny off
+# in both directions, so nothing is dropped until step 6.3 enforces its policies; the
+# pull request that removes those lines from step 6.3's policies in a namespace removes
+# them here too.
+#
+# The controller, in its own namespace argo-workflows: in, Prometheus on the metrics port
+# (9090) only, for the chart's ServiceMonitor; out, the API server only (it finds it by
+# the Service IP in its environment, so it needs no DNS).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: argo-workflows-controller
+  namespace: argo-workflows
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: argo-workflows-workflow-controller
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+---
+# The workflow pods: every pod the controller starts carries the label
+# workflows.argoproj.io/workflow. Out: DNS; the API server, where the executor writes its
+# WorkflowTaskResults; the gateway (litellm.llm-gateway:4000, step 2.2); MLflow's tracking
+# server (mlflow-server:5000, step 4.4); and WordPress (decision 2).
+#
+# The Prometheus endpoint is the ConfigMap exporter (spec, Approach, "Metrics to
+# Prometheus"; pull request #152): the workflow writes the ConfigMap online-eval-metrics
+# through the API server, which the rule below already allows, so it needs no rule of its
+# own. The gateway's and MLflow's own policies admit online-eval when their steps add it
+# (their policies name this step as a later caller).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: online-eval-runner
+  namespace: online-eval
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: workflows.argoproj.io/workflow
+        operator: Exists
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: llm-gateway
+            app.kubernetes.io/name: litellm
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mlflow
+            app.kubernetes.io/name: mlflow-server
+      toPorts:
+        - ports:
+            - port: "5000"
+              protocol: TCP
+    # PENDING decision 2 (the operator): option A, recommended, reads summaries through
+    # WordPress's in-cluster Service (wordpress.wordpress, port 80 to the pods' 8080);
+    # option C, WP-CLI through kubectl exec, would replace this rule with the API
+    # server's, which is already above. WordPress's own policy admits online-eval once
+    # the decision is answered.
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: wordpress
+            app.kubernetes.io/name: wordpress
+            app.kubernetes.io/component: web
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# The online evaluation's metrics exporter (pull request #152, exporter.yaml; PENDING
+# decision 7, which may move it into the controller's pod): in, Prometheus on the
+# exporter's port (8080) only, for its ServiceMonitor; out, nothing, since it serves a
+# mounted ConfigMap and needs neither DNS nor the API server (an empty rule, which denies
+# all once enableDefaultDeny's lines are removed).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: online-eval-exporter
+  namespace: online-eval
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: online-eval-exporter
+  enableDefaultDeny:
+    ingress: false
+    egress: false
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - {}
