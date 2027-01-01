@@ -72,6 +72,21 @@ class Bindings(unittest.TestCase):
         self.assertEqual(run(binding(lambda b: b['spec'].update(
             matchResources={'namespaceSelector': {}, 'objectSelector': {}}))), [])
 
+    def test_selectors_with_empty_lists_match_everything(self):
+        self.assertEqual(run(binding(lambda b: b['spec'].update(matchResources={
+            'namespaceSelector': {'matchLabels': {}},
+            'objectSelector': {'matchExpressions': []}}))), [])
+        self.assertEqual(run(binding(lambda b: b['spec'].update(matchResources={
+            'namespaceSelector': {'matchLabels': {}, 'matchExpressions': []}}))), [])
+
+    def test_a_selector_that_matches_every_namespace_today_still_fails(self):
+        # Refused on purpose: a label removed later would narrow it.
+        found = run(binding(lambda b: b['spec'].update(matchResources={'namespaceSelector': {
+            'matchExpressions': [{'key': 'kubernetes.io/metadata.name',
+                                  'operator': 'Exists'}]}})))
+        self.assertEqual(len(found), 1)
+        self.assertIn('namespaceSelector is set', found[0])
+
     def test_an_object_selector_fails(self):
         found = run(binding(lambda b: b['spec'].update(
             matchResources={'objectSelector': {'matchLabels': {'app': 'x'}}})))
@@ -114,6 +129,11 @@ class Bindings(unittest.TestCase):
         found = run(binding(lambda b: b['spec'].update(validationActions=['Warn'])))
         self.assertIn('hold neither Audit nor Deny', found[0])
 
+    def test_a_param_ref_fails(self):
+        found = run(binding(lambda b: b['spec'].update(paramRef={'name': 'x'})))
+        self.assertEqual(found, [f'{NAME} (kyverno-policies.yaml) binding: paramRef is set; '
+                                 'the backstop takes no parameters'])
+
     def test_deny_passes(self):
         self.assertEqual(run(binding(lambda b: b['spec'].update(validationActions=['Deny']))), [])
 
@@ -154,6 +174,37 @@ class Policies(unittest.TestCase):
             p['spec']['matchConstraints']['namespaceSelector'] = {'matchLabels': {'a': 'b'}}
         self.assertIn('namespaceSelector is set', run(policy(narrow))[0])
 
+    def test_match_conditions_fail(self):
+        found = run(policy(lambda p: p['spec'].update(matchConditions=[
+            {'name': 'skip-kube-system',
+             'expression': "request.namespace != 'kube-system'"}])))
+        self.assertEqual(found, [f"{NAME} (kyverno-policies.yaml) policy: matchConditions "
+                                 "['skip-kube-system'] skip requests a condition is false on"])
+
+    def test_an_empty_match_conditions_list_passes(self):
+        # The v1 reference: "An empty list of matchConditions matches all requests."
+        self.assertEqual(run(policy(lambda p: p['spec'].update(matchConditions=[]))), [])
+
+    def test_failure_policy_ignore_fails(self):
+        found = run(policy(lambda p: p['spec'].update(failurePolicy='Ignore')))
+        self.assertEqual(found, [f'{NAME} (kyverno-policies.yaml) policy: failurePolicy is '
+                                 'Ignore, not Fail'])
+
+    def test_an_unset_failure_policy_passes(self):
+        # The v1 reference: failurePolicy "Defaults to Fail".
+        self.assertEqual(run(policy(lambda p: p['spec'].pop('failurePolicy'))), [])
+
+    def test_a_param_kind_fails(self):
+        found = run(policy(lambda p: p['spec'].update(
+            paramKind={'apiVersion': 'v1', 'kind': 'ConfigMap'})))
+        self.assertEqual(found, [f'{NAME} (kyverno-policies.yaml) policy: paramKind is set; '
+                                 'the backstop takes no parameters'])
+
+    def test_a_policy_object_selector_fails(self):
+        def narrow(p):
+            p['spec']['matchConstraints']['objectSelector'] = {'matchLabels': {'a': 'b'}}
+        self.assertIn('objectSelector is set', run(policy(narrow))[0])
+
     def test_a_policy_with_no_rules_fails(self):
         found = run(policy(lambda p: p['spec']['matchConstraints'].pop('resourceRules')))
         self.assertEqual(found, [f'{NAME} (kyverno-policies.yaml) matchConstraints: no resourceRules'])
@@ -168,6 +219,19 @@ class Policies(unittest.TestCase):
         extra['metadata']['name'] = 'backstop-new-rule'
         self.assertEqual(run(list(backstop().values()) + [extra]), [
             'backstop-new-rule: a backstop policy the check does not list (add it to EXPECTED)'])
+
+
+class Selectors(unittest.TestCase):
+    def test_empty_selectors(self):
+        for selector in (None, {}, {'matchLabels': {}}, {'matchExpressions': []},
+                         {'matchLabels': None, 'matchExpressions': None}):
+            self.assertTrue(cbb.empty_selector(selector), selector)
+
+    def test_non_empty_selectors(self):
+        for selector in ({'matchLabels': {'a': 'b'}},
+                         {'matchExpressions': [{'key': 'a', 'operator': 'Exists'}]},
+                         {'other': 'x'}, 'not a selector'):
+            self.assertFalse(cbb.empty_selector(selector), selector)
 
 
 class Resources(unittest.TestCase):

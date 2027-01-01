@@ -13,10 +13,22 @@ too, and fails when, for a policy in EXPECTED:
     version, operation and resource, with Kubernetes' wildcards), or narrow them with a
     namespace or object selector, excludeResourceRules, resourceNames, a scope other
     than "*", or matchPolicy Exact;
+  - it has matchConditions (the v1 reference: "matchConditions is a list of conditions
+    that must be met for a request to be validated"), which skip every request a
+    condition evaluates to false on; an empty list matches all requests and passes;
+  - its failurePolicy is set to anything but Fail (unset passes: the v1 reference says
+    "Defaults to Fail"), since Ignore lets a request through when the policy errors;
+  - it sets paramKind: the backstop takes no parameters;
   - it does not have exactly one binding, named as the policy (naming standard:
     backstop-<rule>), whose validationActions hold Audit or Deny;
-  - the binding's matchResources narrows the policy in any of those ways (an unset
-    matchResources, or unset resourceRules, matches everything the policy matches).
+  - the binding sets paramRef, or its matchResources narrows the policy in any of the
+    ways above (an unset matchResources, or unset resourceRules, matches everything the
+    policy matches).
+A selector is empty, and passes, when it has no matchLabels entries and no
+matchExpressions ({}, {matchLabels: {}} and {matchExpressions: []} all match every
+object). Any other selector fails, even one that happens to match every namespace or
+object today: it is refused on purpose, since a label changed or removed later would
+narrow it without a change to the backstop.
 It also fails on a backstop-* policy or binding EXPECTED does not list, so a new rule is
 added here in the pull request that adds it. A change that narrows a backstop on purpose
 changes EXPECTED in the same pull request, where the review sees it.
@@ -98,12 +110,36 @@ def covers(rules, wanted):
                for r in rules)
 
 
+def empty_selector(selector):
+    """True when a label selector matches every object: unset, or no matchLabels entries
+    and no matchExpressions. Any other selector counts as narrowing (see the docstring)."""
+    if selector is None:
+        return True
+    return (isinstance(selector, dict)
+            and set(selector) <= {'matchLabels', 'matchExpressions'}
+            and not selector.get('matchLabels')
+            and not selector.get('matchExpressions'))
+
+
+def policy_settings(where, spec):
+    """The policy's own settings that weaken it: matchConditions, failurePolicy, paramKind."""
+    found = []
+    if spec.get('matchConditions'):
+        names = [c.get('name') for c in spec['matchConditions'] if isinstance(c, dict)]
+        found.append(f'{where}: matchConditions {names} skip requests a condition is false on')
+    if spec.get('failurePolicy', 'Fail') != 'Fail':
+        found.append(f'{where}: failurePolicy is {spec["failurePolicy"]}, not Fail')
+    if spec.get('paramKind') is not None:
+        found.append(f'{where}: paramKind is set; the backstop takes no parameters')
+    return found
+
+
 def narrowing(where, match, expected, rules_required):
     """The ways one matchConstraints or matchResources block narrows what it matches."""
     found = []
     match = match or {}
     for field in ('namespaceSelector', 'objectSelector'):
-        if match.get(field):
+        if not empty_selector(match.get(field)):
             found.append(f'{where}: {field} is set ({match[field]}), which leaves objects out')
     if match.get('excludeResourceRules'):
         found.append(f'{where}: excludeResourceRules is set, which leaves resources out')
@@ -146,6 +182,7 @@ def problems(paths, expected=None):
             found.append(f'{name}: {len(copies)} ValidatingAdmissionPolicy objects, not 1')
         for source, policy in copies:
             spec = policy.get('spec') or {}
+            found += policy_settings(f'{name} ({source}) policy', spec)
             found += narrowing(f'{name} ({source}) matchConstraints', spec.get('matchConstraints'),
                                wanted, rules_required=True)
         refs = [(n, s, b) for n, items in bindings.items() for s, b in items
@@ -159,6 +196,8 @@ def problems(paths, expected=None):
             if not ACTIONS & set(spec.get('validationActions') or []):
                 found.append(f'{where}: validationActions {spec.get("validationActions")} '
                              'hold neither Audit nor Deny')
+            if spec.get('paramRef') is not None:
+                found.append(f'{where}: paramRef is set; the backstop takes no parameters')
             found += narrowing(f'{where} matchResources', spec.get('matchResources'),
                                wanted, rules_required=False)
     return found
