@@ -169,51 +169,13 @@ class RunTest(unittest.TestCase):
         self.assertEqual(run.call_args.kwargs, {'cwd': '/tmp', 'check': False})
 
 
-def is_loki_ruler_configmap(doc):
-    """A ConfigMap that Loki's rules sidecar loads (the label loki_rule), such as
-    platform/logging/base/rules/wordpress.yaml (step 5.2); extract() skips it."""
-    return doc.get('kind') == 'ConfigMap' and 'loki_rule' in (doc.get('metadata', {}).get('labels') or {})
-
-
-def only_loki_rules(folder):
-    """True when every document in the folder is a Loki ruler ConfigMap."""
-    docs = [d for p in sorted(folder.glob('*.yaml')) for d in yaml.safe_load_all(p.read_text()) if d]
-    return bool(docs) and all(is_loki_ruler_configmap(d) for d in docs)
-
-
-class LokiRulesTest(unittest.TestCase):
-    def test_loki_ruler_configmap_is_recognized(self):
-        doc = {'kind': 'ConfigMap', 'metadata': {'name': 'x', 'labels': {'loki_rule': '1'}}}
-        self.assertTrue(is_loki_ruler_configmap(doc))
-
-    def test_other_configmap_is_not(self):
-        self.assertFalse(is_loki_ruler_configmap({'kind': 'ConfigMap', 'metadata': {'name': 'x'}}))
-        self.assertFalse(is_loki_ruler_configmap({'kind': 'ConfigMap', 'metadata': {'name': 'x', 'labels': None}}))
-
-    def test_folder_of_loki_rules_only(self):
-        loki = 'kind: ConfigMap\nmetadata:\n  name: x\n  labels:\n    loki_rule: "1"\n'
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            (folder / 'loki.yaml').write_text(loki)
-            self.assertTrue(only_loki_rules(folder))
-            (folder / 'prom.yaml').write_text(RULES)
-            self.assertFalse(only_loki_rules(folder))
-
-    def test_empty_folder_is_not_loki_only(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertFalse(only_loki_rules(Path(tmp)))
-
-
 class RepoRulesTest(unittest.TestCase):
-    """Every rules folder in the repo has PrometheusRule objects with distinct names; a
-    folder that holds only Loki ruler ConfigMaps is skipped, as extract() skips them."""
+    """Every rules folder in the repo has PrometheusRule objects with distinct names."""
 
     def test_repo_rules_extract(self):
         folders = sorted((REPO / 'platform').glob('*/base/rules'))
         self.assertTrue(folders)
         for folder in folders:
-            if only_loki_rules(folder):
-                continue
             with tempfile.TemporaryDirectory() as tmp:
                 files = tar.extract(folder, Path(tmp))
                 self.assertTrue(files, folder)
