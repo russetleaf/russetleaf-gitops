@@ -10,6 +10,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import render_manifests as rm  # noqa: E402
 
+OCI_CHART = 'oci://ghcr.io/russetleaf/charts/russetleaf-wordpress'
+
 CHART_APP = {
     'metadata': {'name': 'cilium'},
     'spec': {
@@ -44,6 +46,41 @@ class HelmCommand(unittest.TestCase):
         self.assertEqual(command[3], 'oci://quay.io/jetstack/charts/cert-manager')
         self.assertNotIn('--repo', command)
         self.assertEqual(command[command.index('--version') + 1], 'v1.21.3')
+
+    def test_native_oci_source_pinned_by_digest(self):
+        digest = 'sha256:' + 'a' * 64
+        oci = {'repoURL': OCI_CHART, 'path': '.', 'targetRevision': digest,
+               'helm': {'releaseName': 'wordpress', 'valueFiles': ['$values/apps/wordpress/overlays/onprem/values.yaml']}}
+        app = {'metadata': {'name': 'wordpress'}, 'spec': {
+            'destination': {'namespace': 'wordpress'},
+            'sources': [oci, {'repoURL': rm.REPO_URL, 'targetRevision': 'main', 'ref': 'values'}]}}
+        command = rm.helm_command(app, oci, Path('/repo'), '1.36.8')
+        self.assertEqual(command[:4], ['helm', 'template', 'wordpress', f'{OCI_CHART}@{digest}'])
+        self.assertNotIn('--version', command)
+        self.assertNotIn('--repo', command)
+        self.assertEqual(command[command.index('--values') + 1], '/repo/apps/wordpress/overlays/onprem/values.yaml')
+
+    def test_native_oci_source_pinned_by_tag(self):
+        oci = {'repoURL': OCI_CHART, 'path': '.', 'targetRevision': 'v1.2.3'}
+        app = {'metadata': {'name': 'wordpress'}, 'spec': {'destination': {'namespace': 'wordpress'}, 'source': oci}}
+        command = rm.helm_command(app, oci, Path('/repo'), '1.36.8')
+        self.assertEqual(command[3], OCI_CHART)
+        self.assertEqual(command[command.index('--version') + 1], 'v1.2.3')
+
+    def test_native_oci_source_needs_the_charts_root(self):
+        oci = {'repoURL': OCI_CHART, 'path': 'sub', 'targetRevision': 'v1.2.3'}
+        app = {'metadata': {'name': 'wordpress'}, 'spec': {'destination': {'namespace': 'wordpress'}, 'source': oci}}
+        with self.assertRaises(ValueError):
+            rm.helm_command(app, oci, Path('/repo'), '1.36.8')
+
+    def test_native_oci_source_is_rendered_with_helm_not_as_a_path(self):
+        oci = {'repoURL': OCI_CHART, 'path': '.', 'targetRevision': 'v1.2.3'}
+        app = {'metadata': {'name': 'wordpress'}, 'spec': {'destination': {'namespace': 'wordpress'}, 'source': oci}}
+        with mock.patch.object(rm, 'run', return_value='chart') as run, \
+                mock.patch.object(rm, 'render_path') as path:
+            self.assertEqual(rm.render(app, Path('/repo'), '1.36.8'), 'chart')
+        path.assert_not_called()
+        self.assertIn(OCI_CHART, run.call_args.args[0])
 
     def test_refuses_values_from_another_repository(self):
         app = {**CHART_APP, 'spec': {**CHART_APP['spec'], 'sources': [

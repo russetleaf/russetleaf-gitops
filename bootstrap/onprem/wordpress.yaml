@@ -1,0 +1,70 @@
+# russetleaf.dev (step 5.2): the russetleaf-wordpress chart, from step 5.1's image repo,
+# through Argo CD's native OCI source pinned by digest, with its values in
+# apps/wordpress/overlays/onprem, and apps/wordpress/base's own objects (the
+# ExternalSecrets, the alerts). Wave 5, after the database (wave 2), the cache (wave 3)
+# and the rotation job (wave 4), whose Secrets and namespace it uses; its ExternalSecrets
+# use the ClusterSecretStore external-secrets-aws (wave 1).
+#
+# Inside the Application (finding 12d): the ExternalSecrets in sync wave -1; the
+# Deployment, the CronJob, the Service and the first-run Job wordpress-install (a Sync
+# hook) in wave 0; the HTTPRoute in wave 1, created only once the Job has completed and
+# wave 0 is healthy.
+#
+# Argo CD ignores what the rotation job changes: the restart annotation on the
+# Deployment (kubectl rollout restart) and the force-sync annotation on wordpress-salts
+# (ADR 1047). The chart's version and the image are promoted together by pull request
+# (step 5.3): targetRevision below and image.digest in the values.
+#
+# PENDING (the step 5.2 spec's decision 11, HMAC-MD5 in wp_hash, the operator's:
+# cryptography): manual sync, with no syncPolicy.automated, until it is answered. The
+# root Application syncs this folder, so an automated policy would deploy the site as
+# soon as this file reached main. Once it is answered, a separate change adds automated
+# sync (prune, selfHeal) like the other Applications.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: wordpress
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  sources:
+    - repoURL: oci://ghcr.io/russetleaf/charts/russetleaf-wordpress
+      path: .
+      # PENDING: the digest of the first release's chart (step 5.1's release notes give
+      # it), set by the promotion pull request from then on (step 5.3).
+      targetRevision: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      helm:
+        releaseName: wordpress
+        valueFiles:
+          - $values/apps/wordpress/overlays/onprem/values.yaml
+    - repoURL: https://github.com/russetleaf/russetleaf-gitops.git
+      targetRevision: main
+      ref: values
+      path: apps/wordpress/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: wordpress
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: wordpress
+      jsonPointers:
+        - /spec/template/metadata/annotations/kubectl.kubernetes.io~1restartedAt
+    - group: external-secrets.io
+      kind: ExternalSecret
+      name: wordpress-salts
+      jsonPointers:
+        - /metadata/annotations/force-sync
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 5m

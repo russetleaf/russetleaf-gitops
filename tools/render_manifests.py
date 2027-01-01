@@ -8,6 +8,9 @@ does, joining the sources of a multi-source Application in one file:
     name, and its value files, where `$<ref>/` points at this repository (the source
     with that `ref`); a repository URL without a scheme is an OCI registry, as Argo CD
     writes it (`quay.io/jetstack/charts`), so the chart is `oci://<repository>/<chart>`;
+  - Argo CD's native OCI source (`repoURL: oci://<registry>/<repository>`, `path: .`):
+    the chart at that reference, pinned by a digest (`sha256:...`, rendered as
+    `oci://...@sha256:...`) or a tag (`--version`), with value files as above (step 5.2);
   - a path in this repository: `kustomize build` when the folder has a
     kustomization.yaml, otherwise the folder's YAML files, as Argo CD's directory source;
   - a source with only a `ref` contributes value files and renders nothing;
@@ -63,6 +66,11 @@ def sources(app):
     return app['spec'].get('sources') or [app['spec']['source']]
 
 
+def is_native_oci(source):
+    """Whether a source is Argo CD's native OCI source: an oci:// URL with a path."""
+    return source['repoURL'].startswith('oci://') and 'path' in source
+
+
 def is_placeholder(source):
     """Whether a source is pinned at the placeholder digest, not yet a published one."""
     return str(source.get('targetRevision', '')) == PLACEHOLDER_DIGEST
@@ -77,13 +85,21 @@ def helm_command(app, chart, repo_root, kube_version):
     """The helm template command for one chart source of an Application."""
     refs = {s['ref']: s['repoURL'] for s in sources(app) if 'ref' in s}
     helm = chart.get('helm', {})
-    if '://' in chart['repoURL']:
-        reference = [chart['chart'], '--repo', chart['repoURL']]
+    revision = str(chart['targetRevision'])
+    if is_native_oci(chart):
+        if chart['path'] not in ('.', ''):
+            raise ValueError(f"{app['metadata']['name']}: an OCI source's path must be . (the chart's root)")
+        if revision.startswith('sha256:'):
+            reference, version = [f"{chart['repoURL']}@{revision}"], []
+        else:
+            reference, version = [chart['repoURL']], ['--version', revision]
+    elif '://' in chart['repoURL']:
+        reference, version = [chart['chart'], '--repo', chart['repoURL']], ['--version', revision]
     else:
-        reference = [f"oci://{chart['repoURL']}/{chart['chart']}"]
+        reference, version = [f"oci://{chart['repoURL']}/{chart['chart']}"], ['--version', revision]
     command = [
         'helm', 'template', helm.get('releaseName', app['metadata']['name']), *reference,
-        '--version', str(chart['targetRevision']),
+        *version,
         '--namespace', app['spec']['destination']['namespace'],
         '--kube-version', kube_version, '--include-crds',
     ]
@@ -115,7 +131,7 @@ def render(app, repo_root, kube_version):
     for source in sources(app):
         if is_placeholder(source):
             continue
-        if 'chart' in source:
+        if 'chart' in source or is_native_oci(source):
             parts.append(run(helm_command(app, source, repo_root, kube_version)))
         elif 'path' in source:
             parts.append(render_path(app, source, repo_root))

@@ -20,7 +20,13 @@ prometheus:
     nodeSelector:
       kubernetes.io/os: linux
       role: main
-    retention: 15d
+    # 30 days, so WordPress's SLO computes its 28-day window from raw samples
+    # (russetleaf-docs spec 5.2, decision 5A; tools/tests/test_monitoring_retention.py).
+    # The size cap is raised at the build from the measured daily volume, once the disk
+    # and memory on rl-onprem-cp03 are checked, so it does not cut the 28 days short;
+    # until then it stays at 20GiB. The volume claim's 30Gi request is left as it is:
+    # local-path ignores capacity, so the real limit is retentionSize and the node's disk.
+    retention: 30d
     retentionSize: 20GiB
     # The control-plane agents' remote writes (base/control-plane-agent.yaml); until
     # step 6.3's policies, any pod could also write here.

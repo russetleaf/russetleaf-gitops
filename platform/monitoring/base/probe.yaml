@@ -1,6 +1,10 @@
 # The blackbox exporter's first probe (step 4.4): the smoke page through the gateway,
-# with the site's Host header, as Cloudflare sends it (the http_russetleaf module). WordPress's targets replace it
-# in step 5.2. SiteDown (rules/starter.yaml) fires on it.
+# with the site's Host header, as Cloudflare sends it (the http_russetleaf module).
+# SiteDown (rules/starter.yaml) fires on it. It stays on the smoke page while smoke's
+# older HTTPRoute still answers russetleaf.dev: WordPress's three targets (/,
+# /wp-login.php, /wp-json/) and SiteDown's runbook for WordPress come in step 5.2's
+# follow-up pull request that removes smoke, since until then the probe would reach
+# smoke, not WordPress.
 apiVersion: monitoring.coreos.com/v1
 kind: Probe
 metadata:
