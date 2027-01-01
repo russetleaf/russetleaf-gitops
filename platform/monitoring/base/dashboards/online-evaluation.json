@@ -455,7 +455,7 @@
     {
       "type": "timeseries",
       "title": "Judge mean, 3 days against its longer average",
-      "description": "What SummaryQualityDegraded (reason judge_score) compares: the 3-day weighted judge mean (A) and its average over 28 days (B); the alert fires when A is more than 0.5 below B. PENDING decision 5 of the step 4.6 spec: Prometheus keeps 15 days, so B averages only the days Prometheus still holds until the retention is decided.",
+      "description": "What SummaryQualityDegraded (reason judge_score) compares: the 3-day weighted judge mean (A) and its average over 28 days (B); the alert fires when A is more than 0.5 below B. PENDING decision 5 of the step 4.6 spec, recommended A since 2027-01-01: keep the 30-day retention of Phase 1 step 5.2 decision 5A (retention: 30d, retentionSize: 20GiB, pull request #109). Under A, B needs #109 merged first: until then Prometheus keeps 15 days, and B averages only the days Prometheus still holds. The 20 GiB cap can also delete the oldest blocks before 30 days if the series grow, which shortens B's window the same way.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
