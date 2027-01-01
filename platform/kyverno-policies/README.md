@@ -26,6 +26,16 @@ kyverno test platform/kyverno-policies --remove-color
 
 **Expected:** every test `Pass` and a summary with no failures. The image suites (`tests/images/`) reach `ghcr.io`, `quay.io` and Sigstore's public services.
 
+`kyverno test` counts a resource that a backstop binding's `matchResources` leaves out as a passed test, so a narrowed binding would still pass `tests/backstop/`. `tools/check_backstop_bindings.py` checks the backstop instead: each policy matches every kind and operation its rule is about, each has exactly one binding with the same name and `Audit` or `Deny`, and neither the policy nor the binding is narrowed by a namespace or object selector, `excludeResourceRules`, `resourceNames`, a scope or `matchPolicy: Exact`. Its unit tests run it on `base/backstop/` in CI's "Test the tools" step. To run it on the rendered Application, from the repository's root:
+
+```bash
+mkdir -p rendered
+kustomize build platform/kyverno-policies/overlays/onprem > rendered/kyverno-policies.yaml
+python3 tools/check_backstop_bindings.py --rendered rendered
+```
+
+**Expected:** `check_backstop_bindings: 0 problem(s)`. A pull request that narrows a backstop on purpose changes the tool's `EXPECTED` list in the same change, where the review sees it.
+
 ## Before the first sync
 
 Merging the branch that adds these Applications is the apply: the root Application syncs `bootstrap/onprem` automatically, so the merge is a production change ([ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/)), merged only as the operator decides and in its change window. Audit mode does not make the first sync harmless. These take effect at once:
