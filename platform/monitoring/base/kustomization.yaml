@@ -2,7 +2,7 @@
 # blackbox exporter charts in the same Application: the privileged namespace for host access, the
 # control-plane Prometheus agent, the ServiceMonitors of the platform's components, the alert rules (their promtool tests
 # are in rules/tests/), the blackbox probe, the ExternalSecrets of Alertmanager's and
-# Grafana's Secrets, and Cilium's and Hubble's dashboards.
+# Grafana's Secrets, Grafana's HTTPRoute (namespace ingress) and its ReferenceGrant, and Cilium's and Hubble's dashboards.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -12,6 +12,7 @@ resources:
   - servicemonitors.yaml
   - probe.yaml
   - externalsecrets.yaml
+  - route.yaml
   - rules/platform.yaml
   - rules/cilium.yaml
   - rules/starter.yaml

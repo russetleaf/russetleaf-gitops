@@ -1,0 +1,39 @@
+# Grafana's admin route, behind the Cloudflare Access application of the same hostname
+# (russetleaf-infra envs/onprem). The route stays in the namespace ingress, beside the
+# other admin routes, but its manifest lives here so the monitoring Application syncs it
+# at wave 2 with the namespace monitoring, the ReferenceGrant and the Service it reaches.
+# Synced from platform/ingress at wave -1, it waited on a namespace that did not exist
+# yet and deadlocked a fresh bootstrap (russetleaf-gitops #87, decision answered A on
+# 2027-01-01). The kustomization sets no namespace, so each object keeps its own.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: ingress
+spec:
+  parentRefs:
+    - name: ingress-public
+  hostnames:
+    - monitoring.russetleaf.dev
+  rules:
+    - backendRefs:
+        - name: monitoring-grafana
+          namespace: monitoring
+          port: 80
+---
+# Created by the Application that owns the namespace monitoring, as the Gateway API
+# asks ("the object's owner must create a ReferenceGrant").
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: ingress-grafana
+  namespace: monitoring
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: ingress
+  to:
+    - group: ""
+      kind: Service
+      name: monitoring-grafana
