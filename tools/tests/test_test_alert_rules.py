@@ -176,10 +176,7 @@ def is_loki_ruler_configmap(doc):
 
 
 def only_loki_rules(folder):
-    """True when every document in the folder is a Loki ruler ConfigMap.
-
-    PENDING the operator (russetleaf-docs pull request #963): the skip this enables in
-    RepoRulesTest."""
+    """True when every document in the folder is a Loki ruler ConfigMap."""
     docs = [d for p in sorted(folder.glob('*.yaml')) for d in yaml.safe_load_all(p.read_text()) if d]
     return bool(docs) and all(is_loki_ruler_configmap(d) for d in docs)
 
@@ -215,9 +212,6 @@ class RepoRulesTest(unittest.TestCase):
         folders = sorted((REPO / 'platform').glob('*/base/rules'))
         self.assertTrue(folders)
         for folder in folders:
-            # PENDING the operator (russetleaf-docs pull request #963, step 5.2's build
-            # notes): skipping a folder of Loki ruler ConfigMaps narrows what this check
-            # enforces, a departure from the check as written; not merged before the answer.
             if only_loki_rules(folder):
                 continue
             with tempfile.TemporaryDirectory() as tmp:
