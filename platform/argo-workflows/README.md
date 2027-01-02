@@ -17,10 +17,10 @@ The step moves `application.yaml` to `bootstrap/onprem/argo-workflows.yaml` and 
 - **PENDING the operator, decision 10** (the controller's readiness probe): the chart sets a liveness probe only and has no value for a readiness probe, so the controller fails Kyverno's `require-probes` (Phase 1 step 6.1), which requires a readiness and a liveness probe on every long-running container, and Checkov's `CKV_K8S_9`. The recommended option A adds a Kyverno exception, `argo-workflows-controller-require-probes`, and a baseline entry, a departure from step 6.1's probe rule that the operator decides.
 - **PENDING the operator, decision 11** (`hostUsers`): Kyverno's `pod-host-users` matches only namespaces labeled `russetleaf.dev/application: "true"`, which neither `argo-workflows` nor `online-eval` carries, so nothing reports the controller as built. The decision is whether either namespace is an application namespace; the recommended option D labels `online-eval` only and sets `hostUsers: false` on the workflow pods through the `CronWorkflow`'s `podSpecPatch`, which waits on Phase 1 step 6.5's decision 3 for the user-namespace limit on `rl-onprem-cp03`.
 - Kyverno's `pod-service-account-token` lists `argo-workflows/argo-workflows-workflow-controller` and `online-eval/online-eval-runner` among the service accounts that call the API server.
-- The Prometheus endpoint (the Pushgateway, if the cluster has one, or the `ConfigMap` exporter) is built, with its egress rule in `base/networkpolicy.yaml` and, for the exporter, the runner's right to write its `ConfigMap`.
+- The Prometheus endpoint: the cluster has no Pushgateway, so it is the `ConfigMap` exporter, built in `base/exporter.yaml` with its network policy in `base/networkpolicy.yaml` (where it runs is **PENDING the operator, decision 7**). Left to do, with the `CronWorkflow`: the `ConfigMap` `online-eval-metrics` itself and the runner's right to write it.
 - The gateway's and MLflow's network policies admit `online-eval`.
 - **The CRDs are covered by the existing grant, so nothing is pending:** the chart's CRDs are cluster-scoped, and Argo CD applies them with its own rights. The AppProject `platform` already allows every cluster kind (`clusterResourceWhitelist` with `group: "*"` and `kind: "*"`, [`bootstrap/onprem/projects.yaml`](../../bootstrap/onprem/projects.yaml) lines 79 to 81), as it does for the CRDs of cert-manager, External Secrets and the other platform charts, so no new permission is granted.
-- The baseline `.checkov-manifests.baseline` gains the controller's findings listed below.
+- The baseline `.checkov-manifests.baseline` gains the controller's findings and the exporter's (`CKV2_K8S_6` on the Pod `online-eval-exporter`) listed below.
 
 The decisions are in the step's spec ([russetleaf-docs pull request #1141](https://github.com/russetleaf/russetleaf-docs/pull/1141) until it merges).
 
@@ -39,11 +39,12 @@ kubeconform -strict -summary -skip CustomResourceDefinition -kubernetes-version 
 checkov -d /tmp/argo-workflows --framework kubernetes --compact
 ```
 
-kubeconform finds 17 resources valid (it skips the 8 CRDs). Checkov reports three findings, all on the controller's Deployment:
+kubeconform finds 22 resources valid (it skips the 8 CRDs). Checkov reports four findings, three on the controller's Deployment and one on the exporter's:
 
 - `CKV_K8S_9` (no readiness probe): the chart has no value for one (above).
 - `CKV_K8S_38` (service account token mounted): the controller calls the API server, so it needs its token.
 - `CKV2_K8S_6` (no Kubernetes `NetworkPolicy`): the pod has the `CiliumNetworkPolicy` `argo-workflows-controller`, which Checkov does not read; the same finding is in `.checkov-manifests.baseline` for the platform's other Cilium-only components.
+- `CKV2_K8S_6` on the Pod `online-eval-exporter`: the pod has the `CiliumNetworkPolicy` `online-eval-exporter`, which Checkov does not read, as for the controller.
 
 ## What is here
 
@@ -52,5 +53,6 @@ kubeconform finds 17 resources valid (it skips the 8 CRDs). Checkov reports thre
 - `base/namespace.yaml`: the namespaces `argo-workflows` and `online-eval` at the `restricted` Pod Security level, with `env: prod`.
 - `base/controller-rbac.yaml`: the controller's Role and RoleBinding in `online-eval`, which the chart does not write: the chart's own controller rules, less those that concern only the controller's namespace.
 - `base/runner.yaml`: the workflow pods' service account `online-eval-runner`, whose Role lets the executor write only its `WorkflowTaskResult` objects.
-- `base/networkpolicy.yaml`: only Prometheus reaches the controller, on its metrics port, and the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress. Each policy has `enableDefaultDeny` off in both directions (Phase 1 spec 6.3, decision 1A), so nothing is dropped until step 6.3 enforces its policies; the pull request that removes those lines from step 6.3's policies removes them here too.
+- `base/networkpolicy.yaml`: only Prometheus reaches the controller, on its metrics port, and the controller reaches only the API server; the workflow pods reach DNS, the API server, the gateway, MLflow and WordPress; only Prometheus reaches the exporter, on its port 8080, and the exporter reaches nothing. Each policy has `enableDefaultDeny` off in both directions (Phase 1 spec 6.3, decision 1A), so nothing is dropped until step 6.3 enforces its policies; the pull request that removes those lines from step 6.3's policies removes them here too.
+- `base/exporter.yaml`: the online evaluation's metrics exporter in `online-eval`, which serves the last successful run's `metrics.prom` from the `ConfigMap` `online-eval-metrics` at `/metrics` for its `ServiceMonitor` (where it runs is pending the operator, decision 7).
 - `base/rules/`: the online evaluation's alerts and their `promtool` tests.

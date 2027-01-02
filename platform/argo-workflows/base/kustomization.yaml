@@ -1,11 +1,13 @@
 # Argo Workflows' own objects beside its chart (Phase 2 step 4.6; ADR 2001 in
 # russetleaf-docs): the namespaces argo-workflows and online-eval, the controller's Role
-# in online-eval, the workflow pods' service account and Role, the network policies and
-# the online evaluation's alerts (their promtool tests are in rules/tests/). Each object
-# names its namespace, since they span two; the alerts, which name none, go to the
-# Application's destination, argo-workflows. DRAFT: no Application syncs this folder
-# until the step is built (the folder's README); decisions 1 and 2 of the step's spec are
-# PENDING the operator.
+# in online-eval, the workflow pods' service account and Role, the network policies, the
+# online evaluation's metrics exporter (exporter.yaml) and its alerts (their promtool
+# tests are in rules/tests/). Each object names its namespace, since they span three: the
+# exporter's ServiceMonitor stays in monitoring with the platform's other
+# ServiceMonitors, so this file sets no namespace field, which would move it. The alerts,
+# which name none, go to the Application's destination, argo-workflows. DRAFT: no
+# Application syncs this folder until the step is built (the folder's README); decisions
+# 1, 2 and 7 of the step's spec are PENDING the operator.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 labels:
@@ -18,4 +20,10 @@ resources:
   - controller-rbac.yaml
   - runner.yaml
   - networkpolicy.yaml
+  - exporter.yaml
   - rules/online-eval.yaml
+# nginx's stable release by tag and digest, the smoke page's (apps/smoke/base); Renovate
+# updates both.
+images:
+  - name: docker.io/nginxinc/nginx-unprivileged
+    newTag: 1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
