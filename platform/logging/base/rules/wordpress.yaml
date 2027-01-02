@@ -4,6 +4,7 @@
 # error log to the container's standard error, which Alloy sends to apps with the labels
 # namespace and container (step 4.6). The query keeps only lines with the fixed string
 # first, so it reads little of the log each minute.
+# PENDING step 5.2 decision 22.
 apiVersion: v1
 kind: ConfigMap
 metadata:
