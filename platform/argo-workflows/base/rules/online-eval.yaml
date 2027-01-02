@@ -35,9 +35,14 @@ spec:
         # next run, so hourly steps of value * sample size, summed over the window and
         # divided by the summed sample sizes, weigh each run by the summaries it scored;
         # the summed sample sizes divided by 24 are the samples of the window's runs.
-        # PENDING the operator: Prometheus keeps 15 days (retention: 15d in
-        # platform/monitoring/overlays/onprem/values.yaml), so until the retention is
-        # raised the "28-day average" is the average of the days Prometheus still holds.
+        # PENDING the operator: the spec's decision 5 (the 28-day window against
+        # Prometheus's retention), recommended A since 2027-01-01: keep the 30-day
+        # retention Phase 1 step 5.2 decision 5A set (retention: 30d, retentionSize:
+        # 20GiB, built on pull request #109). Under A, the 28-day expression needs #109
+        # merged first: until then platform/monitoring/overlays/onprem/values.yaml keeps
+        # retention: 15d, and the "28-day average" is the average of the days Prometheus
+        # still holds. The 20 GiB cap can also delete the oldest blocks before 30 days
+        # if the series grow, which shortens the window the same way.
         - alert: SummaryQualityDegraded
           expr: |
             label_replace(
